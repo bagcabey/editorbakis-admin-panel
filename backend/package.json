@@ -9,6 +9,7 @@
     "migrate": "node scripts/migrate.mjs",
     "dev": "next dev -p 4174",
     "next:build": "next build",
+    "vercel-build": "npm run migrate && npm run next:build",
     "start": "next start -p 4174"
   },
   "devDependencies": {

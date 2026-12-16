@@ -4,13 +4,18 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 
-const databaseUrl = process.env.EDITORBAKIS_DATABASE_URL;
+const databaseUrl = process.env.EDITORBAKIS_DATABASE_URL ?? process.env.DATABASE_URL;
 if (!databaseUrl) {
   throw new Error('EDITORBAKIS_DATABASE_URL_REQUIRED');
 }
 
 const here = fileURLToPath(new URL('.', import.meta.url));
-const migrationFiles = ['001_core.sql', '002_calendar_workshop_delivery.sql', '003_security_enforcement.sql'];
+const migrationFiles = [
+  '001_core.sql',
+  '002_calendar_workshop_delivery.sql',
+  '003_security_enforcement.sql',
+  '004_identity_profiles.sql',
+];
 // PostgreSQL'in belgelenmiş iki-int advisory lock imzası; hash fonksiyonuna bağlı değildir.
 const migrationLock = 'select pg_advisory_lock(1986325075, 1)';
 const migrationUnlock = 'select pg_advisory_unlock(1986325075, 1)';

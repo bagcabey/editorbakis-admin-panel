@@ -10,7 +10,12 @@ const databaseUrl = process.env.EDITORBAKIS_DATABASE_URL;
 const requireDatabase = process.env.EDITORBAKIS_REQUIRE_POSTGRES_INTEGRATION === '1';
 const testsDirectory = fileURLToPath(new URL('.', import.meta.url));
 const backendDirectory = join(testsDirectory, '..');
-const migrationFiles = ['001_core.sql', '002_calendar_workshop_delivery.sql', '003_security_enforcement.sql'];
+const migrationFiles = [
+  '001_core.sql',
+  '002_calendar_workshop_delivery.sql',
+  '003_security_enforcement.sql',
+  '004_identity_profiles.sql',
+];
 const securityTables = [
   'workspace_membership',
   'work',
@@ -39,6 +44,10 @@ const securityTables = [
   'attendance',
   'consent_record',
   'retention_record',
+  'auth_session',
+  'editor_profile',
+  'editor_availability',
+  'workspace_invitation',
   'audit_event',
 ];
 
