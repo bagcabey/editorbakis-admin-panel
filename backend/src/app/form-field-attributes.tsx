@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect } from 'react';
+import { useEffect } from 'react';
 
 const FIELD_SELECTOR = 'input, select, textarea';
 
@@ -55,13 +55,42 @@ function decorateFields(root: ParentNode | Node): void {
  * cannot participate in React hydration.
  */
 export default function FormFieldAttributes() {
-  useLayoutEffect(() => {
-    decorateFields(document);
+  useEffect(() => {
+    let disposed = false;
+    let frameId: number | null = null;
+    const pendingRoots = new Set<Node>();
+
+    const flush = () => {
+      frameId = null;
+      if (disposed) return;
+      const roots = [...pendingRoots];
+      pendingRoots.clear();
+      roots.forEach((root) => decorateFields(root));
+    };
+
+    const schedule = (root: Node) => {
+      pendingRoots.add(root);
+      if (frameId === null) frameId = window.requestAnimationFrame(flush);
+    };
+
     const observer = new MutationObserver((mutations) => {
-      if (mutations.some((mutation) => mutation.addedNodes.length > 0 || mutation.removedNodes.length > 0)) decorateFields(document);
+      mutations.forEach((mutation) => {
+        mutation.addedNodes.forEach((node) => {
+          if (node.nodeType === Node.ELEMENT_NODE || node.nodeType === Node.DOCUMENT_FRAGMENT_NODE) schedule(node);
+        });
+      });
     });
     observer.observe(document.body, { childList: true, subtree: true });
-    return () => observer.disconnect();
+
+    // Wait for the first post-hydration frame before touching server-rendered controls.
+    schedule(document);
+
+    return () => {
+      disposed = true;
+      observer.disconnect();
+      pendingRoots.clear();
+      if (frameId !== null) window.cancelAnimationFrame(frameId);
+    };
   }, []);
 
   return null;
