@@ -176,6 +176,44 @@ test('calendar/workshop ownership, safe projections, conflict, timezone, version
     });
     assert.equal(studentReplay.response.status, 200, JSON.stringify(studentReplay.body));
     assert.equal(studentReplay.body.student.id, student.body.student.id);
+
+    const ownerStudents = await request(api.baseUrl, ownerToken, `/api/workshops/${cohortId}/students`);
+    assert.equal(ownerStudents.response.status, 200, JSON.stringify(ownerStudents.body));
+    assert.equal(ownerStudents.body.students.length, 1);
+    assert.equal(ownerStudents.body.students[0].id, student.body.student.id);
+
+    const ownerWorkshopAfterStudent = await request(api.baseUrl, ownerToken, `/api/workshops/${cohortId}`);
+    assert.equal(ownerWorkshopAfterStudent.response.status, 200, JSON.stringify(ownerWorkshopAfterStudent.body));
+    assert.equal(ownerWorkshopAfterStudent.body.workshop.studentCount, 1);
+
+    const workspaceAfterStudent = await request(api.baseUrl, ownerToken, '/api/workspace');
+    assert.equal(workspaceAfterStudent.response.status, 200, JSON.stringify(workspaceAfterStudent.body));
+    assert.equal(workspaceAfterStudent.body.workshops.find((item) => item.id === cohortId).studentCount, 1);
+
+    const secondWorkshop = await request(api.baseUrl, ownerToken, '/api/workshops', {
+      method: 'POST',
+      headers: { 'idempotency-key': `workshop-second-${suffix}` },
+      body: JSON.stringify({ ...workshopPayload, title: `İkinci atölye ${suffix}` }),
+    });
+    assert.equal(secondWorkshop.response.status, 201, JSON.stringify(secondWorkshop.body));
+    const secondStudent = await request(api.baseUrl, ownerToken, `/api/workshops/${secondWorkshop.body.workshop.id}/students`, {
+      method: 'POST',
+      headers: { 'idempotency-key': studentKey },
+      body: JSON.stringify({ displayName: 'İkinci Öğrenci', guardianRef: 'guardian-second-ref' }),
+    });
+    assert.equal(secondStudent.response.status, 201, JSON.stringify(secondStudent.body));
+    assert.notEqual(secondStudent.body.student.id, student.body.student.id);
+    const secondStudents = await request(api.baseUrl, ownerToken, `/api/workshops/${secondWorkshop.body.workshop.id}/students`);
+    assert.equal(secondStudents.response.status, 200, JSON.stringify(secondStudents.body));
+    assert.deepEqual(secondStudents.body.students.map((item) => item.id), [secondStudent.body.student.id]);
+    const firstStudentAfterCrossCohortReplay = await request(api.baseUrl, ownerToken, `/api/workshops/${cohortId}/students`, {
+      method: 'POST',
+      headers: { 'idempotency-key': studentKey },
+      body: JSON.stringify({ displayName: 'Gizli Öğrenci', guardianRef: 'guardian-private-ref' }),
+    });
+    assert.equal(firstStudentAfterCrossCohortReplay.response.status, 200, JSON.stringify(firstStudentAfterCrossCohortReplay.body));
+    assert.equal(firstStudentAfterCrossCohortReplay.body.student.id, student.body.student.id);
+
     const peerStudent = await request(api.baseUrl, peerToken, `/api/workshops/${cohortId}/students/${student.body.student.id}`);
     assert.equal(peerStudent.response.status, 403, JSON.stringify(peerStudent.body));
     assert.equal(peerStudent.body.error, 'WORKSHOP_OWNER_REQUIRED');

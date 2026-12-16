@@ -51,7 +51,7 @@ export async function GET(request: Request, context: Context) {
     const [sessions, plans, students] = await Promise.all([
       query(`select ws.id::text, ws.week_number as "weekNumber", ws.starts_at as "startsAt", ws.ends_at as "endsAt", ws.timezone, ws.status, ws.recording_consent_state as "recordingConsentState", ws.version, ce.recurrence_rule as "recurrenceRule", ce.recurrence_series_id::text as "recurrenceSeriesId" from workshop_session ws left join calendar_entry ce on ce.id = ws.calendar_entry_id where ws.cohort_id = $1::uuid order by ws.week_number`, [cohortId]),
       query(`select wp.id::text, wp.week_number as "weekNumber", wp.objective, wp.status, wp.xmin::text as version, wp.closed_at as "closedAt" from weekly_plan wp where wp.cohort_id = $1::uuid order by wp.week_number`, [cohortId]),
-      query(`select count(*)::int as count from student_record where cohort_id = $1::uuid`, [cohortId]),
+      query(`select count(*) filter (where status <> 'withdrawn')::int as count from student_record where cohort_id = $1::uuid`, [cohortId]),
     ]);
     return Response.json({ workshop: { ...cohort, studentCount: students.rows[0]?.count ?? 0 }, sessions: sessions.rows, plans: plans.rows });
   });
