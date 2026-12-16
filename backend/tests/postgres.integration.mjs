@@ -1,0 +1,232 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Pool } from 'pg';
+
+const databaseUrl = process.env.EDITORBAKIS_DATABASE_URL;
+const requireDatabase = process.env.EDITORBAKIS_REQUIRE_POSTGRES_INTEGRATION === '1';
+const testsDirectory = fileURLToPath(new URL('.', import.meta.url));
+const backendDirectory = join(testsDirectory, '..');
+const migrationFiles = ['001_core.sql', '002_calendar_workshop_delivery.sql', '003_security_enforcement.sql'];
+const securityTables = [
+  'workspace_membership',
+  'work',
+  'project',
+  'project_service',
+  'file_version',
+  'project_operation',
+  'editor_task',
+  'review',
+  'quality_check',
+  'operation_dependency',
+  'revision_round',
+  'deliverable_definition',
+  'delivery_event',
+  'calendar_entry',
+  'notification',
+  'access_grant',
+  'program_template',
+  'cohort',
+  'student_record',
+  'workshop_session',
+  'weekly_plan',
+  'homework_assignment',
+  'homework_submission',
+  'feedback_entry',
+  'attendance',
+  'consent_record',
+  'retention_record',
+  'audit_event',
+];
+
+async function migrationChecksums() {
+  return Promise.all(migrationFiles.map(async (filename) => {
+    const source = await readFile(join(backendDirectory, filename), 'utf8');
+    return { filename, checksum: createHash('sha256').update(source).digest('hex') };
+  }));
+}
+
+test('migration runner fails closed on unknown, reordered, or changed migrations', async () => {
+  const source = await readFile(join(backendDirectory, 'scripts', 'migrate.mjs'), 'utf8');
+  assert.match(source, /pg_advisory_lock\(1986325075, 1\)/);
+  assert.match(source, /pg_advisory_unlock\(1986325075, 1\)/);
+  assert.match(source, /MIGRATION_UNKNOWN_FILENAME/);
+  assert.match(source, /MIGRATION_ORDER_GAP/);
+  assert.match(source, /MIGRATION_CHECKSUM_MISMATCH/);
+  const normalizedSource = source.replaceAll('\\', '');
+  assert.match(normalizedSource, /set_config\('lock_timeout'/);
+});
+
+const integrationOptions = databaseUrl
+  ? {}
+  : requireDatabase
+    ? {}
+    : { skip: 'EDITORBAKIS_DATABASE_URL yok; gerçek PostgreSQL kanıtı üretilemedi' };
+
+test('PostgreSQL release gate proves RLS, trusted audit boundary, ownership, and migration integrity', integrationOptions, async () => {
+  assert.ok(databaseUrl, 'EDITORBAKIS_REQUIRE_POSTGRES_INTEGRATION=1 iken EDITORBAKIS_DATABASE_URL zorunludur');
+
+  const pool = new Pool({ connectionString: databaseUrl });
+  try {
+    const expectedMigrations = await migrationChecksums();
+    const migration = await pool.query(
+      `select filename, checksum
+       from schema_migration
+       order by applied_at asc, filename asc`,
+    );
+    assert.deepEqual(migration.rows, expectedMigrations);
+
+    const columns = await pool.query(
+      `
+        select column_name
+        from information_schema.columns
+        where table_schema = 'public'
+          and table_name = 'audit_event'
+          and column_name in ('changed_fields', 'correlation_id', 'expected_version', 'current_version')
+        order by column_name
+      `,
+    );
+    assert.deepEqual(columns.rows.map((row) => row.column_name), [
+      'changed_fields',
+      'correlation_id',
+      'current_version',
+      'expected_version',
+    ]);
+
+    const roles = await pool.query(
+      `
+        select
+          rolname,
+          rolsuper,
+          rolcreaterole,
+          rolcreatedb,
+          rolcanlogin,
+          rolinherit,
+          rolbypassrls
+        from pg_roles
+        where rolname = any($1::text[])
+        order by rolname
+      `,
+      [['eb_app', 'eb_audit_writer', 'eb_migrator', 'eb_owner', 'eb_retention']],
+    );
+    assert.deepEqual(roles.rows, [
+      { rolname: 'eb_app', rolsuper: false, rolcreaterole: false, rolcreatedb: false, rolcanlogin: false, rolinherit: false, rolbypassrls: false },
+      { rolname: 'eb_audit_writer', rolsuper: false, rolcreaterole: false, rolcreatedb: false, rolcanlogin: false, rolinherit: false, rolbypassrls: false },
+      { rolname: 'eb_migrator', rolsuper: false, rolcreaterole: false, rolcreatedb: false, rolcanlogin: false, rolinherit: false, rolbypassrls: false },
+      { rolname: 'eb_owner', rolsuper: false, rolcreaterole: false, rolcreatedb: false, rolcanlogin: false, rolinherit: false, rolbypassrls: false },
+      { rolname: 'eb_retention', rolsuper: false, rolcreaterole: false, rolcreatedb: false, rolcanlogin: false, rolinherit: false, rolbypassrls: false },
+    ]);
+
+    const schemaPrivileges = await pool.query(
+      `
+        select exists (
+          select 1
+          from aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) acl
+          where acl.grantee = 0
+            and acl.privilege_type = 'CREATE'
+        ) as public_create
+        from pg_namespace n
+        where n.nspname = 'public'
+      `,
+    );
+    assert.equal(schemaPrivileges.rows[0].public_create, false);
+
+    const rls = await pool.query(
+      `
+        select c.relname, c.relrowsecurity, c.relforcerowsecurity, count(p.policyname)::int as policy_count
+        from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace
+        left join pg_policies p on p.schemaname = n.nspname and p.tablename = c.relname
+        where n.nspname = 'public'
+          and c.relkind = 'r'
+          and c.relname = any($1::text[])
+        group by c.relname, c.relrowsecurity, c.relforcerowsecurity
+        order by c.relname
+      `,
+      [securityTables],
+    );
+    assert.equal(rls.rows.length, securityTables.length);
+    for (const row of rls.rows) {
+      assert.equal(row.relrowsecurity, true, `RLS eksik: ${row.relname}`);
+      assert.equal(row.relforcerowsecurity, true, `FORCE RLS eksik: ${row.relname}`);
+      assert.ok(row.policy_count > 0, `RLS policy eksik: ${row.relname}`);
+    }
+
+    const triggers = await pool.query(
+      `
+        select tgname
+        from pg_trigger
+        where tgrelid = 'public.audit_event'::regclass
+          and not tgisinternal
+        order by tgname
+      `,
+    );
+    assert.deepEqual(triggers.rows.map((row) => row.tgname), [
+      'audit_event_append_only',
+      'audit_event_no_truncate',
+    ]);
+
+    const privileges = await pool.query(
+      `
+        select
+          has_table_privilege('eb_app', 'public.audit_event', 'INSERT') as app_insert,
+          has_table_privilege('eb_app', 'public.audit_event', 'SELECT') as app_select,
+          has_table_privilege('eb_app', 'public.audit_event', 'UPDATE') as app_update,
+          has_table_privilege('eb_app', 'public.audit_event', 'DELETE') as app_delete,
+          has_table_privilege('eb_app', 'public.audit_event', 'TRUNCATE') as app_truncate,
+          has_table_privilege('eb_audit_writer', 'public.audit_event', 'INSERT') as writer_insert,
+          has_table_privilege('eb_audit_writer', 'public.audit_event', 'SELECT') as writer_select
+      `,
+    );
+    assert.deepEqual(privileges.rows[0], {
+      app_insert: false,
+      app_select: false,
+      app_update: false,
+      app_delete: false,
+      app_truncate: false,
+      writer_insert: false,
+      writer_select: false,
+    });
+
+    const functions = await pool.query(
+      `
+        select
+          n.nspname as schema_name,
+          p.proname,
+          p.prosecdef,
+          has_function_privilege('eb_app', p.oid, 'EXECUTE') as app_execute
+        from pg_proc p
+        join pg_namespace n on n.oid = p.pronamespace
+        where (n.nspname, p.proname) in (('eb_security', 'set_request_context'), ('eb_audit', 'append_event'))
+        order by n.nspname, p.proname
+      `,
+    );
+    assert.deepEqual(functions.rows, [
+      { schema_name: 'eb_audit', proname: 'append_event', prosecdef: true, app_execute: true },
+      { schema_name: 'eb_security', proname: 'set_request_context', prosecdef: true, app_execute: false },
+    ]);
+
+    const ownership = await pool.query(
+      `
+        select c.relname, r.rolname as owner
+        from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace
+        join pg_roles r on r.oid = c.relowner
+        where n.nspname = 'public'
+          and c.relkind = 'r'
+          and c.relname = any($1::text[])
+        order by c.relname
+      `,
+      [securityTables],
+    );
+    assert.equal(ownership.rows.length, securityTables.length);
+    for (const row of ownership.rows) {
+      assert.equal(row.owner, 'eb_owner', `güvenlik tablosu eb_owner dışında: ${row.relname}`);
+    }
+  } finally {
+    await pool.end();
+  }
+});

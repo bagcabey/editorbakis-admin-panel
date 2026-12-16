@@ -1,0 +1,13 @@
+.postgres/
+.playwright-mcp/
+prototype/.vite/
+
+backend/node_modules/
+backend/.next/
+backend/dist/
+
+.env
+.env.*
+!.env.example
+
+*.log

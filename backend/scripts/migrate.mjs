@@ -1,0 +1,120 @@
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Pool } from 'pg';
+
+const databaseUrl = process.env.EDITORBAKIS_DATABASE_URL;
+if (!databaseUrl) {
+  throw new Error('EDITORBAKIS_DATABASE_URL_REQUIRED');
+}
+
+const here = fileURLToPath(new URL('.', import.meta.url));
+const migrationFiles = ['001_core.sql', '002_calendar_workshop_delivery.sql', '003_security_enforcement.sql'];
+// PostgreSQL'in belgelenmiş iki-int advisory lock imzası; hash fonksiyonuna bağlı değildir.
+const migrationLock = 'select pg_advisory_lock(1986325075, 1)';
+const migrationUnlock = 'select pg_advisory_unlock(1986325075, 1)';
+const lockTimeoutMs = Number.parseInt(process.env.EDITORBAKIS_MIGRATION_LOCK_TIMEOUT_MS ?? '30000', 10);
+if (!Number.isInteger(lockTimeoutMs) || lockTimeoutMs < 1000 || lockTimeoutMs > 300000) {
+  throw new Error('EDITORBAKIS_MIGRATION_LOCK_TIMEOUT_MS_INVALID');
+}
+const pool = new Pool({ connectionString: databaseUrl });
+
+function checksum(source) {
+  return createHash('sha256').update(source).digest('hex');
+}
+
+const migrationSources = new Map();
+for (const filename of migrationFiles) {
+  const source = await readFile(join(here, '..', filename), 'utf8');
+  migrationSources.set(filename, { source, digest: checksum(source) });
+}
+
+let client = null;
+let migrationLockAcquired = false;
+try {
+  client = await pool.connect();
+  await client.query('select set_config(\'lock_timeout\', $1, false)', [`${lockTimeoutMs}ms`]);
+  await client.query(migrationLock);
+  migrationLockAcquired = true;
+  console.log('migration lock acquired');
+
+  await client.query(`
+    create table if not exists schema_migration (
+      filename text primary key,
+      checksum text not null,
+      applied_at timestamptz not null default now()
+    )
+  `);
+
+  const appliedRows = await client.query(
+    'select filename, checksum from schema_migration order by applied_at asc, filename asc',
+  );
+  const knownMigrations = new Set(migrationFiles);
+  for (const row of appliedRows.rows) {
+    if (!knownMigrations.has(row.filename)) {
+      throw new Error(`MIGRATION_UNKNOWN_FILENAME:${row.filename}`);
+    }
+    const expected = migrationSources.get(row.filename).digest;
+    if (row.checksum !== expected) {
+      throw new Error(`MIGRATION_CHECKSUM_MISMATCH:${row.filename}`);
+    }
+  }
+
+  const appliedNames = new Set(appliedRows.rows.map((row) => row.filename));
+  for (let index = 0; index < migrationFiles.length; index += 1) {
+    if (appliedNames.has(migrationFiles[index])) continue;
+    const laterApplied = migrationFiles.slice(index + 1).find((filename) => appliedNames.has(filename));
+    if (laterApplied) {
+      throw new Error(`MIGRATION_ORDER_GAP:${migrationFiles[index]}:${laterApplied}`);
+    }
+  }
+
+  for (const filename of migrationFiles) {
+    const { source, digest } = migrationSources.get(filename);
+    const applied = await client.query(
+      'select checksum from schema_migration where filename = $1',
+      [filename],
+    );
+    const existing = applied.rows[0]?.checksum;
+    if (existing) {
+      if (existing !== digest) throw new Error(`MIGRATION_CHECKSUM_MISMATCH:${filename}`);
+      console.log(`skip ${filename}`);
+      continue;
+    }
+
+    let transactionStarted = false;
+    try {
+      await client.query('begin');
+      transactionStarted = true;
+      await client.query(source);
+      await client.query(
+        'insert into schema_migration (filename, checksum) values ($1, $2)',
+        [filename, digest],
+      );
+      await client.query('commit');
+      transactionStarted = false;
+      console.log(`applied ${filename}`);
+    } catch (error) {
+      if (transactionStarted) {
+        try {
+          await client.query('rollback');
+        } catch (rollbackError) {
+          console.error('migration rollback failed', rollbackError);
+        }
+      }
+      throw error;
+    }
+  }
+} finally {
+  if (migrationLockAcquired && client) {
+    try {
+      await client.query(migrationUnlock);
+      console.log('migration lock released');
+    } catch (unlockError) {
+      console.error('migration lock release failed', unlockError);
+    }
+  }
+  client?.release();
+  await pool.end();
+}

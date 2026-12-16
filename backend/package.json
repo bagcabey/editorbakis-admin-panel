@@ -1,0 +1,28 @@
+{
+  "name": "editorbakis-backend-domain",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.domain.json",
+    "typecheck": "tsc -p tsconfig.domain.json --noEmit",
+    "test": "npm run build && node --test tests/*.mjs",
+    "migrate": "node scripts/migrate.mjs",
+    "dev": "next dev -p 4174",
+    "next:build": "next build",
+    "start": "next start -p 4174"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.15.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^5.9.0"
+  },
+  "dependencies": {
+    "jose": "^6.3.1",
+    "next": "^16.5.2",
+    "pg": "^8.16.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

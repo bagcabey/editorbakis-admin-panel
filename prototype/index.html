@@ -1,0 +1,1187 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Editör Bakış · Çalışma Masası</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2329242e'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-family='Georgia' font-size='38' fill='%23f1eaff'%3Ee%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --ink: #20231f;
+      --ink-soft: #5d635c;
+      --ink-faint: #91968d;
+      --paper: #f7f5ee;
+      --surface: #fffefa;
+      --surface-muted: #eeece3;
+      --line: #e2e1d8;
+      --plum: #5a49d6;
+      --plum-dark: #4132af;
+      --plum-soft: #eeebff;
+      --sage: #0f7a55;
+      --sage-soft: #e0f1e9;
+      --amber: #9e7411;
+      --amber-soft: #fff2bf;
+      --red: #c93632;
+      --red-soft: #f9e3df;
+      --blue: #3f7191;
+      --blue-soft: #e3f0f6;
+      --yellow: #ffe066;
+      --green: #0f7a55;
+      --shadow: 0 16px 42px rgba(45, 35, 57, .08);
+      --radius-sm: 10px;
+      --radius-md: 16px;
+      --radius-lg: 22px;
+    }
+
+    * { box-sizing: border-box; }
+    html { min-width: 320px; background: var(--paper); }
+    body { margin: 0; color: var(--ink); background: var(--paper); font-family: "DM Sans", Arial, sans-serif; }
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+    a { color: inherit; text-decoration: none; }
+    .app { min-height: 100vh; display: flex; }
+
+    .sidebar {
+      width: 246px; flex: 0 0 246px; min-height: 100vh; padding: 25px 16px 18px;
+      display: flex; flex-direction: column; background: #20231f; color: #f8f8ef;
+    }
+    .brand { display: flex; align-items: center; gap: 11px; padding: 0 11px 28px; }
+    .brand-mark { width: 35px; height: 35px; display: grid; place-items: center; border: 1px solid rgba(255,255,255,.3); border-radius: 50%; color: #f1eaff; font-family: Newsreader, Georgia, serif; font-size: 23px; line-height: 1; }
+    .brand-name { font-family: Newsreader, Georgia, serif; font-size: 21px; letter-spacing: -.02em; }
+    .brand-name span { color: var(--yellow); }
+    .workspace-switch { margin: 0 3px 25px; padding: 12px 13px; border: 1px solid rgba(255,255,255,.16); border-radius: 12px; color: #e7eadf; background: rgba(255,255,255,.07); font-size: 12px; }
+    .workspace-switch strong { display: block; margin-bottom: 4px; color: #fff; font-size: 13px; font-weight: 600; }
+    .workspace-switch small { color: #aaa0b5; }
+    .nav-label { margin: 0 12px 8px; color: #91879c; font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+    .main-nav { display: grid; gap: 4px; }
+    .nav-item { position: relative; display: flex; align-items: center; gap: 12px; min-height: 43px; padding: 0 12px; border: 0; border-radius: 11px; color: #c5bccd; background: transparent; text-align: left; font-size: 13px; transition: background .18s ease, color .18s ease; }
+    .nav-item:hover { color: #fff; background: rgba(255,255,255,.08); }
+    .nav-item.active { color: #fff; background: #315442; box-shadow: inset 3px 0 0 var(--yellow); }
+    .nav-icon { width: 18px; color: #988ba5; font-size: 16px; text-align: center; }
+    .nav-item.active .nav-icon { color: var(--yellow); }
+    .nav-badge { margin-left: auto; min-width: 20px; padding: 2px 6px; border-radius: 20px; color: #fff1ee; background: #894d58; font-size: 10px; text-align: center; }
+    .sidebar-spacer { flex: 1; }
+    .prototype-note { margin: 0 3px 16px; padding: 11px 12px; border-radius: 11px; color: #c6bccc; background: rgba(255,255,255,.055); font-size: 11px; line-height: 1.5; }
+    .profile { display: flex; align-items: center; gap: 10px; padding: 13px 10px 3px; border-top: 1px solid rgba(255,255,255,.1); }
+    .avatar { width: 31px; height: 31px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 50%; color: #3e2b57; background: #cdb9e9; font-size: 11px; font-weight: 700; }
+    .profile strong { display: block; color: #f9f5fb; font-size: 12px; font-weight: 600; }
+    .profile small { color: #a9a0b1; font-size: 10px; }
+
+    .app-main { min-width: 0; flex: 1; }
+    .topbar { height: 74px; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 0 38px; border-bottom: 1px solid var(--line); background: rgba(255,253,250,.86); }
+    .crumbs { display: flex; align-items: center; gap: 8px; min-width: 150px; color: var(--ink-soft); font-size: 12px; }
+    .crumbs strong { color: var(--ink); font-weight: 600; }
+    .crumb-separator { color: #bab5bb; }
+    .top-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+    .search { position: relative; display: flex; align-items: center; }
+    .search span { position: absolute; left: 12px; color: var(--ink-faint); font-size: 15px; }
+    .search input { width: 218px; height: 37px; padding: 0 12px 0 34px; border: 1px solid var(--line); border-radius: 10px; outline: none; color: var(--ink); background: var(--paper); font-size: 12px; }
+    .search input:focus { border-color: #aa92cf; box-shadow: 0 0 0 3px var(--plum-soft); }
+    .button { min-height: 37px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; border: 1px solid transparent; border-radius: 10px; font-size: 12px; font-weight: 600; transition: transform .15s ease, background .15s ease, border-color .15s ease; }
+    .button:active { transform: translateY(1px); }
+    .button-primary { color: #fff; background: var(--plum); box-shadow: 0 4px 10px rgba(116,88,168,.18); }
+    .button-primary:hover { background: var(--plum-dark); }
+    .button-quiet { color: var(--ink-soft); border-color: var(--line); background: var(--surface); }
+    .button-quiet:hover { border-color: #c8b7e2; color: var(--plum-dark); }
+    .icon-button { width: 37px; height: 37px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 10px; color: var(--ink-soft); background: var(--surface); }
+    .icon-button:hover { color: var(--plum-dark); border-color: #c8b7e2; }
+    .mobile-menu { display: none; }
+    .workspace { max-width: 1500px; margin: 0 auto; padding: 40px 38px 70px; }
+
+    .page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 25px; margin-bottom: 30px; }
+    .eyebrow { margin-bottom: 8px; color: var(--plum); font-size: 10px; font-weight: 700; letter-spacing: .11em; text-transform: uppercase; }
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { margin-bottom: 7px; font-family: Newsreader, Georgia, serif; font-size: clamp(34px, 4vw, 48px); font-weight: 500; letter-spacing: -.045em; line-height: .98; }
+    h2 { margin-bottom: 5px; font-family: Newsreader, Georgia, serif; font-size: 27px; font-weight: 500; letter-spacing: -.03em; }
+    h3 { margin-bottom: 5px; font-size: 14px; font-weight: 700; }
+    .subtle { margin-bottom: 0; color: var(--ink-soft); font-size: 13px; line-height: 1.55; }
+    .muted { color: var(--ink-faint); }
+    .surface { border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+    .surface-header { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 19px 21px 16px; border-bottom: 1px solid var(--line); }
+    .surface-header h3 { margin-bottom: 0; }
+    .surface-header a { color: var(--plum-dark); font-size: 11px; font-weight: 700; }
+    .surface-body { padding: 20px; }
+    .domain-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; margin-bottom: 18px; }
+    .domain-card { position: relative; overflow: hidden; padding: 15px 17px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+    .domain-card::after { content: ""; position: absolute; width: 65px; height: 65px; right: -26px; bottom: -32px; border-radius: 50%; opacity: .32; background: var(--domain-color, var(--plum)); }
+    .domain-card.green { --domain-color: var(--green); }
+    .domain-card.yellow { --domain-color: var(--yellow); }
+    .domain-card.violet { --domain-color: var(--plum); }
+    .domain-label { display: flex; align-items: center; gap: 7px; margin-bottom: 7px; color: var(--ink-faint); font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+    .domain-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--domain-color, var(--plum)); }
+    .domain-card strong { display: block; font-family: Newsreader, Georgia, serif; font-size: 20px; font-weight: 500; }
+    .domain-card small { display: block; margin-top: 4px; color: var(--ink-soft); font-size: 10px; }
+    .grid { display: grid; gap: 18px; }
+    .grid-2 { grid-template-columns: minmax(0, 1.35fr) minmax(310px, .65fr); }
+    .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+    .welcome-band { position: relative; overflow: hidden; display: flex; align-items: flex-end; justify-content: space-between; min-height: 190px; margin-bottom: 18px; padding: 30px 34px; border-radius: var(--radius-lg); color: #fff; background: linear-gradient(125deg, #0f7a55 0%, #1b5f49 63%, #493aa9 100%); }
+    .welcome-band::after { content: ""; position: absolute; width: 310px; height: 310px; right: -45px; bottom: -185px; border: 1px solid rgba(255,255,255,.18); border-radius: 50%; box-shadow: 0 0 0 28px rgba(255,255,255,.035), 0 0 0 58px rgba(255,255,255,.025); }
+    .welcome-band .eyebrow { color: var(--yellow); }
+    .welcome-band h1 { position: relative; z-index: 1; max-width: 580px; margin-bottom: 10px; color: #fff; }
+    .welcome-band .subtle { position: relative; z-index: 1; color: #e4eee7; }
+    .band-date { position: relative; z-index: 1; align-self: flex-start; color: #f5efd0; font-size: 12px; }
+    .metric-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .metric { padding: 17px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+    .metric-label { color: var(--ink-soft); font-size: 11px; }
+    .metric-value { display: block; margin: 9px 0 3px; font-family: Newsreader, Georgia, serif; font-size: 33px; line-height: 1; }
+    .metric-foot { color: var(--ink-faint); font-size: 10px; }
+    .metric-foot.alert { color: var(--red); }
+    .task-list, .activity-list { display: grid; gap: 0; }
+    .task-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 15px 0; border-bottom: 1px solid var(--line); }
+    .task-row:focus-visible, tr[data-route]:focus-visible { outline: 3px solid var(--plum-soft); outline-offset: 3px; border-radius: 8px; }
+    .task-row:first-child { padding-top: 0; }
+    .task-row:last-child { padding-bottom: 0; border-bottom: 0; }
+    .task-title { margin-bottom: 4px; color: var(--ink); font-size: 12px; font-weight: 700; }
+    .task-meta { color: var(--ink-faint); font-size: 10px; }
+    .task-right { flex: 0 0 auto; text-align: right; }
+    .deadline { display: block; margin-bottom: 5px; color: var(--ink-soft); font-size: 10px; }
+    .deadline.late { color: var(--red); font-weight: 700; }
+    .status { display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border-radius: 7px; font-size: 10px; font-weight: 700; white-space: nowrap; }
+    .status::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+    .status-planned { color: var(--blue); background: var(--blue-soft); }
+    .status-working { color: var(--plum-dark); background: var(--plum-soft); }
+    .status-review { color: var(--amber); background: var(--amber-soft); }
+    .status-revision { color: var(--red); background: var(--red-soft); }
+    .status-done { color: var(--sage); background: var(--sage-soft); }
+    .activity-row { display: grid; grid-template-columns: 29px 1fr; gap: 10px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+    .activity-row:first-child { padding-top: 0; }
+    .activity-row:last-child { padding-bottom: 0; border-bottom: 0; }
+    .activity-dot { width: 27px; height: 27px; display: grid; place-items: center; border-radius: 50%; color: var(--plum-dark); background: var(--plum-soft); font-size: 9px; font-weight: 700; }
+    .activity-text { color: var(--ink-soft); font-size: 11px; line-height: 1.45; }
+    .activity-text strong { color: var(--ink); font-weight: 700; }
+    .activity-time { display: block; margin-top: 3px; color: var(--ink-faint); font-size: 10px; }
+
+    .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 18px; }
+    .filter-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .select, .input { height: 37px; padding: 0 11px; border: 1px solid var(--line); border-radius: 9px; outline: none; color: var(--ink-soft); background: var(--surface); font-size: 11px; }
+    .select:focus, .input:focus { border-color: #aa92cf; box-shadow: 0 0 0 3px var(--plum-soft); }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 780px; }
+    th { padding: 12px 16px; border-bottom: 1px solid var(--line); color: var(--ink-faint); font-size: 10px; font-weight: 700; text-align: left; white-space: nowrap; }
+    td { padding: 15px 16px; border-bottom: 1px solid var(--line); color: var(--ink-soft); font-size: 11px; vertical-align: middle; }
+    tbody tr { cursor: pointer; transition: background .15s ease; }
+    tbody tr:hover { background: #faf8f4; }
+    tbody tr:last-child td { border-bottom: 0; }
+    .work-cell strong { display: block; margin-bottom: 4px; color: var(--ink); font-size: 12px; font-weight: 700; }
+    .work-cell small { color: var(--ink-faint); font-size: 10px; }
+    .owner { display: inline-flex; align-items: center; gap: 7px; color: var(--ink); font-weight: 600; }
+    .mini-avatar { width: 23px; height: 23px; display: grid; place-items: center; border-radius: 50%; color: #3c2c52; background: #dbccef; font-size: 8px; font-weight: 700; }
+    .priority { font-size: 10px; font-weight: 700; }
+    .priority-high { color: var(--red); }
+    .priority-normal { color: var(--ink-soft); }
+    .priority-low { color: var(--sage); }
+    .empty { padding: 50px 20px; color: var(--ink-soft); text-align: center; }
+
+    .detail-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
+    .back-link { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 18px; color: var(--plum-dark); font-size: 11px; font-weight: 700; }
+    .detail-heading h1 { margin-bottom: 11px; font-size: clamp(34px, 4vw, 50px); }
+    .detail-tags { display: flex; flex-wrap: wrap; gap: 7px; }
+    .tag { display: inline-flex; align-items: center; padding: 5px 8px; border: 1px solid var(--line); border-radius: 7px; color: var(--ink-soft); background: var(--surface); font-size: 10px; font-weight: 600; }
+    .permission-banner { display: flex; align-items: center; gap: 9px; margin-bottom: 18px; padding: 11px 13px; border: 1px solid #d4e7dc; border-radius: 10px; color: var(--sage); background: var(--sage-soft); font-size: 11px; }
+    .permission-banner strong { color: var(--ink); }
+    .permission-icon { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: var(--sage); font-size: 11px; }
+    .service-rail { display: grid; grid-template-columns: repeat(4, minmax(130px, 1fr)); gap: 9px; margin-bottom: 22px; }
+    .service-item { position: relative; min-height: 104px; padding: 13px; border: 1px solid var(--line); border-top: 3px solid var(--service-color, var(--plum)); border-radius: 11px; background: var(--surface); }
+    .service-item.selected { box-shadow: 0 5px 15px rgba(38,34,25,.06); }
+    .service-item small { display: block; margin-bottom: 9px; color: var(--ink-faint); font-size: 9px; font-weight: 700; text-transform: uppercase; }
+    .service-item strong { display: block; max-width: 120px; color: var(--ink); font-size: 11px; line-height: 1.35; }
+    .service-item .mini-state { display: inline-flex; margin-top: 11px; padding: 3px 6px; border-radius: 5px; color: var(--sage); background: var(--sage-soft); font-size: 9px; font-weight: 700; }
+    .service-item.pending { --service-color: var(--amber); }
+    .service-item.active { --service-color: var(--plum); }
+    .service-item.done { --service-color: var(--sage); }
+    .view-toggle { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+    .view-toggle button { padding: 8px 10px; border: 0; border-radius: 7px; color: var(--ink-faint); background: transparent; font-size: 10px; font-weight: 700; }
+    .view-toggle button.active { color: var(--plum-dark); background: var(--plum-soft); }
+    .detail-actions { display: flex; gap: 8px; padding-top: 18px; }
+    .detail-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) 320px; gap: 18px; }
+    .tabs { display: flex; gap: 4px; padding: 0 20px; border-bottom: 1px solid var(--line); }
+    .tab { padding: 15px 10px 12px; border: 0; border-bottom: 2px solid transparent; color: var(--ink-faint); background: none; font-size: 11px; font-weight: 700; }
+    .tab.active { border-color: var(--plum); color: var(--plum-dark); }
+    .detail-content { padding: 24px; }
+    .description { max-width: 650px; margin-bottom: 27px; color: var(--ink-soft); font-size: 13px; line-height: 1.7; }
+    .section-title { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 27px 0 12px; }
+    .section-title h3 { margin: 0; }
+    .check-row { display: flex; align-items: center; gap: 9px; padding: 12px 0; border-bottom: 1px solid var(--line); color: var(--ink-soft); font-size: 12px; }
+    .check-row:last-child { border-bottom: 0; }
+    .check-row input { accent-color: var(--plum); }
+    .side-card { padding: 20px; }
+    .side-card + .side-card { margin-top: 18px; }
+    .side-card h3 { margin-bottom: 18px; }
+    .info-line { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 11px; }
+    .info-line:first-of-type { padding-top: 0; }
+    .info-line:last-child { border-bottom: 0; padding-bottom: 0; }
+    .info-label { color: var(--ink-faint); }
+    .info-value { color: var(--ink); font-weight: 600; text-align: right; }
+    .progress { height: 7px; overflow: hidden; margin-top: 8px; border-radius: 99px; background: var(--surface-muted); }
+    .progress span { display: block; height: 100%; border-radius: inherit; background: var(--plum); }
+
+    .calendar-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-bottom: 19px; }
+    .month-title { font-family: Newsreader, Georgia, serif; font-size: 26px; }
+    .calendar-actions { display: flex; align-items: center; gap: 7px; }
+    .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(100px, 1fr)); overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+    .calendar-grid.month-view .calendar-day { min-height: 120px; }
+    .calendar-head { min-width: 100px; padding: 13px 12px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); color: var(--ink-faint); font-size: 10px; font-weight: 700; text-transform: uppercase; }
+    .calendar-head:last-child { border-right: 0; }
+    .calendar-day { min-width: 100px; min-height: 190px; padding: 12px 10px; border-right: 1px solid var(--line); }
+    .calendar-day:last-child { border-right: 0; }
+    .day-number { display: flex; align-items: center; justify-content: space-between; margin-bottom: 13px; color: var(--ink-soft); font-size: 12px; font-weight: 700; }
+    .day-number.today span { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: var(--plum); }
+    .calendar-event { display: block; margin-bottom: 7px; padding: 8px 7px; border-left: 3px solid var(--plum); border-radius: 5px; color: var(--ink-soft); background: var(--plum-soft); font-size: 10px; line-height: 1.35; }
+    .calendar-event.green { border-color: var(--sage); background: var(--sage-soft); }
+    .calendar-event.amber { border-color: var(--amber); background: var(--amber-soft); }
+    .calendar-event.red { border-color: var(--red); background: var(--red-soft); }
+    .calendar-event strong { display: block; margin-bottom: 3px; color: var(--ink); font-size: 10px; }
+    .calendar-scope { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 15px; padding: 12px 14px; border-radius: 10px; color: var(--ink-soft); background: #f0eee5; font-size: 11px; }
+    .calendar-scope strong { color: var(--ink); }
+
+    .team-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .team-card { padding: 19px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+    .team-head { display: flex; align-items: center; gap: 11px; margin-bottom: 20px; }
+    .team-avatar { width: 39px; height: 39px; display: grid; place-items: center; border-radius: 50%; color: #3b2b50; background: #dbccef; font-size: 11px; font-weight: 700; }
+    .team-head strong { display: block; margin-bottom: 3px; font-size: 13px; }
+    .team-head small { color: var(--ink-faint); font-size: 10px; }
+    .load-line { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; color: var(--ink-soft); font-size: 10px; }
+    .team-meta { display: flex; justify-content: space-between; margin-top: 14px; padding-top: 13px; border-top: 1px solid var(--line); color: var(--ink-faint); font-size: 10px; }
+    .team-meta strong { color: var(--ink); }
+    .permission-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; margin-top: 18px; }
+    .permission-card { padding: 16px; border-radius: 13px; color: var(--ink); background: var(--surface); }
+    .permission-card.green { border: 1px solid #cce2d5; background: var(--sage-soft); }
+    .permission-card.yellow { border: 1px solid #eadb9d; background: #fff9dd; }
+    .permission-card.violet { border: 1px solid #d9d2fb; background: var(--plum-soft); }
+    .permission-card strong { display: block; margin-bottom: 5px; font-size: 12px; }
+    .permission-card small { color: var(--ink-soft); font-size: 10px; line-height: 1.45; }
+    .workshop-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, .65fr); gap: 18px; }
+    .workshop-card { position: relative; overflow: hidden; padding: 21px; border-radius: 16px; background: var(--surface); }
+    .workshop-card.green { border: 1px solid #cce2d5; border-top: 4px solid var(--green); }
+    .workshop-card.yellow { border: 1px solid #eadb9d; border-top: 4px solid #d9a900; }
+    .workshop-card.violet { border: 1px solid #d9d2fb; border-top: 4px solid var(--plum); }
+    .workshop-card h3 { margin-bottom: 7px; font-family: Newsreader, Georgia, serif; font-size: 23px; font-weight: 500; }
+    .workshop-meta { display: flex; flex-wrap: wrap; gap: 7px; margin: 15px 0 20px; }
+    .student-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--line); font-size: 11px; }
+    .student-row strong { font-weight: 600; }
+    .student-row span { color: var(--ink-faint); font-size: 10px; }
+    .week-plan { display: grid; gap: 0; }
+    .week-row { display: grid; grid-template-columns: 50px 1fr auto; align-items: center; gap: 11px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 11px; }
+    .week-row:last-child { border-bottom: 0; }
+    .week-no { color: var(--plum); font-weight: 700; }
+    .week-row small { display: block; margin-top: 3px; color: var(--ink-faint); font-size: 10px; }
+    .check-mark { width: 21px; height: 21px; display: grid; place-items: center; border-radius: 50%; color: var(--sage); background: var(--sage-soft); font-size: 11px; }
+    .workshop-calendar { display: grid; grid-template-columns: 57px repeat(5, minmax(120px, 1fr)); overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+    .workshop-calendar > div { min-width: 120px; padding: 10px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .workshop-calendar > div:nth-child(6n) { border-right: 0; }
+    .workshop-calendar > div:nth-last-child(-n+6) { border-bottom: 0; }
+    .workshop-calendar .time-label { min-width: 57px; color: var(--ink-faint); background: var(--paper); font-size: 10px; font-weight: 700; }
+    .workshop-calendar .day-label { color: var(--ink); background: #fff9dd; font-size: 10px; font-weight: 700; }
+    .workshop-session { display: block; min-height: 49px; padding: 7px; border-left: 3px solid var(--green); border-radius: 6px; color: var(--ink); background: var(--sage-soft); font-size: 10px; line-height: 1.35; }
+    .workshop-session.yellow { border-color: #d9a900; background: #fff4c7; }
+    .workshop-session strong { display: block; margin-bottom: 3px; font-size: 10px; }
+    .service-checks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+    .service-check { display: flex; align-items: center; gap: 7px; padding: 8px; border-radius: 7px; color: var(--ink-soft); background: var(--surface); font-size: 10px; }
+    .service-check input { accent-color: var(--plum); }
+    .quick-filters { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 13px; }
+    .quick-filter { padding: 7px 10px; border: 1px solid var(--line); border-radius: 99px; color: var(--ink-soft); background: var(--surface); font-size: 10px; font-weight: 700; }
+    .quick-filter:hover, .quick-filter.active { border-color: var(--ink); color: #fff; background: var(--ink); }
+    .quick-filter .count { margin-left: 4px; color: var(--ink-faint); font-weight: 500; }
+    .quick-filter.active .count { color: var(--yellow); }
+    .source-card { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 17px 0; border-bottom: 1px solid var(--line); }
+    .source-card:last-child { border-bottom: 0; }
+    .source-card strong { display: block; margin-bottom: 5px; font-size: 12px; }
+    .source-card p { max-width: 520px; margin-bottom: 0; color: var(--ink-soft); font-size: 11px; line-height: 1.5; }
+    .source-label { flex: 0 0 auto; padding: 5px 7px; border-radius: 6px; color: var(--plum-dark); background: var(--plum-soft); font-size: 9px; font-weight: 700; }
+
+    .settings-list { display: grid; gap: 1px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--line); }
+    .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 20px; background: var(--surface); }
+    .setting-row strong { display: block; margin-bottom: 4px; font-size: 13px; }
+    .setting-row small { color: var(--ink-faint); font-size: 11px; }
+    .setting-arrow { color: var(--plum); font-size: 18px; }
+
+    .modal-backdrop { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(42,34,45,.46); }
+    .modal { width: min(560px, 100%); max-height: 90vh; overflow: auto; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: 0 24px 80px rgba(34,24,44,.23); }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 20px 22px; border-bottom: 1px solid var(--line); }
+    .modal-head h2 { margin: 0; font-size: 25px; }
+    .modal-body { padding: 22px; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+    .form-field { display: grid; gap: 7px; }
+    .form-field.full { grid-column: 1 / -1; }
+    .form-field label { color: var(--ink-soft); font-size: 11px; font-weight: 700; }
+    .form-field input, .form-field select, .form-field textarea { width: 100%; padding: 10px 11px; border: 1px solid var(--line); border-radius: 9px; outline: none; color: var(--ink); background: #fff; font-size: 12px; }
+    .form-field textarea { min-height: 88px; resize: vertical; }
+    .form-field input:focus, .form-field select:focus, .form-field textarea:focus { border-color: #aa92cf; box-shadow: 0 0 0 3px var(--plum-soft); }
+    .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 16px 22px; border-top: 1px solid var(--line); }
+
+    @media (max-width: 1120px) {
+      .sidebar { width: 215px; flex-basis: 215px; }
+      .topbar, .workspace { padding-left: 25px; padding-right: 25px; }
+      .grid-2, .detail-grid { grid-template-columns: 1fr; }
+      .team-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .workshop-grid { grid-template-columns: 1fr; }
+      .permission-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 780px) {
+      .app { display: block; }
+      .sidebar { position: fixed; z-index: 10; top: 0; bottom: 0; left: 0; width: 246px; transform: translateX(-101%); transition: transform .2s ease; box-shadow: 20px 0 45px rgba(34,24,44,.16); }
+      .sidebar.open { transform: translateX(0); }
+      .topbar { height: 67px; padding: 0 16px; }
+      .mobile-menu { display: grid; }
+      .crumbs { min-width: 0; }
+      .crumbs span:not(.crumb-separator), .crumbs .crumb-separator { display: none; }
+      .top-actions { gap: 6px; }
+      .search { display: none; }
+      .top-actions .button-primary { width: 37px; padding: 0; overflow: hidden; font-size: 0; }
+      .top-actions .button-primary:first-letter { font-size: 18px; }
+      .workspace { padding: 26px 16px 60px; }
+      .page-heading, .toolbar, .calendar-toolbar { align-items: flex-start; flex-direction: column; }
+      .page-heading { margin-bottom: 24px; }
+      .metric-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .domain-strip { grid-template-columns: 1fr; }
+      .welcome-band { min-height: 220px; align-items: flex-start; flex-direction: column; padding: 25px; }
+      .band-date { margin-top: 22px; }
+      .surface-header, .surface-body { padding-left: 16px; padding-right: 16px; }
+      .detail-heading { flex-direction: column; }
+      .detail-actions { padding-top: 0; }
+      .tabs { overflow-x: auto; padding-left: 12px; padding-right: 12px; }
+      .team-grid { grid-template-columns: 1fr; }
+      .service-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 480px) {
+      .metric-row { gap: 8px; }
+      .metric { padding: 14px; }
+      .metric-value { font-size: 28px; }
+      .form-grid { grid-template-columns: 1fr; }
+      .form-field.full { grid-column: auto; }
+      .service-checks { grid-template-columns: 1fr; }
+      h1 { font-size: 38px; }
+    }
+
+    /* Editorial Workspace visual system — canlı Editör Bakış dilinin çalışma alanı karşılığı. */
+    :root {
+      --ink: #20231f;
+      --ink-soft: #666b61;
+      --ink-faint: #7c8177;
+      --paper: #f7f5ee;
+      --surface: #fffefa;
+      --surface-muted: #eeece3;
+      --line: #d9d6cb;
+      --plum: #5948c6;
+      --plum-dark: #3f3299;
+      --plum-soft: #ece8ff;
+      --yellow: #ffd24a;
+      --amber: #8b6500;
+      --amber-soft: #fff1bb;
+      --red: #c8312b;
+      --red-soft: #f6dcd9;
+      --sage: #2f743f;
+      --sage-soft: #e2eee1;
+      --blue: #315f7a;
+      --blue-soft: #e1eff5;
+      --shadow: none;
+      --radius-sm: 8px;
+      --radius-md: 14px;
+      --radius-lg: 24px;
+    }
+
+    body { background: var(--paper); }
+    .topbar { border-bottom-color: var(--ink); background: rgba(255,253,248,.94); }
+    .sidebar { background: var(--ink); }
+    .nav-item.active { background: var(--plum); box-shadow: inset 4px 0 0 var(--yellow); }
+    .nav-item:hover { background: rgba(255,210,74,.12); }
+    .nav-item.active .nav-icon { color: var(--yellow); }
+    .workspace { padding-top: 46px; }
+    .surface { border-color: var(--line); box-shadow: none; }
+    .surface-header { background: rgba(255,253,248,.66); }
+    .welcome-band {
+      min-height: 178px; padding: 30px 34px; border: 1px solid var(--ink); border-radius: var(--radius-lg);
+      color: var(--ink); background: var(--yellow);
+    }
+    .welcome-band::after { border-color: rgba(36,34,31,.22); box-shadow: 0 0 0 28px rgba(36,34,31,.045), 0 0 0 58px rgba(36,34,31,.03); }
+    .welcome-band .eyebrow { color: var(--plum-dark); }
+    .welcome-band h1 { color: var(--ink); }
+    .welcome-band .subtle, .band-date { color: var(--ink-soft); }
+    .metric-row { gap: 0; padding: 0 0 18px; border-bottom: 1px solid var(--ink); }
+    .metric { min-height: 105px; padding: 17px 20px; border: 0; border-right: 1px solid var(--line); border-radius: 0; background: transparent; }
+    .metric:first-child { padding-left: 0; }
+    .metric:last-child { border-right: 0; }
+    .metric-label { color: var(--ink-soft); font-weight: 600; }
+    .metric-value { color: var(--ink); }
+    .domain-card { border-color: var(--ink); border-radius: 12px; background: var(--surface); }
+    .domain-card.yellow { background: var(--yellow); }
+    .domain-card.violet { background: var(--plum-soft); }
+    .domain-card.green { background: var(--sage-soft); }
+    .domain-card::after { opacity: .16; }
+    .button { min-height: 44px; border-radius: 999px; }
+    .button-primary { color: #fff; border-color: var(--ink); background: var(--plum); box-shadow: 3px 3px 0 var(--ink); }
+    .button-primary:hover { background: var(--plum-dark); transform: translate(-1px, -1px); }
+    .button-quiet { border-color: var(--ink); color: var(--ink); background: var(--surface); }
+    .button-quiet:hover { border-color: var(--ink); color: var(--plum-dark); background: var(--yellow); }
+    .icon-button { width: 44px; height: 44px; border-color: var(--ink); border-radius: 50%; color: var(--ink); background: var(--surface); }
+    .icon-button:hover { color: var(--plum-dark); border-color: var(--ink); background: var(--yellow); }
+    .search input, .select, .input { height: 44px; border-color: var(--ink); border-radius: 999px; background: var(--surface); }
+    .search input:focus, .select:focus, .input:focus { border-color: var(--plum); box-shadow: 0 0 0 3px var(--plum-soft); }
+    .quick-filter { min-height: 38px; padding: 8px 12px; border-color: var(--ink); background: var(--surface); }
+    .quick-filter:hover, .quick-filter.active { border-color: var(--ink); background: var(--ink); }
+    table { border-top: 1px solid var(--ink); }
+    th { color: var(--ink-soft); border-bottom-color: var(--ink); }
+    td { border-bottom-color: var(--line); }
+    tbody tr:hover { background: var(--yellow); }
+    .tag { border-color: var(--ink); background: var(--surface); }
+    .permission-banner { border-color: #9bcab1; border-radius: 12px; background: var(--sage-soft); }
+    .service-item { border-color: var(--ink); border-top-width: 5px; border-radius: 12px; background: var(--surface); }
+    .service-item.selected { background: var(--yellow); box-shadow: 4px 4px 0 var(--ink); }
+    .view-toggle { border-color: var(--ink); border-radius: 999px; }
+    .view-toggle button { min-height: 36px; border-radius: 999px; }
+    .view-toggle button.active { color: #fff; background: var(--plum); }
+    .tabs { border-bottom-color: var(--ink); }
+    .tab { min-height: 46px; }
+    .tab.active { border-color: var(--plum); color: var(--plum-dark); background: var(--yellow); }
+    .calendar-grid, .workshop-calendar { border-color: var(--ink); border-radius: 14px; }
+    .calendar-head, .calendar-day, .workshop-calendar > div { border-color: var(--line); }
+    .calendar-head, .workshop-calendar .day-label { color: var(--ink); background: var(--yellow); }
+    .calendar-day { background: rgba(255,253,248,.62); }
+    .calendar-event, .workshop-session { border-left-width: 4px; border-radius: 8px; }
+    .day-number.today span { color: var(--ink); background: var(--yellow); box-shadow: inset 0 0 0 1px var(--ink); }
+    .calendar-scope { border: 1px solid var(--ink); background: var(--surface); }
+    .team-card, .workshop-card { border-color: var(--ink) !important; border-radius: 14px; box-shadow: none; }
+    .workshop-card.green { background: var(--sage-soft); }
+    .workshop-card.yellow { background: var(--yellow); }
+    .workshop-card.violet { background: var(--plum-soft); }
+    .workshop-calendar .time-label { background: var(--paper); }
+    .modal { border: 2px solid var(--ink); border-radius: 18px; box-shadow: 8px 8px 0 var(--ink); }
+    .form-field input, .form-field select, .form-field textarea { border-color: var(--ink); border-radius: 10px; background: var(--surface); }
+    .form-field input:focus, .form-field select:focus, .form-field textarea:focus { border-color: var(--plum); box-shadow: 0 0 0 3px var(--plum-soft); }
+    :where(button, a, input, select, textarea, [tabindex="0"]):focus-visible { outline: 3px solid var(--yellow) !important; outline-offset: 3px; }
+    .mobile-quick-nav { display: none; }
+
+    @media (max-width: 780px) {
+      .workspace { padding-bottom: 92px; }
+      .metric-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; }
+      .metric { min-height: 92px; padding: 14px 12px; border-bottom: 1px solid var(--line); }
+      .metric:nth-child(odd) { padding-left: 0; }
+      .metric:nth-child(even) { border-right: 0; }
+      .mobile-quick-nav { position: fixed; z-index: 9; right: 12px; bottom: 12px; left: 12px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 5px; border: 1px solid var(--ink); border-radius: 18px; background: var(--ink); box-shadow: 0 5px 0 rgba(36,34,31,.16); }
+      .mobile-quick-nav a { display: grid; min-height: 48px; place-items: center; padding: 4px 2px; border-radius: 13px; color: #f7f0e6; font-size: 10px; font-weight: 700; text-align: center; }
+      .mobile-quick-nav a:hover, .mobile-quick-nav a:focus-visible { color: var(--ink); background: var(--yellow); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    }
+  </style>
+  <style id="cycle8-workshop-styles">
+    .profile-link { width: 100%; display: flex; align-items: center; gap: 10px; padding: 13px 10px 3px; border: 0; border-top: 1px solid rgba(255,255,255,.1); color: inherit; background: transparent; text-align: left; cursor: pointer; }
+    .profile-link .profile-arrow { margin-left: auto; color: var(--yellow); font-size: 22px; opacity: .8; }
+    .profile-link:hover { background: rgba(255,210,74,.12); }
+    .workshop-switcher { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 20px; padding: 6px; border: 1px solid var(--ink); border-radius: 999px; background: var(--surface); }
+    .workshop-switcher button { flex: 1 1 180px; min-height: 42px; padding: 8px 15px; border: 0; border-radius: 999px; color: var(--ink-soft); background: transparent; font-size: 11px; font-weight: 800; cursor: pointer; }
+    .workshop-switcher button.active { color: #fff; background: var(--ink); }
+    .workshop-switcher button:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+    .workshop-profile-strip { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(260px, .75fr); gap: 16px; margin-bottom: 18px; }
+    .workshop-profile-card { display: flex; align-items: flex-start; gap: 16px; padding: 20px; border: 1px solid var(--ink); border-radius: 14px; background: var(--yellow); }
+    .workshop-profile-card .avatar-xl { width: 58px; height: 58px; display: grid; flex: 0 0 auto; place-items: center; border: 1px solid var(--ink); border-radius: 50%; color: #fff; background: var(--plum); font-family: Newsreader, Georgia, serif; font-size: 25px; }
+    .workshop-profile-card h2 { margin: 0 0 4px; font-family: Newsreader, Georgia, serif; font-size: 27px; font-weight: 500; }
+    .workshop-profile-card p { max-width: 560px; margin: 0; color: var(--ink-soft); font-size: 11px; line-height: 1.5; }
+    .workshop-profile-card .button { margin-left: auto; flex: 0 0 auto; }
+    .availability-card { padding: 18px; border: 1px solid var(--ink); border-radius: 14px; background: var(--surface); }
+    .availability-card h3 { margin: 0 0 8px; font-family: Newsreader, Georgia, serif; font-size: 21px; font-weight: 500; }
+    .availability-summary { display: flex; flex-wrap: wrap; gap: 6px; margin: 11px 0; }
+    .availability-summary .tag { border-color: var(--ink); background: var(--sage-soft); }
+    .availability-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--ink-soft); font-size: 10px; }
+    .workshop-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    .workshop-actions .button { box-shadow: none; }
+    .workshop-dashboard-grid { display: grid; grid-template-columns: minmax(0, 1.28fr) minmax(300px, .72fr); gap: 18px; align-items: start; }
+    .workshop-week-grid { display: grid; grid-template-columns: repeat(7, minmax(110px, 1fr)); overflow-x: auto; border: 1px solid var(--ink); border-radius: 12px; background: var(--surface); }
+    .workshop-day { min-width: 110px; min-height: 170px; padding: 10px; border-right: 1px solid var(--line); background: rgba(255,253,248,.62); }
+    .workshop-day:last-child { border-right: 0; }
+    .workshop-day.today { background: var(--yellow); }
+    .workshop-day-head { display: flex; align-items: baseline; justify-content: space-between; gap: 5px; padding-bottom: 10px; border-bottom: 1px solid var(--line); font-size: 10px; font-weight: 800; }
+    .workshop-day-head small { color: var(--ink-soft); font-size: 9px; font-weight: 600; }
+    .workshop-session-button { display: block; width: 100%; margin-top: 9px; padding: 9px 8px; border: 0; border-left: 4px solid var(--green); border-radius: 8px; color: var(--ink); background: var(--sage-soft); font-size: 10px; line-height: 1.35; text-align: left; cursor: pointer; }
+    .workshop-session-button.yellow { border-left-color: var(--amber); background: var(--amber-soft); }
+    .workshop-session-button.red { border-left-color: var(--red); background: var(--red-soft); }
+    .workshop-session-button:hover { outline: 2px solid var(--ink); outline-offset: 1px; }
+    .workshop-session-button strong { display: block; margin-bottom: 3px; font-size: 10px; }
+    .workshop-session-button span { color: var(--ink-soft); }
+    .cohort-stack { display: grid; gap: 14px; }
+    .cohort-card { overflow: hidden; border: 1px solid var(--ink); border-radius: 14px; background: var(--surface); }
+    .cohort-card.green { background: linear-gradient(135deg, var(--sage-soft) 0 62%, var(--surface) 62%); }
+    .cohort-card.yellow { background: linear-gradient(135deg, var(--yellow) 0 62%, var(--surface) 62%); }
+    .cohort-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 18px 13px; }
+    .cohort-card-head h3 { margin: 3px 0 5px; font-family: Newsreader, Georgia, serif; font-size: 24px; font-weight: 500; }
+    .cohort-card-head p { margin: 0; color: var(--ink-soft); font-size: 10px; }
+    .cohort-card-actions { display: flex; gap: 5px; }
+    .mini-action { min-height: 34px; padding: 6px 9px; border: 1px solid var(--ink); border-radius: 999px; color: var(--ink); background: var(--surface); font-size: 10px; font-weight: 700; cursor: pointer; }
+    .mini-action:hover { background: var(--yellow); }
+    .cohort-meta { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 18px 14px; }
+    .cohort-meta .tag { background: rgba(255,255,255,.72); }
+    .student-list { padding: 0 18px 12px; }
+    .student-row-enhanced { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 11px 0; border-top: 1px solid rgba(32,35,31,.18); }
+    .student-row-enhanced strong { display: block; font-size: 11px; }
+    .student-row-enhanced small { display: block; margin-top: 3px; color: var(--ink-soft); font-size: 10px; }
+    .student-row-enhanced .student-actions { display: flex; gap: 4px; }
+    .student-row-enhanced .student-actions button { min-height: 28px; padding: 4px 7px; border: 1px solid var(--ink); border-radius: 999px; color: var(--ink); background: var(--surface); font-size: 9px; cursor: pointer; }
+    .student-row-enhanced .student-actions button:hover { background: var(--yellow); }
+    .workshop-side-list { display: grid; gap: 0; }
+    .workshop-side-list .info-line { padding: 11px 0; }
+    .plan-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 9px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 11px; }
+    .plan-row:last-child { border-bottom: 0; }
+    .plan-time { color: var(--plum-dark); font-weight: 800; }
+    .plan-row small { display: block; margin-top: 3px; color: var(--ink-faint); font-size: 10px; }
+    .safe-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+    .safe-summary-card { padding: 16px; border: 1px solid var(--ink); border-radius: 12px; background: var(--surface); }
+    .safe-summary-card strong { display: block; margin-bottom: 5px; font-family: Newsreader, Georgia, serif; font-size: 25px; font-weight: 500; }
+    .safe-summary-card span { color: var(--ink-soft); font-size: 10px; }
+    .permission-redaction { display: inline-flex; align-items: center; gap: 5px; padding: 4px 7px; border-radius: 999px; color: var(--plum-dark); background: var(--plum-soft); font-size: 9px; font-weight: 800; }
+    .profile-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(300px, .8fr); gap: 18px; align-items: start; }
+    .profile-hero { padding: 26px; border: 1px solid var(--ink); border-radius: 18px; background: var(--yellow); }
+    .profile-hero-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+    .profile-hero h2 { margin: 0 0 5px; font-family: Newsreader, Georgia, serif; font-size: 36px; font-weight: 500; }
+    .profile-hero p { max-width: 550px; color: var(--ink-soft); font-size: 12px; line-height: 1.6; }
+    .profile-stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; margin-top: 28px; border: 1px solid var(--ink); background: var(--ink); }
+    .profile-stat { padding: 13px; background: rgba(255,254,250,.68); }
+    .profile-stat strong { display: block; font-family: Newsreader, Georgia, serif; font-size: 24px; font-weight: 500; }
+    .profile-stat span { color: var(--ink-soft); font-size: 9px; }
+    .availability-table { display: grid; gap: 1px; border: 1px solid var(--ink); background: var(--ink); }
+    .availability-row { display: grid; grid-template-columns: 100px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 12px; background: var(--surface); font-size: 11px; }
+    .availability-row strong { font-weight: 800; }
+    .availability-row small { color: var(--ink-soft); font-size: 10px; }
+    .availability-row.off { color: var(--ink-faint); background: var(--paper); }
+    .modal-wide { width: min(720px, 100%); }
+    .form-helper { margin: -2px 0 0; color: var(--ink-faint); font-size: 10px; line-height: 1.45; }
+    .form-section-title { grid-column: 1 / -1; padding-top: 8px; border-top: 1px solid var(--line); font-family: Newsreader, Georgia, serif; font-size: 19px; }
+    .day-checks, .program-checks { display: flex; flex-wrap: wrap; gap: 6px; }
+    .day-check, .program-check { display: inline-flex; align-items: center; gap: 6px; padding: 8px 9px; border: 1px solid var(--ink); border-radius: 999px; color: var(--ink-soft); background: var(--surface); font-size: 10px; cursor: pointer; }
+    .day-check:has(input:checked), .program-check:has(input:checked) { color: var(--ink); background: var(--yellow); }
+    .slot-row { display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 7px; align-items: end; }
+    .slot-row + .slot-row { margin-top: 7px; }
+    .slot-row .form-field label { font-size: 9px; }
+    .calendar-event-button { width: 100%; border: 0; text-align: left; cursor: pointer; }
+    .calendar-event-button:hover { outline: 2px solid var(--ink); outline-offset: 1px; }
+    .error-panel { padding: 16px; border: 1px solid var(--red); border-radius: 12px; color: #6d1916; background: var(--red-soft); }
+    .error-panel strong { display: block; margin-bottom: 4px; }
+    @media (max-width: 900px) { .workshop-profile-strip, .workshop-dashboard-grid, .profile-layout { grid-template-columns: 1fr; } .safe-summary { grid-template-columns: 1fr; } }
+    @media (max-width: 780px) { .workshop-profile-card { flex-wrap: wrap; } .workshop-profile-card .button { margin-left: 0; } .workshop-week-grid { grid-template-columns: repeat(7, minmax(122px, 1fr)); } .profile-hero-top { flex-direction: column; } }
+    @media (max-width: 480px) { .cohort-card-head { flex-direction: column; } .cohort-card-actions { width: 100%; } .cohort-card-actions .mini-action { flex: 1; } .availability-row { grid-template-columns: 75px minmax(0, 1fr); } .availability-row .tag { grid-column: 2; justify-self: start; } .slot-row { grid-template-columns: 1fr 1fr; } .slot-row .form-field:first-child { grid-column: 1 / -1; } .profile-stat-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Çalışma alanı menüsü">
+      <div class="brand"><div class="brand-mark">e</div><div class="brand-name">editör <span>bakış</span></div></div>
+      <div class="workspace-switch"><strong>Editör Bakış</strong><small>Ortak çalışma alanı</small></div>
+      <div class="nav-label">Çalışma alanı</div>
+      <nav class="main-nav" id="main-nav"></nav>
+      <div class="sidebar-spacer"></div>
+      <div class="prototype-note">Tasarım prototipi<br /><span>Örnek verilerle çalışır</span></div>
+      <button class="profile profile-link" type="button" data-route="/profil" aria-label="Profilimi aç"><div class="avatar">ÖB</div><div><strong>Ömer B.</strong><small>Profilim · uygunluk</small></div><span class="profile-arrow">›</span></button>
+    </aside>
+
+    <main class="app-main">
+      <header class="topbar">
+        <div class="crumbs" id="crumbs"></div>
+        <div class="top-actions">
+          <button class="icon-button mobile-menu" id="mobile-menu" aria-label="Menüyü aç" aria-controls="sidebar" aria-expanded="false">☰</button>
+          <label class="search"><span>⌕</span><input id="global-search" type="search" placeholder="İşlerde ara..." /></label>
+          <button class="button button-primary" id="quick-add">＋ Yeni iş</button>
+          <button class="icon-button" aria-label="Bildirimler">♢</button>
+        </div>
+      </header>
+      <section class="workspace" id="workspace"></section>
+    </main>
+  </div>
+  <nav class="mobile-quick-nav" aria-label="Hızlı gezinme">
+    <a href="#/" data-route="/">Masa</a>
+    <a href="#/isler" data-route="/isler">İşler</a>
+    <a href="#/takvim" data-route="/takvim">Takvim</a>
+    <a href="#/atolyeler" data-route="/atolyeler">Atölye</a>
+  </nav>
+  <div id="modal-root"></div>
+
+  <script>
+    const navItems = [
+      { route: '/', label: 'Çalışma Masası', icon: '⌂' },
+      { route: '/isler', label: 'Eserler & İşler', icon: '▤', badge: '6' },
+      { route: '/takvim', label: 'Takvim', icon: '□' },
+      { route: '/atolyeler', label: 'Atölyeler', icon: '✦', badge: '2' },
+      { route: '/ekip', label: 'Ekip & Yetki', icon: '♧' },
+      { route: '/profil', label: 'Profilim', icon: '◎' },
+      { route: '/ayarlar', label: 'Ayarlar', icon: '⚙' }
+    ];
+
+    const currentUser = { id: 'omer', name: 'Ömer B.', initials: 'ÖB', role: 'Yönetici' };
+
+    const state = {
+      detailTab: 'overview',
+      jobFilter: 'all',
+      ownerFilter: 'all',
+      calendarView: 'mine',
+      calendarMode: 'week',
+      calendarOffset: 0,
+      calendarMonthOffset: 0,
+      workshopScope: 'mine',
+      workshopView: 'week',
+      search: '',
+      profile: {
+        displayName: 'Ömer B.',
+        title: 'Editör · yazarlık eğitmeni',
+        bio: 'Eser geliştirme, yaratıcı yazarlık ve çocuklarla yazı çalışmaları.',
+        timezone: 'Europe/Istanbul',
+        capacity: 6,
+        days: ['Salı', 'Çarşamba', 'Cuma'],
+        slots: [
+          { day: 'Salı', start: '10:00', end: '13:00' },
+          { day: 'Çarşamba', start: '17:00', end: '20:30' },
+          { day: 'Cuma', start: '14:00', end: '18:00' }
+        ],
+        programs: ['Birebir yazarlık dersi', 'Yetişkin grup atölyesi', 'Çocuk yazarlık atölyesi']
+      },
+      cohorts: [
+        { id: 'cohort-children', ownerId: 'omer', ownerName: 'Ömer B.', title: 'Çarşamba grubum', type: 'Çocuk yazarlık atölyesi', audience: '8–11 yaş', day: 'Çarşamba', start: '18:00', end: '19:30', duration: 90, weeks: 12, startDate: '2026-11-25', timezone: 'Europe/Istanbul', capacity: 5, location: 'Zoom', status: 'active', week: 4, color: 'green', notes: 'Karakter, sahne ve güvenli paylaşım pratiği.' },
+        { id: 'cohort-one', ownerId: 'omer', ownerName: 'Ömer B.', title: 'Selin ile yazı çalışması', type: 'Birebir yazarlık dersi', audience: 'Birebir', day: 'Cuma', start: '15:00', end: '16:00', duration: 60, weeks: 12, startDate: '2026-11-27', timezone: 'Europe/Istanbul', capacity: 1, location: 'Çevrim içi', status: 'active', week: 5, color: 'yellow', notes: 'Dosya fikri, bölüm planı ve haftalık geri bildirim.' },
+        { id: 'cohort-zeynep', ownerId: 'zeynep', ownerName: 'Zeynep Kaya', title: 'Yetişkin yazı programı', type: 'Yetişkin grup atölyesi', audience: 'Yetişkin', day: 'Cuma', start: '15:00', end: '16:00', duration: 60, weeks: 8, startDate: '2026-10-30', timezone: 'Europe/Istanbul', capacity: 1, location: 'Zoom', status: 'active', week: 6, color: 'yellow' }
+      ],
+      students: [
+        { id: 'student-deniz', cohortId: 'cohort-children', name: 'Deniz A.', email: 'deniz@example.test', phone: '+90 555 000 00 01', guardian: 'Aylin A.', guardianPhone: '+90 555 000 00 02', status: 'active', attendance: '4 / 4', lastWork: 'Tamamlandı', note: 'Karakter kartı hazır.' },
+        { id: 'student-ela', cohortId: 'cohort-children', name: 'Ela K.', email: 'ela@example.test', phone: '+90 555 000 00 03', guardian: 'Bora K.', guardianPhone: '+90 555 000 00 04', status: 'active', attendance: '3 / 4', lastWork: 'Geri bildirim bekliyor', note: 'Sahne geçişi üzerine konuşulacak.' },
+        { id: 'student-arda', cohortId: 'cohort-children', name: 'Arda T.', email: 'arda@example.test', phone: '+90 555 000 00 05', guardian: 'Derya T.', guardianPhone: '+90 555 000 00 06', status: 'active', attendance: '3 / 4', lastWork: 'Bu hafta yok', note: '' },
+        { id: 'student-nil', cohortId: 'cohort-children', name: 'Nil E.', email: 'nil@example.test', phone: '+90 555 000 00 07', guardian: 'Pelin E.', guardianPhone: '+90 555 000 00 08', status: 'active', attendance: '4 / 4', lastWork: 'Teslim edildi', note: '' },
+        { id: 'student-selin', cohortId: 'cohort-one', name: 'Selin Eren', email: 'selin@example.test', phone: '+90 555 000 00 09', status: 'active', attendance: '5 / 5', lastWork: 'Plan hazır', note: 'Bölüm planını birlikte gözden geçir.' },
+        { id: 'student-team', cohortId: 'cohort-zeynep', name: 'Gizli öğrenci', email: 'hidden@example.test', phone: '+90 555 000 00 10', status: 'active', attendance: '—', lastWork: '—', note: '' }
+      ],
+      workshopSessions: [
+        { id: 'ws-1', cohortId: 'cohort-children', date: '2026-12-16', start: '18:00', end: '19:30', title: 'Karakterin isteği', kind: 'Oturum', status: 'planned', completed: false, ownerId: 'omer' },
+        { id: 'ws-2', cohortId: 'cohort-one', date: '2026-12-18', start: '15:00', end: '16:00', title: 'Sahne kurmak', kind: 'Birebir', status: 'planned', completed: false, ownerId: 'omer' },
+        { id: 'ws-3', cohortId: 'cohort-zeynep', date: '2026-12-18', start: '15:00', end: '16:00', title: 'Yetişkin yazı programı', kind: 'Oturum', status: 'busy', completed: false, ownerId: 'zeynep' }
+      ],
+      calendarEvents: [
+        { id: 'cal-1', date: '2026-12-16', start: '18:00', end: '19:30', title: 'Karakterin isteği', type: 'Atölye oturumu', ownerId: 'omer', ownerName: 'Ömer B.', cohortId: 'cohort-children', description: 'Çarşamba grubuyla karakter motivasyonu ve kısa sahne çalışması.', color: 'green', private: true },
+        { id: 'cal-2', date: '2026-12-18', start: '15:00', end: '16:00', title: 'Sahne kurmak', type: 'Birebir', ownerId: 'omer', ownerName: 'Ömer B.', cohortId: 'cohort-one', description: 'Selin ile haftalık dosya görüşmesi.', color: 'yellow', private: true },
+        { id: 'cal-3', date: '2026-12-18', start: '15:00', end: '16:00', title: 'Meşgul', type: 'Ekip özeti', ownerId: 'zeynep', ownerName: 'Zeynep Kaya', description: 'Başka editörün özel çalışma zamanı.', color: 'red', private: true }
+      ],
+      serviceCatalog: [
+        { domain: 'Eserler ve editoryal üretim', color: 'green', items: ['İlk okuma / eser değerlendirme', 'Gelişim editörlüğü', 'Akış ve üslup çalışması', 'Redaksiyon', 'Son okuma / tashih', 'Yayına hazırlık', 'Yazar danışmanlığı'] },
+        { domain: 'Eğitim ve yazar gelişimi', color: 'yellow', items: ['Birebir yazarlık dersi', 'Yetişkin grup atölyesi', 'Çocuk yazarlık atölyesi'] },
+      ],
+      jobs: [
+        { id: 1, title: 'Kıyıda Bir Ev', author: 'Defne Aras', service: 'Gelişim editörlüğü', items: ['Gelişim editörlüğü', 'Akış ve üslup çalışması', 'Redaksiyon', 'Son okuma / tashih'], owner: 'Zeynep Kaya', initials: 'ZK', status: 'Devam ediyor', statusClass: 'status-working', priority: 'Yüksek', priorityClass: 'priority-high', start: '10 Ara 2026', due: '18 Ara 2026', description: 'Roman dosyasının yapısal akışı, karakter çizgisi ve bölüm geçişleri üzerine çalışma.', progress: 62 },
+        { id: 2, title: 'Bir Şehrin Notları', author: 'Mert Kılıç', service: 'Redaksiyon', owner: 'Ali Demir', initials: 'AD', status: 'Kontrolde', statusClass: 'status-review', priority: 'Normal', priorityClass: 'priority-normal', start: '12 Ara 2026', due: '19 Ara 2026', description: 'Deneme dosyasının dil, tutarlılık ve anlatım kontrolleri.', progress: 78 },
+        { id: 3, title: 'Gökyüzü Kadar Yakın', author: 'Selin Eren', service: 'İlk okuma', owner: 'Merve Çelik', initials: 'MÇ', status: 'Planlandı', statusClass: 'status-planned', priority: 'Normal', priorityClass: 'priority-normal', start: '21 Ara 2026', due: '27 Ara 2026', description: 'Dosyanın genel değerlendirmesi ve editoryal yol haritası.', progress: 0 },
+        { id: 4, title: 'Küçük Kâşifler', author: 'Bora Yalın', service: 'Son okuma', owner: 'Zeynep Kaya', initials: 'ZK', status: 'Revizyonda', statusClass: 'status-revision', priority: 'Yüksek', priorityClass: 'priority-high', start: '08 Ara 2026', due: '16 Ara 2026', description: 'Çocuk kitabı dosyasının son okuma notlarının takibi.', progress: 88 },
+        { id: 5, title: 'Sessizliğin Haritası', author: 'Ece Uslu', service: 'İmla ve dil bilgisi', owner: 'Ali Demir', initials: 'AD', status: 'Tamamlandı', statusClass: 'status-done', priority: 'Düşük', priorityClass: 'priority-low', start: '01 Ara 2026', due: '12 Ara 2026', description: 'Öykü dosyası için imla, noktalama ve biçim birliği kontrolü.', progress: 100 },
+        { id: 6, title: 'Kayıp Zaman Atlası', author: 'Nazlı Aydın', service: 'Yayına hazırlık', owner: 'Ömer B.', initials: 'ÖB', status: 'Devam ediyor', statusClass: 'status-working', priority: 'Normal', priorityClass: 'priority-normal', start: '14 Ara 2026', due: '23 Ara 2026', description: 'Kitap dosyasının yayına hazırlık öncesi editoryal kontrolü.', progress: 34 }
+      ],
+      activities: [
+        { initials: 'ZK', text: '<strong>Zeynep</strong> “Kıyıda Bir Ev” işini güncelledi.', time: '12 dakika önce' },
+        { initials: 'AD', text: '<strong>Ali</strong> “Bir Şehrin Notları” durumunu Kontrolde yaptı.', time: '48 dakika önce' },
+        { initials: 'MÇ', text: '<strong>Merve</strong> “Kayıp Zaman Atlası” işine atandı.', time: 'Bugün, 09:20' },
+        { initials: 'ÖB', text: '<strong>Ömer</strong> yeni bir iş kaydı oluşturdu.', time: 'Dün, 17:42' }
+      ]
+    };
+
+    const esc = (value) => String(value).replace(/[&<>'"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#039;', '"': '&quot;' }[char]));
+    const currentRoute = () => {
+      const hash = location.hash.replace(/^#/, '') || '/';
+      if (hash.startsWith('/isler/')) return { name: 'detail', id: Number(hash.split('/')[2]) };
+      if (hash === '/') return { name: 'dashboard' };
+      return { name: hash.slice(1) || 'dashboard' };
+    };
+    const routeTo = (route) => { if (location.hash !== '#' + route) location.hash = route; else render(); };
+    const findJob = (id) => state.jobs.find((job) => job.id === Number(id));
+    const status = (job) => `<span class="status ${job.statusClass}">${esc(job.status)}</span>`;
+    const owner = (job) => `<span class="owner"><span class="mini-avatar">${esc(job.initials)}</span>${esc(job.owner)}</span>`;
+    const jobItems = (job) => (job.items || [job.service]).map((name, index) => ({ name, phase: index === 0 ? 'Aktif' : index === 1 ? 'Sırada' : 'Planlandı', className: index === 0 ? 'active' : 'pending' }));
+    // Prototype fixtures intentionally use a stable "today" so screenshots and
+    // keyboard regression checks stay reproducible. All calendar navigation is
+    // still stateful relative to this date; replacing this fixture with the API
+    // date later does not change the interaction contract.
+    const calendarToday = new Date(2026, 11, 16);
+    const calendarWeekStart = new Date(calendarToday.getFullYear(), calendarToday.getMonth(), calendarToday.getDate() - ((calendarToday.getDay() + 6) % 7));
+    const formatToday = () => calendarToday.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' });
+    const calendarBaseDate = calendarWeekStart;
+    const calendarDate = (offset) => new Date(calendarBaseDate.getFullYear(), calendarBaseDate.getMonth(), calendarBaseDate.getDate() + offset);
+    const calendarDayNames = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+    const calendarMonthName = (date) => date.toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
+    const calendarRangeLabel = (start, end) => start.getMonth() === end.getMonth() ? `${start.getDate()}–${end.getDate()} ${calendarMonthName(start)}` : `${start.getDate()} ${calendarMonthName(start)} – ${end.getDate()} ${calendarMonthName(end)}`;
+
+    function renderNav() {
+      const route = currentRoute();
+      const current = route.name === 'detail' ? 'isler' : route.name === 'dashboard' ? '/' : '/' + route.name;
+      document.getElementById('main-nav').innerHTML = navItems.map((item) => `
+        <button class="nav-item ${item.route === current ? 'active' : ''}" data-route="${item.route}"${item.route === current ? ' aria-current="page"' : ''}>
+          <span class="nav-icon">${item.icon}</span><span>${item.label}</span>${item.badge ? `<span class="nav-badge">${item.badge}</span>` : ''}
+        </button>`).join('');
+    }
+
+    function renderCrumbs() {
+      const route = currentRoute();
+      const labels = { dashboard: 'Çalışma Masası', isler: 'Eserler & İşler', takvim: 'Takvim', atolyeler: 'Atölyeler', yayinyolu: 'Yayın Yolu', ekip: 'Ekip & Yetki', profil: 'Profilim', ayarlar: 'Ayarlar' };
+      const label = route.name === 'detail' ? 'İş detayı' : labels[route.name] || 'Çalışma Masası';
+      document.getElementById('crumbs').innerHTML = `<span>Editör Bakış</span><span class="crumb-separator">/</span><strong>${label}</strong>`;
+    }
+
+    function dashboard() {
+      const mine = state.jobs.filter((job) => job.owner === currentUser.name && job.status !== 'Tamamlandı');
+      return `
+        <div class="welcome-band">
+          <div><div class="eyebrow">Günün çalışma masası</div><h1>İyi çalışmalar, ${esc(currentUser.name.split(' ')[0])}.</h1><p class="subtle">Ekipteki işleri, yaklaşan teslimleri ve son hareketleri tek bakışta gör.</p></div>
+          <div class="band-date">${formatToday()}</div>
+        </div>
+        <div class="domain-strip">
+          <article class="domain-card green"><div class="domain-label"><span class="domain-dot"></span>Eserler ve üretim</div><strong>6 aktif iş</strong><small>14 seçilmiş hizmet kalemi</small></article>
+          <article class="domain-card yellow"><div class="domain-label"><span class="domain-dot"></span>Eğitim ve gelişim</div><strong>2 atölye</strong><small>8 öğrenci · bu hafta 4 oturum</small></article>
+        </div>
+        <div class="metric-row">
+          <div class="metric"><span class="metric-label">Aktif işler</span><strong class="metric-value">6</strong><span class="metric-foot">ekip genelinde</span></div>
+          <div class="metric"><span class="metric-label">Bu hafta teslim</span><strong class="metric-value">3</strong><span class="metric-foot">yaklaşan iş</span></div>
+          <div class="metric"><span class="metric-label">Kontrolde</span><strong class="metric-value">1</strong><span class="metric-foot">yanıt bekliyor</span></div>
+          <div class="metric"><span class="metric-label">Geciken</span><strong class="metric-value">1</strong><span class="metric-foot alert">bugün ilgilenilmeli</span></div>
+        </div>
+        <div class="grid grid-2">
+          <section class="surface"><div class="surface-header"><h3>Benim işlerim</h3><a href="#/isler">Tümünü gör</a></div><div class="surface-body"><div class="task-list">${mine.map((job) => `<div class="task-row" data-route="/isler/${job.id}"><div><div class="task-title">${esc(job.title)}</div><div class="task-meta">${esc(job.service)} · ${esc(job.author)}</div></div><div class="task-right"><span class="deadline ${job.id === 4 ? 'late' : ''}">${job.id === 4 ? 'Bugün' : esc(job.due)}</span>${status(job)}</div></div>`).join('')}</div></div></section>
+          <section class="surface"><div class="surface-header"><h3>Son güncellemeler</h3><a href="#/isler">Aktivite</a></div><div class="surface-body"><div class="activity-list">${state.activities.map((item) => `<div class="activity-row"><div class="activity-dot">${esc(item.initials)}</div><div class="activity-text">${item.text}<span class="activity-time">${esc(item.time)}</span></div></div>`).join('')}</div></div></section>
+        </div>`;
+    }
+
+    function jobsPage() {
+      const query = state.search.toLowerCase();
+      const filtered = state.jobs.filter((job) => {
+        const matchesFilter = state.jobFilter === 'all' || job.status === state.jobFilter || (state.jobFilter === 'late' && job.id === 4) || (state.jobFilter === 'mine' && job.owner === currentUser.name);
+        const matchesOwner = state.ownerFilter === 'all' || job.owner === state.ownerFilter;
+        const matchesSearch = !query || `${job.title} ${job.author} ${job.owner} ${job.service}`.toLowerCase().includes(query);
+        return matchesFilter && matchesOwner && matchesSearch;
+      });
+      const ownerOptions = ['Ömer B.', 'Zeynep Kaya', 'Ali Demir', 'Merve Çelik'];
+      return `
+        <div class="page-heading"><div><div class="eyebrow">Ortak çalışma alanı</div><h1>İşler</h1><p class="subtle">Ekibin yürüttüğü tüm editoryal işleri buradan takip et.</p></div><button class="button button-primary" data-action="new-job">＋ Yeni iş</button></div>
+        <div class="quick-filters"><button class="quick-filter ${state.jobFilter === 'all' ? 'active' : ''}" data-job-quick-filter="all">Tümü <span class="count">${state.jobs.length}</span></button><button class="quick-filter ${state.jobFilter === 'mine' ? 'active' : ''}" data-job-quick-filter="mine">Bana ait <span class="count">${state.jobs.filter((job) => job.owner === currentUser.name).length}</span></button><button class="quick-filter ${state.jobFilter === 'Devam ediyor' ? 'active' : ''}" data-job-quick-filter="Devam ediyor">Devam eden <span class="count">${state.jobs.filter((job) => job.status === 'Devam ediyor').length}</span></button><button class="quick-filter ${state.jobFilter === 'Kontrolde' ? 'active' : ''}" data-job-quick-filter="Kontrolde">Kontrolde <span class="count">${state.jobs.filter((job) => job.status === 'Kontrolde').length}</span></button><button class="quick-filter ${state.jobFilter === 'late' ? 'active' : ''}" data-job-quick-filter="late">Geciken <span class="count">${state.jobs.filter((job) => job.id === 4).length}</span></button></div>
+        <div class="toolbar"><div class="filter-row"><select class="select" id="job-filter"><option value="all">Tüm durumlar</option><option>Planlandı</option><option>Devam ediyor</option><option>Kontrolde</option><option>Revizyonda</option><option>Tamamlandı</option></select><select class="select" id="job-owner-filter"><option value="all">Tüm editörler</option>${ownerOptions.map((name) => `<option value="${esc(name)}">${esc(name)}</option>`).join('')}</select><button class="button button-quiet" type="button" data-action="clear-filters">Filtreleri temizle</button></div><span class="muted" style="font-size:11px">${filtered.length} iş gösteriliyor</span></div>
+        <section class="surface"><div class="table-wrap"><table><thead><tr><th>İŞ</th><th>HİZMET</th><th>SORUMLU</th><th>DURUM</th><th>ÖNCELİK</th><th>TESLİM</th><th></th></tr></thead><tbody>${filtered.length ? filtered.map((job) => `<tr data-route="/isler/${job.id}"><td><div class="work-cell"><strong>${esc(job.title)}</strong><small>${esc(job.author)}</small></div></td><td>${esc(job.service)}</td><td>${owner(job)}</td><td>${status(job)}</td><td><span class="priority ${job.priorityClass}">${esc(job.priority)}</span></td><td>${esc(job.due)}</td><td class="muted">›</td></tr>`).join('') : '<tr><td colspan="7"><div class="empty"><strong>Bu filtreyle eşleşen iş bulunamadı.</strong><p>Arama veya filtreleri temizleyip tüm işleri görebilir ya da yeni bir editoryal iş başlatabilirsin.</p><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="button button-quiet" type="button" data-action="clear-filters">Filtreleri temizle</button><button class="button button-primary" type="button" data-action="new-job">＋ Yeni iş oluştur</button></div></div></td></tr>'}</tbody></table></div></section>`;
+    }
+
+    function jobDetail(job) {
+      if (!job) return `<div class="empty">İş bulunamadı. <a href="#/isler">İşlere dön.</a></div>`;
+      const tabs = [['overview', 'Özet'], ['tasks', 'Görevler'], ['notes', 'Notlar'], ['history', 'Geçmiş']];
+      const items = jobItems(job);
+      const itemRail = items.map((item) => `<article class="service-item ${item.className}"><small>Hizmet kalemi</small><strong>${esc(item.name)}</strong><span class="mini-state">${item.phase}</span></article>`).join('');
+      const tabContent = state.detailTab === 'overview' ? `<p class="description">${esc(job.description)}</p><div class="section-title"><h3>Çalışma kontrolü</h3><span class="muted" style="font-size:10px">${job.progress}% tamamlandı</span></div><div class="progress"><span style="width:${job.progress}%"></span></div><div class="check-row"><input type="checkbox" checked /> Dosya kapsamı ve teslim beklentisi netleştirildi</div><div class="check-row"><input type="checkbox" ${job.progress > 50 ? 'checked' : ''} /> İlk editoryal değerlendirme tamamlandı</div><div class="check-row"><input type="checkbox" ${job.progress === 100 ? 'checked' : ''} /> Kontrol ve teslim notu oluşturuldu</div>` : state.detailTab === 'tasks' ? `<div class="check-row"><input type="checkbox" checked /> Dosyayı ve seçilen hizmet kapsamını incele</div><div class="check-row"><input type="checkbox" ${job.progress > 40 ? 'checked' : ''} /> Editoryal notları işle</div><div class="check-row"><input type="checkbox" ${job.progress > 80 ? 'checked' : ''} /> Teslim öncesi son kontrolü yap</div>` : state.detailTab === 'notes' ? `<div class="surface" style="background:var(--paper);border-style:dashed"><div class="surface-body"><p class="subtle">Bu alan yalnızca yetkili editörün özel notlarını gösterir.</p>${job.privateNote ? `<p><strong>${esc(job.privateNote)}</strong></p>` : ''}<button class="button button-quiet" data-action="add-note">＋ Not ekle</button></div></div>` : `<div class="activity-list">${state.activities.slice(0, 3).map((item) => `<div class="activity-row"><div class="activity-dot">${esc(item.initials)}</div><div class="activity-text">${item.text}<span class="activity-time">${esc(item.time)}</span></div></div>`).join('')}</div>`;
+      return `<a class="back-link" href="#/isler">‹ İşlere dön</a><div class="detail-heading"><div><div class="eyebrow">İş detayı · EB-${String(job.id).padStart(3, '0')}</div><h1>${esc(job.title)}</h1><div class="detail-tags"><span class="tag">${esc(job.author)}</span><span class="tag">${esc(jobItems(job)[0].name)}</span>${status(job)}</div></div><div class="detail-actions"><button class="button button-quiet">Düzenle</button><button class="button button-primary">Durumu değiştir</button></div></div><div class="permission-banner"><span class="permission-icon">✓</span><span><strong>Sahiplik görünümü:</strong> Bu işin çalışma ayrıntılarını yalnız sorumlu editör ve yetkili baş editör düzenleyebilir. Ekip diğer durumları güvenli özet olarak görür.</span></div><section class="service-rail">${itemRail}<button class="service-item" data-action="service-picker"><small>Projeye ekle</small><strong>＋ Hizmet kalemi</strong><span class="mini-state" style="color:var(--plum-dark);background:var(--plum-soft)">Katalogdan seç</span></button></section><div class="detail-grid"><section class="surface"><div class="tabs">${tabs.map(([key, label]) => `<button class="tab ${state.detailTab === key ? 'active' : ''}" data-detail-tab="${key}">${label}</button>`).join('')}</div><div class="detail-content">${tabContent}</div></section><aside><div class="surface side-card"><h3>İş bilgileri</h3><div class="info-line"><span class="info-label">Sorumlu</span><span class="info-value">${owner(job)}</span></div><div class="info-line"><span class="info-label">Başlangıç</span><span class="info-value">${esc(job.start)}</span></div><div class="info-line"><span class="info-label">Teslim</span><span class="info-value">${esc(job.due)}</span></div><div class="info-line"><span class="info-label">Öncelik</span><span class="info-value ${job.priorityClass}">${esc(job.priority)}</span></div></div><div class="surface side-card"><h3>Son hareket</h3><div class="activity-row"><div class="activity-dot">ZK</div><div class="activity-text"><strong>Zeynep</strong> durumu güncelledi.<span class="activity-time">12 dakika önce</span></div></div></div></aside></div>`;
+    }
+
+    function calendarPage() {
+      const events = state.calendarView === 'mine'
+        ? { 0: [{ title: 'Kayıp Zaman Atlası', meta: 'Başlangıç · Benim işim', color: '' }], 4: [{ title: 'Kayıp Zaman Atlası', meta: 'Ara kontrol · Benim işim', color: '' }] }
+        : { 2: [{ title: 'Teslim', meta: 'Meşgul · ekip özeti', color: 'red' }], 3: [{ title: 'Ekip kontrolü', meta: '11:00 · Tüm ekip', color: 'green' }], 5: [{ title: 'Teslim', meta: 'Meşgul · ekip özeti', color: 'amber' }] };
+      const scopeText = state.calendarView === 'mine' ? `Ayrıntılı görünüm: ${esc(currentUser.name)}’nın kendi çalışma takvimi` : 'Ekip özeti: diğer editörlerin yalnız teslim ve meşguliyet bilgisi görünür';
+      if (state.calendarMode === 'month') {
+        const monthStart = new Date(2026, 11 + state.calendarMonthOffset, 1);
+        const firstMondayOffset = (monthStart.getDay() + 6) % 7;
+        // Six rows keep every navigable month complete (including months that
+        // start on Saturday and contain 31 days) without changing the grid.
+        const monthDays = Array.from({ length: 42 }, (_, index) => new Date(monthStart.getFullYear(), monthStart.getMonth(), index + 1 - firstMondayOffset));
+        return `<div class="page-heading"><div><div class="eyebrow">Çalışma planı</div><h1>Takvim</h1><p class="subtle">Kendi planını düzenle; ekibin ritmini güvenli özet olarak izle.</p></div><button class="button button-primary" type="button">＋ Etkinlik ekle</button></div><div class="calendar-scope"><span><strong>${state.calendarView === 'mine' ? 'Benim takvimim' : 'Ekip görünümü'}</strong> · ${scopeText}</span><div class="view-toggle" role="group" aria-label="Takvim kapsamı"><button type="button" class="${state.calendarView === 'mine' ? 'active' : ''}" data-calendar-view="mine" aria-pressed="${state.calendarView === 'mine'}">Benim ayrıntım</button><button type="button" class="${state.calendarView === 'team' ? 'active' : ''}" data-calendar-view="team" aria-pressed="${state.calendarView === 'team'}">Ekip özeti</button></div></div><div class="surface" style="padding:20px"><div class="calendar-toolbar"><div class="month-title" aria-live="polite">${esc(calendarMonthName(monthStart))}</div><div class="calendar-actions"><button type="button" class="button button-quiet" data-calendar-nav="prev" aria-label="Önceki ay">‹</button><button type="button" class="button button-quiet" data-calendar-nav="today">Bugün</button><button type="button" class="button button-quiet" data-calendar-nav="next" aria-label="Sonraki ay">›</button><select class="select" id="calendar-mode" aria-label="Takvim görünümü"><option value="week" ${state.calendarMode === 'week' ? 'selected' : ''}>Hafta</option><option value="month" ${state.calendarMode === 'month' ? 'selected' : ''}>Ay</option></select></div></div><div class="calendar-grid month-view">${calendarDayNames.map((day) => `<div class="calendar-head">${day}</div>`).join('')}${monthDays.map((day) => { const isToday = day.toDateString() === calendarToday.toDateString(); const label = day.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); return `<div class="calendar-day ${day.getMonth() !== monthStart.getMonth() ? 'muted' : ''}" aria-label="${esc(label)}"><div class="day-number ${isToday ? 'today' : ''}"${isToday ? ' aria-current="date"' : ''}><span>${day.getDate()}</span></div></div>`; }).join('')}</div></div>`;
+      }
+      const weekStart = calendarDate(state.calendarOffset * 7);
+      const days = Array.from({ length: 7 }, (_, index) => { const date = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + index); return { name: calendarDayNames[index], date: date.getDate(), fullDate: date, today: date.toDateString() === calendarToday.toDateString() }; });
+      const weekEnd = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + 6);
+      return `<div class="page-heading"><div><div class="eyebrow">Çalışma planı</div><h1>Takvim</h1><p class="subtle">Kendi planını düzenle; ekibin ritmini güvenli özet olarak izle.</p></div><button class="button button-primary" type="button">＋ Etkinlik ekle</button></div><div class="calendar-scope"><span><strong>${state.calendarView === 'mine' ? 'Benim takvimim' : 'Ekip görünümü'}</strong> · ${scopeText}</span><div class="view-toggle" role="group" aria-label="Takvim kapsamı"><button type="button" class="${state.calendarView === 'mine' ? 'active' : ''}" data-calendar-view="mine" aria-pressed="${state.calendarView === 'mine'}">Benim ayrıntım</button><button type="button" class="${state.calendarView === 'team' ? 'active' : ''}" data-calendar-view="team" aria-pressed="${state.calendarView === 'team'}">Ekip özeti</button></div></div><div class="surface" style="padding:20px"><div class="calendar-toolbar"><div class="month-title" aria-live="polite">${esc(calendarRangeLabel(weekStart, weekEnd))}</div><div class="calendar-actions"><button type="button" class="button button-quiet" data-calendar-nav="prev" aria-label="Önceki hafta">‹</button><button type="button" class="button button-quiet" data-calendar-nav="today">Bugün</button><button type="button" class="button button-quiet" data-calendar-nav="next" aria-label="Sonraki hafta">›</button><select class="select" id="calendar-mode" aria-label="Takvim görünümü"><option value="week" ${state.calendarMode === 'week' ? 'selected' : ''}>Hafta</option><option value="month" ${state.calendarMode === 'month' ? 'selected' : ''}>Ay</option></select></div></div><div class="calendar-grid">${days.map((day) => `<div class="calendar-head">${day.name}</div>`).join('')}${days.map((day, index) => { const label = day.fullDate.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); return `<div class="calendar-day" aria-label="${esc(label)}"><div class="day-number ${day.today ? 'today' : ''}"${day.today ? ' aria-current="date"' : ''}><span>${day.date}</span></div>${(events[index] || []).map((event) => `<div class="calendar-event ${event.color}"><strong>${esc(event.title)}</strong>${esc(event.meta)}</div>`).join('')}</div>`; }).join('')}</div></div>`;
+    }
+
+    function teamPage() {
+      const team = [{ name: 'Zeynep Kaya', initials: 'ZK', role: 'Baş editör', jobs: 2, due: 1, load: 72 }, { name: 'Ali Demir', initials: 'AD', role: 'Editör', jobs: 2, due: 1, load: 58 }, { name: 'Merve Çelik', initials: 'MÇ', role: 'Editör', jobs: 2, due: 1, load: 44 }];
+      return `<div class="page-heading"><div><div class="eyebrow">Görünürlük ve sahiplik</div><h1>Ekip & Yetki</h1><p class="subtle">Ekip yükünü gör; başkasının özel çalışma alanına dokunma.</p></div><button class="button button-primary">＋ Editör ekle</button></div><div class="team-grid">${team.map((person) => `<article class="team-card"><div class="team-head"><div class="team-avatar">${person.initials}</div><div><strong>${person.name}</strong><small>${person.role}</small></div></div><div class="load-line"><span>Aktif iş yükü</span><strong>${person.load}%</strong></div><div class="progress"><span style="width:${person.load}%"></span></div><div class="team-meta"><span><strong>${person.jobs}</strong> aktif iş</span><span><strong>${person.due}</strong> yaklaşan teslim</span></div></article>`).join('')}</div><div class="permission-grid"><div class="permission-card green"><strong>Takım görünürlüğü</strong><small>İş durumu, teslim tarihi ve güvenli yük özeti görünür.</small></div><div class="permission-card yellow"><strong>Sahiplik sınırı</strong><small>Editör kendi görevini ve kendi takvim ayrıntısını düzenler.</small></div><div class="permission-card violet"><strong>Yetkili müdahale</strong><small>Atama ve istisna yalnız rolü uygun kişilerde bulunur.</small></div></div>`;
+    }
+
+    function workshopTeamSummaryPage() {
+      return `<div class="page-heading"><div><div class="eyebrow">Eğitim ve yazar gelişimi</div><h1>Atölyeler</h1><p class="subtle">Ekipteki atölyelerin güvenli zaman ve kapasite özetini gör.</p></div></div><div class="permission-banner"><span class="permission-icon">✓</span><span><strong>Ekip özeti:</strong> öğrenci, veli, yoklama, ödev ve özel not ayrıntıları yalnızca kohort sahibi editöre açılır.</span></div><section class="surface" style="padding:20px;margin-bottom:18px"><div class="surface-header" style="padding:0 0 16px;border:0"><div><h3>Bu haftanın güvenli atölye takvimi</h3><p class="subtle">Ekip görünümünde yalnız oturum zamanı, program türü ve meşguliyet bilgisi gösterilir.</p></div><span class="tag">${esc(currentUser.name)} · ekip özeti</span></div><div class="workshop-calendar"><div class="time-label">Saat</div><div class="day-label">Pazartesi 14</div><div class="day-label">Salı 15</div><div class="day-label">Çarşamba 16</div><div class="day-label">Perşembe 17</div><div class="day-label">Cuma 18</div><div class="time-label">15:00</div><div></div><div></div><div></div><div></div><div><div class="workshop-session yellow"><strong>Yetişkin yazı programı</strong>Oturum · 60 dk · meşgul</div></div><div class="time-label">18:00</div><div></div><div></div><div><div class="workshop-session"><strong>Çocuk yazarlık programı</strong>Oturum · 90 dk · meşgul</div></div><div></div><div></div></div></section><div class="workshop-grid"><section class="surface"><div class="surface-header"><h3>Güvenli kohort özeti</h3><span class="muted">2 aktif program</span></div><div class="surface-body"><div class="week-plan"><div class="week-row"><span class="week-no">01</span><div><strong>Çocuk yazarlık programı</strong><small>Çarşamba · 18:00 · 4 / 5 kapasite</small></div><span class="tag">Salt okunur</span></div><div class="week-row"><span class="week-no">02</span><div><strong>Yetişkin yazı programı</strong><small>Cuma · 15:00 · 1 / 1 kapasite</small></div><span class="tag">Salt okunur</span></div></div></div></section><aside class="surface"><div class="surface-header"><h3>Erişim sınırı</h3></div><div class="surface-body"><p class="subtle">Kohort sahibi değilsin. Öğrenci ayrıntısı, yoklama, ödev, geri bildirim ve rıza kaydı görünmez.</p><div class="info-line"><span class="info-label">Açık oturum</span><span class="info-value">2</span></div><div class="info-line"><span class="info-label">Ekip görünürlüğü</span><span class="info-value">Redakte</span></div></div></aside></div>`;
+    }
+
+    function workshopsPage() {
+      if (currentUser.id !== 'zeynep') return workshopTeamSummaryPage();
+      return `
+        <div class="page-heading"><div><div class="eyebrow">Eğitim ve yazar gelişimi</div><h1>Atölyeler</h1><p class="subtle">Sahibi olduğun kohortları, öğrencileri ve haftalık planı tek çalışma alanında yönet.</p></div><button class="button button-primary">＋ Yeni program</button></div>
+        <div class="permission-banner"><span class="permission-icon">✓</span><span><strong>Özel çalışma alanı:</strong> öğrenci, veli ve özel not ayrıntıları yalnızca kohort sahibi editöre görünür.</span></div>
+        <section class="surface" style="padding:20px;margin-bottom:18px"><div class="surface-header" style="padding:0 0 16px;border:0"><div><h3>Bu haftanın atölye takvimi</h3><p class="subtle">Oturumların ne zaman olduğunu ve hangi grubun çalıştığını tek bakışta gör.</p></div><div class="view-toggle"><button class="active">Hafta</button><button>Ay</button></div></div><div class="workshop-calendar"><div class="time-label">Saat</div><div class="day-label">Pazartesi 14</div><div class="day-label">Salı 15</div><div class="day-label">Çarşamba 16</div><div class="day-label">Perşembe 17</div><div class="day-label">Cuma 18</div><div class="time-label">15:00</div><div></div><div></div><div></div><div></div><div><div class="workshop-session yellow"><strong>Selin ile yazı</strong>Birebir · 60 dk</div></div><div class="time-label">18:00</div><div></div><div></div><div><div class="workshop-session"><strong>Çarşamba grubum</strong>8–11 yaş · 90 dk</div></div><div></div><div></div><div class="time-label">20:00</div><div></div><div></div><div></div><div></div><div></div></div></section>
+        <div class="workshop-grid"><div class="grid"><article class="workshop-card green"><div class="eyebrow" style="color:var(--green)">Çocuk yazarlık atölyesi · 8–11 yaş</div><h3>Çarşamba grubum</h3><p class="subtle">12 haftalık program · haftada 1 oturum · Zoom</p><div class="workshop-meta"><span class="tag">4 / 5 öğrenci</span><span class="tag">Çarşamba · 18:00</span><span class="status status-working">4. hafta</span></div><div class="student-row"><strong>Deniz A.</strong><span>Bu haftanın çalışması tamamlandı ✓</span></div><div class="student-row"><strong>Ela K.</strong><span>Geri bildirim bekliyor</span></div><div class="student-row"><strong>Arda T.</strong><span>Bu hafta yok</span></div><div class="student-row"><strong>Nil E.</strong><span>Çalışma teslim edildi ✓</span></div></article><article class="workshop-card yellow"><div class="eyebrow" style="color:#9e7411">Birebir yazarlık dersi</div><h3>Selin ile yazı çalışması</h3><p class="subtle">12 hafta · haftada 1 · 60 dakika</p><div class="workshop-meta"><span class="tag">1 öğrenci</span><span class="tag">Cuma · 15:00</span><span class="status status-review">Geri bildirim</span></div><div class="student-row"><strong>Selin Eren</strong><span>5. hafta · plan hazır</span></div></article></div><section class="surface"><div class="surface-header"><h3>Bu haftanın planı</h3><a href="#/takvim">Takvime git</a></div><div class="surface-body"><div class="week-plan"><div class="week-row"><span class="week-no">01</span><div><strong>Karakterin isteği</strong><small>Çarşamba grubu · çalışma ve paylaşım</small></div><span class="check-mark">✓</span></div><div class="week-row"><span class="week-no">02</span><div><strong>Sahne kurmak</strong><small>Selin · birebir · geri bildirim</small></div><span class="check-mark">✓</span></div><div class="week-row"><span class="week-no">03</span><div><strong>Bakış açısı denemesi</strong><small>Çarşamba grubu · ödev takibi</small></div><span class="tag">Bekliyor</span></div></div></div></section></div><aside class="surface"><div class="surface-header"><h3>Atölye alanı</h3></div><div class="surface-body"><div class="info-line"><span class="info-label">Aktif kohort</span><span class="info-value">2</span></div><div class="info-line"><span class="info-label">Bu hafta oturum</span><span class="info-value">2</span></div><div class="info-line"><span class="info-label">Tamamlanan çalışma</span><span class="info-value">6 / 8</span></div><div class="section-title"><h3>Akış</h3></div><p class="subtle">Oturum → haftalık plan → öğrenci çalışması → geri bildirim → tamamlandı.</p><button class="button button-quiet" style="width:100%;margin-top:15px">Öğrencileri gör</button></div></aside></div>`;
+    }
+
+    /* Cycle 8 workshop workspace. These declarations intentionally remain
+       mock/stateful: they model the editor-owned experience without claiming
+       persistence, API connectivity, or backend authorization. */
+    const workshopDays = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
+    const workshopDayShort = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+    const workshopISO = (date) => { const value = new Date(date); return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`; };
+    const workshopDate = (value) => { const [year, month, day] = String(value).split('-').map(Number); return new Date(year, month - 1, day); };
+    const workshopDateLabel = (value) => workshopDate(value).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
+    const ownCohorts = () => state.cohorts.filter((cohort) => cohort.ownerId === currentUser.id && cohort.status !== 'archived');
+    const cohortById = (id) => state.cohorts.find((cohort) => cohort.id === id);
+    const studentsForCohort = (id) => state.students.filter((student) => student.cohortId === id);
+    const activeStudentsForCohort = (id) => studentsForCohort(id).filter((student) => student.status !== 'archived');
+    const safeCohort = (cohort) => ({ ...cohort, title: cohort.ownerId === currentUser.id ? cohort.title : 'Ekip atölyesi', notes: '', ownerName: cohort.ownerId === currentUser.id ? cohort.ownerName : 'Başka editör' });
+    const sessionCalendarEvent = (session) => state.calendarEvents.find((event) => event.cohortId === session.cohortId && event.date === session.date && event.start === session.start);
+
+    function workshopScopeTabs() {
+      return `<div class="workshop-switcher" role="tablist" aria-label="Atölye kapsamı"><button type="button" role="tab" aria-selected="${state.workshopScope === 'mine'}" class="${state.workshopScope === 'mine' ? 'active' : ''}" data-action="workshop-scope" data-workshop-scope="mine">Benim atölyelerim</button><button type="button" role="tab" aria-selected="${state.workshopScope === 'team'}" class="${state.workshopScope === 'team' ? 'active' : ''}" data-action="workshop-scope" data-workshop-scope="team">Tümünü gör · güvenli özet</button></div>`;
+    }
+
+    function workshopProfileStrip() {
+      const profile = state.profile;
+      const initials = profile.displayName.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase();
+      return `<div class="workshop-profile-strip"><section class="workshop-profile-card"><div class="avatar-xl">${esc(initials)}</div><div><div class="eyebrow">Editör profili</div><h2>${esc(profile.displayName)}</h2><p>${esc(profile.title)} · ${esc(profile.bio)}</p><div class="availability-summary">${profile.programs.map((program) => `<span class="tag">${esc(program)}</span>`).join('')}</div></div><button type="button" class="button button-quiet" data-action="edit-profile">Profili düzenle</button></section><aside class="availability-card"><h3>Uygunluk özeti</h3><p class="subtle" style="margin:0">Oturum üretirken kullanılacak çalışma ritmin.</p><div class="availability-summary">${profile.slots.map((slot) => `<span class="tag">${esc(slot.day)} · ${esc(slot.start)}–${esc(slot.end)}</span>`).join('') || '<span class="permission-redaction">Uygunluk eklenmedi</span>'}</div><div class="availability-foot"><span>${esc(profile.timezone)}</span><strong>${esc(profile.capacity)} öğrenci kapasitesi</strong></div></aside></div>`;
+    }
+
+    function renderWorkshopWeek(scope = 'mine') {
+      const start = new Date(calendarWeekStart.getFullYear(), calendarWeekStart.getMonth(), calendarWeekStart.getDate());
+      const days = Array.from({ length: 7 }, (_, index) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + index));
+      const sessions = state.workshopSessions.filter((session) => scope === 'mine' ? session.ownerId === currentUser.id : true);
+      return `<div class="workshop-week-grid" aria-label="Haftalık atölye planı">${days.map((day, index) => { const iso = workshopISO(day); const daySessions = sessions.filter((session) => session.date === iso); return `<div class="workshop-day ${iso === workshopISO(calendarToday) ? 'today' : ''}"><div class="workshop-day-head"><span>${workshopDayShort[index]}</span><small>${day.getDate()} ${day.toLocaleDateString('tr-TR', { month: 'short' })}</small></div>${daySessions.length ? daySessions.map((session) => { const cohort = cohortById(session.cohortId); const title = scope === 'team' && session.ownerId !== currentUser.id ? 'Meşgul' : session.title; return `<button type="button" class="workshop-session-button ${cohort?.color || 'green'}" data-action="workshop-session-detail" data-session-id="${esc(session.id)}"><strong>${esc(title)}</strong><span>${esc(session.start)}–${esc(session.end)} · ${scope === 'team' && session.ownerId !== currentUser.id ? 'Ekip özeti' : esc(cohort?.title || session.kind)}</span></button>`; }).join('') : '<span class="muted" style="display:block;margin-top:15px;font-size:10px">Oturum yok</span>'}</div>`; }).join('')}</div>`;
+    }
+
+    function cohortCard(cohort) {
+      const students = activeStudentsForCohort(cohort.id);
+      const allStudents = studentsForCohort(cohort.id);
+      return `<article class="cohort-card ${esc(cohort.color || 'green')}"><div class="cohort-card-head"><div><div class="eyebrow">${esc(cohort.type)} · ${esc(cohort.audience)}</div><h3>${esc(cohort.title)}</h3><p>${esc(cohort.weeks)} haftalık program · ${esc(cohort.location)} · ${esc(cohort.timezone)}</p></div><div class="cohort-card-actions"><button type="button" class="mini-action" data-action="edit-cohort" data-cohort-id="${esc(cohort.id)}">Düzenle</button><button type="button" class="mini-action" data-action="add-student" data-cohort-id="${esc(cohort.id)}">＋ Öğrenci</button></div></div><div class="cohort-meta"><span class="tag">${students.length} / ${esc(cohort.capacity)} öğrenci</span><span class="tag">${esc(cohort.day)} · ${esc(cohort.start)}–${esc(cohort.end)}</span><span class="status status-working">${esc(cohort.week)}. hafta</span></div><div class="student-list"><div class="section-title" style="margin:0 0 4px"><h3>Öğrenciler</h3><span class="permission-redaction">Sahibi sensin · özel alan</span></div>${allStudents.length ? allStudents.map((student) => `<div class="student-row-enhanced ${student.status === 'archived' ? 'muted' : ''}"><div><strong>${esc(student.name)} ${student.status === 'archived' ? '· arşivlendi' : ''}</strong><small>${esc(student.lastWork || 'Henüz çalışma yok')} · devam ${esc(student.attendance || '—')}</small></div><div class="student-actions">${student.status !== 'archived' ? `<button type="button" data-action="edit-student" data-student-id="${esc(student.id)}">Düzenle</button><button type="button" data-action="archive-student" data-student-id="${esc(student.id)}">Arşivle</button>` : '<span class="tag">Arşiv</span>'}</div></div>`).join('') : `<div class="empty" style="padding:22px 8px"><strong>Bu kohortta öğrenci yok.</strong><p>İlk öğrenciyi ekleyerek haftalık planı başlat.</p><button type="button" class="button button-quiet" data-action="add-student" data-cohort-id="${esc(cohort.id)}">Öğrenci ekle</button></div>`}</div></article>`;
+    }
+
+    function mineWorkshopPage() {
+      const cohorts = ownCohorts();
+      const sessions = state.workshopSessions.filter((session) => session.ownerId === currentUser.id);
+      return `<div class="page-heading"><div><div class="eyebrow">Eğitim ve yazar gelişimi</div><h1>Benim atölyelerim</h1><p class="subtle">Profilini, kohortlarını, öğrencilerini ve haftalık oturumlarını tek çalışma alanında yönet.</p></div><button type="button" class="button button-primary" data-action="new-cohort">＋ Yeni kohort</button></div>${workshopScopeTabs()}${workshopProfileStrip()}<div class="workshop-actions"><button type="button" class="button button-primary" data-action="new-cohort">＋ Kohort oluştur</button><button type="button" class="button button-quiet" data-action="add-student">＋ Öğrenci ekle</button><button type="button" class="button button-quiet" data-action="generate-sessions">Oturum üret</button><a class="button button-quiet" href="#/takvim">Takvimde aç</a></div><section class="surface" style="padding:20px;margin-bottom:18px"><div class="surface-header" style="padding:0 0 16px;border:0"><div><h3>Haftalık gün ve saat planı</h3><p class="subtle">Uygunluk aralıklarından üretilen oturumlar; her kutu detay modalını açar.</p></div></div>${renderWorkshopWeek('mine')}</section><div class="workshop-dashboard-grid"><section><div class="section-title"><h2>Kohortlarım</h2><span class="muted">${cohorts.length} aktif program</span></div><div class="cohort-stack">${cohorts.length ? cohorts.map(cohortCard).join('') : '<div class="empty"><strong>Henüz kohort oluşturmadın.</strong><p>Program türü, gün, saat ve kapasiteyi belirleyerek ilk grubunu aç.</p><button type="button" class="button button-primary" data-action="new-cohort">＋ İlk kohortu oluştur</button></div>'}</div></section><aside class="surface"><div class="surface-header"><h3>Bu haftanın planı</h3><span class="tag">${sessions.length} oturum</span></div><div class="surface-body"><div class="workshop-side-list">${sessions.slice(0, 6).map((session) => { const cohort = cohortById(session.cohortId); return `<div class="plan-row"><span class="plan-time">${esc(session.start)}</span><div><strong>${esc(session.title)}</strong><small>${esc(cohort?.title || 'Kohort')} · ${esc(session.date)}</small></div><span class="${session.completed ? 'check-mark' : 'tag'}">${session.completed ? '✓' : 'Plan'}</span></div>`; }).join('') || '<p class="subtle">Bu hafta için planlanmış oturum yok.</p>'}</div><button type="button" class="button button-quiet" style="width:100%;margin-top:15px" data-action="generate-sessions">Haftalık oturum üret</button></div></aside></div>`;
+    }
+
+    function workshopTeamSummaryPage() {
+      const all = state.cohorts.filter((cohort) => cohort.status !== 'archived');
+      const sessions = state.workshopSessions;
+      return `<div class="page-heading"><div><div class="eyebrow">Ekip görünürlüğü</div><h1>Tüm atölyeler</h1><p class="subtle">Editörlerin çalışma ritmini ve kapasitesini gör; öğrenci ayrıntıları sahiplerinde kalır.</p></div></div>${workshopScopeTabs()}<div class="permission-banner"><span class="permission-icon">✓</span><span><strong>Güvenli ekip özeti:</strong> diğer editörlerin yalnız program türü, zaman, kapasite ve meşguliyet bilgisi görünür. Öğrenci, veli, yoklama, ödev ve özel notlar redakte edilir.</span></div><div class="safe-summary"><div class="safe-summary-card"><strong>${all.length}</strong><span>aktif kohort</span></div><div class="safe-summary-card"><strong>${sessions.length}</strong><span>planlı oturum</span></div><div class="safe-summary-card"><strong>${new Set(all.map((cohort) => cohort.ownerId)).size}</strong><span>çalışan editör</span></div></div><section class="surface" style="padding:20px;margin-bottom:18px"><div class="surface-header" style="padding:0 0 16px;border:0"><div><h3>Ekip takvimi</h3><p class="subtle">Özel içerik yerine güvenli meşguliyet özeti gösterilir.</p></div><span class="permission-redaction">Öğrenci bilgileri gizli</span></div>${renderWorkshopWeek('team')}</section><div class="workshop-dashboard-grid"><section class="surface"><div class="surface-header"><h3>Kohort özeti</h3><span class="muted">Salt okunur</span></div><div class="surface-body"><div class="week-plan">${all.map((cohort, index) => { const safe = safeCohort(cohort); const count = activeStudentsForCohort(cohort.id).length; return `<div class="week-row"><span class="week-no">${String(index + 1).padStart(2, '0')}</span><div><strong>${esc(safe.title)}</strong><small>${esc(safe.type)} · ${esc(safe.day)} · ${esc(safe.start)}–${esc(safe.end)} · ${count} / ${esc(safe.capacity)} kapasite</small></div><span class="permission-redaction">Salt okunur</span></div>`; }).join('')}</div></div></section><aside class="surface"><div class="surface-header"><h3>Erişim sınırı</h3></div><div class="surface-body"><p class="subtle">Bu görünümde hiçbir editörün öğrenci adı, iletişim bilgisi, yoklama kaydı veya özel notu gösterilmez.</p><div class="info-line"><span class="info-label">Düzenleme</span><span class="info-value">Yalnızca sahibi</span></div><div class="info-line"><span class="info-label">Görüntüleme</span><span class="info-value">Ekip özeti</span></div><a class="button button-quiet" style="width:100%;margin-top:15px" href="#/profil">Kendi profilime git</a></div></aside></div>`;
+    }
+
+    function workshopsPage() { return state.workshopScope === 'team' ? workshopTeamSummaryPage() : mineWorkshopPage(); }
+
+    function profilePage() {
+      const profile = state.profile;
+      return `<div class="page-heading"><div><div class="eyebrow">Kişisel çalışma alanı</div><h1>Profilim</h1><p class="subtle">Ekipte nasıl göründüğünü, hangi günlerde çalıştığını ve hangi programları açabildiğini yönet.</p></div><button type="button" class="button button-primary" data-action="edit-profile">Profili ve uygunluğu düzenle</button></div><div class="profile-layout"><section class="profile-hero"><div class="profile-hero-top"><div><div class="eyebrow">Editör profili · yalnızca sen düzenlersin</div><h2>${esc(profile.displayName)}</h2><p>${esc(profile.title)}</p><p>${esc(profile.bio)}</p></div><span class="tag">Aktif profil</span></div><div class="profile-stat-grid"><div class="profile-stat"><strong>${esc(profile.capacity)}</strong><span>öğrenci kapasitesi</span></div><div class="profile-stat"><strong>${profile.days.length}</strong><span>çalışma günü</span></div><div class="profile-stat"><strong>${profile.programs.length}</strong><span>program türü</span></div></div></section><section class="surface"><div class="surface-header"><h3>Program türlerim</h3><span class="permission-redaction">Kendi alanın</span></div><div class="surface-body"><div class="availability-summary">${profile.programs.map((program) => `<span class="tag">${esc(program)}</span>`).join('')}</div><p class="form-helper">Bu liste, yeni kohort oluştururken seçebileceğin hizmetleri belirler.</p></div></section><section class="surface" style="grid-column:1 / -1"><div class="surface-header"><div><h3>Çalışma günleri ve saat aralıkları</h3><p class="subtle">Saatler ${esc(profile.timezone)} zaman diliminde değerlendirilir.</p></div><span class="tag">${esc(profile.timezone)}</span></div><div class="surface-body"><div class="availability-table">${workshopDays.map((day) => { const slot = profile.slots.find((item) => item.day === day); return `<div class="availability-row ${slot ? '' : 'off'}"><strong>${day}</strong><small>${slot ? `${esc(slot.start)} – ${esc(slot.end)}` : 'Uygunluk yok'}</small><span class="tag">${slot ? 'Açık' : 'Kapalı'}</span></div>`; }).join('')}</div></div></section></div>`;
+    }
+
+    function calendarVisibleEvent(event) {
+      if (state.calendarView === 'mine' || event.ownerId === currentUser.id) return event;
+      return { ...event, title: 'Meşgul', type: 'Ekip özeti', description: 'Başka editörün özel çalışma zamanı. Ayrıntılar yalnızca sahibine açıktır.', color: 'red' };
+    }
+
+    function calendarEventButton(event) {
+      const visible = calendarVisibleEvent(event);
+      return `<button type="button" class="calendar-event ${esc(visible.color || '')} calendar-event-button" data-action="calendar-detail" data-event-id="${esc(event.id)}"><strong>${esc(visible.title)}</strong>${esc(visible.start)}–${esc(visible.end)} · ${esc(visible.type)}</button>`;
+    }
+
+    function calendarPage() {
+      const eventsOn = (date) => state.calendarEvents.filter((event) => event.date === workshopISO(date));
+      const scopeText = state.calendarView === 'mine' ? `Ayrıntılı görünüm: ${esc(currentUser.name)}’nın kendi çalışma takvimi` : 'Ekip özeti: diğer editörlerin yalnız teslim ve meşguliyet bilgisi görünür';
+      const addButton = '<button class="button button-primary" type="button" data-action="calendar-add">＋ Etkinlik ekle</button>';
+      if (state.calendarMode === 'month') {
+        const monthStart = new Date(2026, 11 + state.calendarMonthOffset, 1);
+        const firstMondayOffset = (monthStart.getDay() + 6) % 7;
+        const monthDays = Array.from({ length: 42 }, (_, index) => new Date(monthStart.getFullYear(), monthStart.getMonth(), index + 1 - firstMondayOffset));
+        return `<div class="page-heading"><div><div class="eyebrow">Çalışma planı</div><h1>Takvim</h1><p class="subtle">Kendi planını düzenle; ekibin ritmini güvenli özet olarak izle.</p></div>${addButton}</div><div class="calendar-scope"><span><strong>${state.calendarView === 'mine' ? 'Benim takvimim' : 'Ekip görünümü'}</strong> · ${scopeText}</span><div class="view-toggle" role="group" aria-label="Takvim kapsamı"><button type="button" class="${state.calendarView === 'mine' ? 'active' : ''}" data-calendar-view="mine" aria-pressed="${state.calendarView === 'mine'}">Benim ayrıntım</button><button type="button" class="${state.calendarView === 'team' ? 'active' : ''}" data-calendar-view="team" aria-pressed="${state.calendarView === 'team'}">Ekip özeti</button></div></div><div class="surface" style="padding:20px"><div class="calendar-toolbar"><div class="month-title" aria-live="polite">${esc(calendarMonthName(monthStart))}</div><div class="calendar-actions"><button type="button" class="button button-quiet" data-calendar-nav="prev" aria-label="Önceki ay">‹</button><button type="button" class="button button-quiet" data-calendar-nav="today">Bugün</button><button type="button" class="button button-quiet" data-calendar-nav="next" aria-label="Sonraki ay">›</button><select class="select" id="calendar-mode" aria-label="Takvim görünümü"><option value="week" ${state.calendarMode === 'week' ? 'selected' : ''}>Hafta</option><option value="month" selected>Ay</option></select></div></div><div class="calendar-grid month-view">${calendarDayNames.map((day) => `<div class="calendar-head">${day}</div>`).join('')}${monthDays.map((day) => { const isToday = day.toDateString() === calendarToday.toDateString(); const label = day.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); return `<div class="calendar-day ${day.getMonth() !== monthStart.getMonth() ? 'muted' : ''}" aria-label="${esc(label)}"><div class="day-number ${isToday ? 'today' : ''}"${isToday ? ' aria-current="date"' : ''}><span>${day.getDate()}</span></div>${eventsOn(day).map(calendarEventButton).join('')}</div>`; }).join('')}</div></div>`;
+      }
+      const weekStart = calendarDate(state.calendarOffset * 7);
+      const days = Array.from({ length: 7 }, (_, index) => new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + index));
+      const weekEnd = days[6];
+      return `<div class="page-heading"><div><div class="eyebrow">Çalışma planı</div><h1>Takvim</h1><p class="subtle">Kendi planını düzenle; ekibin ritmini güvenli özet olarak izle.</p></div>${addButton}</div><div class="calendar-scope"><span><strong>${state.calendarView === 'mine' ? 'Benim takvimim' : 'Ekip görünümü'}</strong> · ${scopeText}</span><div class="view-toggle" role="group" aria-label="Takvim kapsamı"><button type="button" class="${state.calendarView === 'mine' ? 'active' : ''}" data-calendar-view="mine" aria-pressed="${state.calendarView === 'mine'}">Benim ayrıntım</button><button type="button" class="${state.calendarView === 'team' ? 'active' : ''}" data-calendar-view="team" aria-pressed="${state.calendarView === 'team'}">Ekip özeti</button></div></div><div class="surface" style="padding:20px"><div class="calendar-toolbar"><div class="month-title" aria-live="polite">${esc(calendarRangeLabel(weekStart, weekEnd))}</div><div class="calendar-actions"><button type="button" class="button button-quiet" data-calendar-nav="prev" aria-label="Önceki hafta">‹</button><button type="button" class="button button-quiet" data-calendar-nav="today">Bugün</button><button type="button" class="button button-quiet" data-calendar-nav="next" aria-label="Sonraki hafta">›</button><select class="select" id="calendar-mode" aria-label="Takvim görünümü"><option value="week" selected>Hafta</option><option value="month">Ay</option></select></div></div><div class="calendar-grid">${days.map((day, index) => `<div class="calendar-head">${calendarDayNames[index]}</div>`).join('')}${days.map((day) => { const isToday = day.toDateString() === calendarToday.toDateString(); const label = day.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); return `<div class="calendar-day" aria-label="${esc(label)}"><div class="day-number ${isToday ? 'today' : ''}"${isToday ? ' aria-current="date"' : ''}><span>${day.getDate()}</span></div>${eventsOn(day).map(calendarEventButton).join('')}</div>`; }).join('')}</div></div>`;
+    }
+
+    function openProfileModal(trigger = document.activeElement) {
+      modalTrigger = trigger;
+      const profile = state.profile;
+      const dayChecks = workshopDays.map((day) => `<label class="day-check"><input type="checkbox" name="days" value="${day}" ${profile.days.includes(day) ? 'checked' : ''} />${day}</label>`).join('');
+      const programChecks = state.serviceCatalog.find((domain) => domain.domain === 'Eğitim ve yazar gelişimi')?.items.map((program) => `<label class="program-check"><input type="checkbox" name="programs" value="${esc(program)}" ${profile.programs.includes(program) ? 'checked' : ''} />${esc(program)}</label>`).join('') || '';
+      const slots = [0, 1, 2].map((index) => { const slot = profile.slots[index] || { day: '', start: '', end: '' }; return `<div class="slot-row"><div class="form-field"><label for="slot-day-${index}">Gün</label><select id="slot-day-${index}" name="slot-day-${index}"><option value="">Seçiniz</option>${workshopDays.map((day) => `<option value="${day}" ${slot.day === day ? 'selected' : ''}>${day}</option>`).join('')}</select></div><div class="form-field"><label for="slot-start-${index}">Başlangıç</label><input id="slot-start-${index}" name="slot-start-${index}" type="time" value="${esc(slot.start)}" /></div><div class="form-field"><label for="slot-end-${index}">Bitiş</label><input id="slot-end-${index}" name="slot-end-${index}" type="time" value="${esc(slot.end)}" /></div></div>`; }).join('');
+      document.getElementById('modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><form class="modal modal-wide" id="profile-form" data-action="stop" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title"><div class="modal-head"><h2 id="profile-modal-title">Profilim ve uygunluk</h2><button type="button" class="icon-button" data-action="close-modal" aria-label="Profil penceresini kapat">×</button></div><div class="modal-body"><div class="form-grid"><div class="form-field"><label for="profile-name">Görünen ad</label><input id="profile-name" name="displayName" required value="${esc(profile.displayName)}" /></div><div class="form-field"><label for="profile-title">Uzmanlık başlığı</label><input id="profile-title" name="title" required value="${esc(profile.title)}" /></div><div class="form-field full"><label for="profile-bio">Kısa profil açıklaması</label><textarea id="profile-bio" name="bio">${esc(profile.bio)}</textarea></div><div class="form-field"><label for="profile-timezone">Zaman dilimi</label><select id="profile-timezone" name="timezone"><option value="Europe/Istanbul" ${profile.timezone === 'Europe/Istanbul' ? 'selected' : ''}>Europe/Istanbul · UTC+3</option><option value="Europe/London" ${profile.timezone === 'Europe/London' ? 'selected' : ''}>Europe/London</option><option value="Europe/Berlin" ${profile.timezone === 'Europe/Berlin' ? 'selected' : ''}>Europe/Berlin</option></select></div><div class="form-field"><label for="profile-capacity">Eşzamanlı öğrenci kapasitesi</label><input id="profile-capacity" name="capacity" type="number" min="1" max="50" value="${esc(profile.capacity)}" required /></div><div class="form-section-title">Çalışma günleri</div><div class="form-field full"><div class="day-checks">${dayChecks}</div><p class="form-helper">Bu seçim, uygunluk özetinde ve oturum üretme akışında kullanılır.</p></div><div class="form-section-title">Saat aralıkları</div><div class="form-field full">${slots}</div><div class="form-section-title">Hizmet verebildiğim program türleri</div><div class="form-field full"><div class="program-checks">${programChecks}</div><p class="form-helper">Öğrenciler ve ekip, burada seçmediğin programlara seni atayamaz.</p></div></div></div><div class="modal-foot"><button type="button" class="button button-quiet" data-action="close-modal">Vazgeç</button><button type="submit" class="button button-primary">Profili kaydet</button></div></form></div>`;
+      focusModal('#profile-name');
+    }
+
+    function openCohortModal(cohort, trigger = document.activeElement) {
+      modalTrigger = trigger;
+      const editing = Boolean(cohort);
+      const value = cohort || { title: '', type: state.profile.programs[0] || 'Birebir yazarlık dersi', audience: '', day: state.profile.days[0] || 'Çarşamba', start: '18:00', end: '19:30', weeks: 8, startDate: workshopISO(calendarToday), timezone: state.profile.timezone, capacity: 5, location: 'Zoom', notes: '' };
+      const programs = state.profile.programs.length ? state.profile.programs : ['Birebir yazarlık dersi', 'Yetişkin grup atölyesi', 'Çocuk yazarlık atölyesi'];
+      document.getElementById('modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><form class="modal modal-wide" id="cohort-form" data-action="stop" role="dialog" aria-modal="true" aria-labelledby="cohort-modal-title"><div class="modal-head"><h2 id="cohort-modal-title">${editing ? 'Kohortu düzenle' : 'Yeni kohort oluştur'}</h2><button type="button" class="icon-button" data-action="close-modal" aria-label="Kohort penceresini kapat">×</button></div><div class="modal-body"><p class="subtle">Program bilgileri, öğrencilerin göreceği çalışma çerçevesini ve oturum üretme varsayılanlarını belirler.</p><div class="form-grid"><div class="form-field full"><label for="cohort-title">Kohort adı</label><input id="cohort-title" name="title" required value="${esc(value.title)}" placeholder="Örn. Çarşamba grubum" /></div><div class="form-field"><label for="cohort-type">Program türü</label><select id="cohort-type" name="type">${programs.map((program) => `<option value="${esc(program)}" ${value.type === program ? 'selected' : ''}>${esc(program)}</option>`).join('')}</select></div><div class="form-field"><label for="cohort-audience">Yaş / grup tanımı</label><input id="cohort-audience" name="audience" value="${esc(value.audience)}" placeholder="8–11 yaş / yetişkin" /></div><div class="form-field"><label for="cohort-day">Haftanın günü</label><select id="cohort-day" name="day">${workshopDays.map((day) => `<option value="${day}" ${value.day === day ? 'selected' : ''}>${day}</option>`).join('')}</select></div><div class="form-field"><label for="cohort-start-date">İlk oturum tarihi</label><input id="cohort-start-date" name="startDate" type="date" required value="${esc(value.startDate)}" /></div><div class="form-field"><label for="cohort-start">Başlangıç</label><input id="cohort-start" name="start" type="time" required value="${esc(value.start)}" /></div><div class="form-field"><label for="cohort-end">Bitiş</label><input id="cohort-end" name="end" type="time" required value="${esc(value.end)}" /></div><div class="form-field"><label for="cohort-weeks">Program uzunluğu</label><input id="cohort-weeks" name="weeks" type="number" min="1" max="52" required value="${esc(value.weeks)}" /></div><div class="form-field"><label for="cohort-capacity">Kapasite</label><input id="cohort-capacity" name="capacity" type="number" min="1" max="50" required value="${esc(value.capacity)}" /></div><div class="form-field"><label for="cohort-location">Yer / bağlantı</label><input id="cohort-location" name="location" value="${esc(value.location)}" placeholder="Zoom / Ankara / stüdyo" /></div><div class="form-field full"><label for="cohort-notes">Çalışma çerçevesi</label><textarea id="cohort-notes" name="notes" placeholder="Bu programda ne çalışılacak?">${esc(value.notes || '')}</textarea></div></div></div><div class="modal-foot"><button type="button" class="button button-quiet" data-action="close-modal">Vazgeç</button><button type="submit" class="button button-primary">${editing ? 'Kohortu kaydet' : 'Kohortu oluştur'}</button></div></form></div>`;
+      focusModal('#cohort-title');
+    }
+
+    function openStudentModal(cohortId, student, trigger = document.activeElement) {
+      modalTrigger = trigger;
+      const cohort = cohortById(cohortId || student?.cohortId) || ownCohorts()[0];
+      if (!cohort) return openCohortModal(null, trigger);
+      const editing = Boolean(student);
+      const value = student || { name: '', email: '', phone: '', guardian: '', guardianPhone: '', note: '', attendance: '0 / 0' };
+      document.getElementById('modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><form class="modal modal-wide" id="student-form" data-action="stop" role="dialog" aria-modal="true" aria-labelledby="student-modal-title"><input type="hidden" name="cohortId" value="${esc(cohort.id)}" /><input type="hidden" name="studentId" value="${esc(student?.id || '')}" /><div class="modal-head"><h2 id="student-modal-title">${editing ? 'Öğrenciyi düzenle' : 'Öğrenci ekle'}</h2><button type="button" class="icon-button" data-action="close-modal" aria-label="Öğrenci penceresini kapat">×</button></div><div class="modal-body"><p class="subtle"><strong>${esc(cohort.title)}</strong> kohortuna ait özel öğrenci alanı. Bu bilgiler ekip özetinde görünmez.</p><div class="form-grid"><div class="form-field full"><label for="student-name">Ad soyad</label><input id="student-name" name="name" required value="${esc(value.name)}" /></div><div class="form-field"><label for="student-email">E-posta</label><input id="student-email" name="email" type="email" value="${esc(value.email)}" /></div><div class="form-field"><label for="student-phone">Telefon</label><input id="student-phone" name="phone" value="${esc(value.phone)}" /></div><div class="form-field"><label for="student-guardian">Veli / acil iletişim</label><input id="student-guardian" name="guardian" value="${esc(value.guardian)}" /></div><div class="form-field"><label for="student-guardian-phone">Veli telefonu</label><input id="student-guardian-phone" name="guardianPhone" value="${esc(value.guardianPhone)}" /></div><div class="form-field"><label for="student-attendance">Devam özeti</label><input id="student-attendance" name="attendance" value="${esc(value.attendance || '0 / 0')}" placeholder="4 / 5" /></div><div class="form-field full"><label for="student-note">Editör notu</label><textarea id="student-note" name="note" placeholder="Yalnızca kendi çalışma alanında kalır.">${esc(value.note || '')}</textarea></div></div></div><div class="modal-foot"><button type="button" class="button button-quiet" data-action="close-modal">Vazgeç</button><button type="submit" class="button button-primary">${editing ? 'Öğrenciyi kaydet' : 'Öğrenciyi ekle'}</button></div></form></div>`;
+      focusModal('#student-name');
+    }
+
+    function openArchiveStudentModal(student, trigger = document.activeElement) {
+      modalTrigger = trigger;
+      document.getElementById('modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal" data-action="stop" role="dialog" aria-modal="true" aria-labelledby="archive-student-title"><div class="modal-head"><h2 id="archive-student-title">Öğrenciyi arşivle</h2><button type="button" class="icon-button" data-action="close-modal" aria-label="Arşiv penceresini kapat">×</button></div><div class="modal-body"><p><strong>${esc(student.name)}</strong> aktif listeden çıkarılacak.</p><p class="subtle">Öğrenci kaydı silinmez; geçmiş oturum ve çalışma kayıtları için arşivde tutulur.</p></div><div class="modal-foot"><button type="button" class="button button-quiet" data-action="close-modal">Vazgeç</button><button type="button" class="button button-primary" data-action="confirm-archive-student" data-student-id="${esc(student.id)}">Arşivle</button></div></div></div>`;
+      focusModal();
+    }
+
+    function openSessionGeneratorModal(trigger = document.activeElement) {
+      modalTrigger = trigger;
+      const cohorts = ownCohorts();
+      const first = cohorts[0];
+      if (!first) return openCohortModal(null, trigger);
+      document.getElementById('modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><form class="modal modal-wide" id="session-generator-form" data-action="stop" role="dialog" aria-modal="true" aria-labelledby="session-generator-title"><div class="modal-head"><h2 id="session-generator-title">Haftalık oturum üret</h2><button type="button" class="icon-button" data-action="close-modal" aria-label="Oturum üretme penceresini kapat">×</button></div><div class="modal-body"><p class="subtle">Seçtiğin gün ve saat, programın haftalık ritmini oluşturur. Üretilecek oturumlar hem atölye planına hem takvim mock’una eklenir.</p><div class="form-grid"><div class="form-field full"><label for="session-cohort">Kohort</label><select id="session-cohort" name="cohortId">${cohorts.map((cohort) => `<option value="${esc(cohort.id)}">${esc(cohort.title)} · ${esc(cohort.day)} ${esc(cohort.start)}</option>`).join('')}</select></div><div class="form-field"><label for="session-date">İlk oturum</label><input id="session-date" name="date" type="date" required value="${esc(first.startDate || workshopISO(calendarToday))}" /></div><div class="form-field"><label for="session-weeks">Kaç hafta?</label><input id="session-weeks" name="weeks" type="number" min="1" max="52" value="${esc(first.weeks)}" required /></div><div class="form-field"><label for="session-start">Başlangıç saati</label><input id="session-start" name="start" type="time" required value="${esc(first.start)}" /></div><div class="form-field"><label for="session-end">Bitiş saati</label><input id="session-end" name="end" type="time" required value="${esc(first.end)}" /></div><div class="form-field full"><label for="session-title">Oturum başlığı</label><input id="session-title" name="title" value="Haftalık yazı çalışması" required /></div></div></div><div class="modal-foot"><button type="button" class="button button-quiet" data-action="close-modal">Vazgeç</button><button type="submit" class="button button-primary">Oturumları üret</button></div></form></div>`;
+      focusModal('#session-cohort');
+    }
+
+    function openCalendarEventModal(event, trigger = document.activeElement) {
+      modalTrigger = trigger;
+      const editing = Boolean(event);
+      const value = event || { title: '', date: workshopISO(calendarToday), start: '10:00', end: '11:00', type: 'Kişisel çalışma', description: '' };
+      document.getElementById('modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><form class="modal" id="calendar-event-form" data-action="stop" role="dialog" aria-modal="true" aria-labelledby="calendar-event-title"><input type="hidden" name="eventId" value="${esc(event?.id || '')}" /><div class="modal-head"><h2 id="calendar-event-title">${editing ? 'Etkinliği düzenle' : 'Takvime etkinlik ekle'}</h2><button type="button" class="icon-button" data-action="close-modal" aria-label="Etkinlik penceresini kapat">×</button></div><div class="modal-body"><p class="subtle">Bu etkinlik senin özel çalışma takvimine eklenir. Ekip görünümünde yalnız zaman ve meşguliyet özeti paylaşılır.</p><div class="form-grid"><div class="form-field full"><label for="calendar-event-name">Etkinlik adı</label><input id="calendar-event-name" name="title" required value="${esc(value.title)}" placeholder="Örn. dosya okuma" /></div><div class="form-field"><label for="calendar-event-date">Tarih</label><input id="calendar-event-date" name="date" type="date" required value="${esc(value.date)}" /></div><div class="form-field"><label for="calendar-event-type">Tür</label><select id="calendar-event-type" name="type"><option ${value.type === 'Kişisel çalışma' ? 'selected' : ''}>Kişisel çalışma</option><option ${value.type === 'Toplantı' ? 'selected' : ''}>Toplantı</option><option ${value.type === 'Atölye oturumu' ? 'selected' : ''}>Atölye oturumu</option><option ${value.type === 'Teslim' ? 'selected' : ''}>Teslim</option></select></div><div class="form-field"><label for="calendar-event-start">Başlangıç</label><input id="calendar-event-start" name="start" type="time" required value="${esc(value.start)}" /></div><div class="form-field"><label for="calendar-event-end">Bitiş</label><input id="calendar-event-end" name="end" type="time" required value="${esc(value.end)}" /></div><div class="form-field full"><label for="calendar-event-description">Not</label><textarea id="calendar-event-description" name="description">${esc(value.description || '')}</textarea></div></div></div><div class="modal-foot"><button type="button" class="button button-quiet" data-action="close-modal">Vazgeç</button><button type="submit" class="button button-primary">${editing ? 'Etkinliği kaydet' : 'Etkinliği ekle'}</button></div></form></div>`;
+      focusModal('#calendar-event-name');
+    }
+
+    function openCalendarDetailModal(event, trigger = document.activeElement) {
+      modalTrigger = trigger;
+      const visible = calendarVisibleEvent(event);
+      const own = event.ownerId === currentUser.id;
+      document.getElementById('modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal" data-action="stop" role="dialog" aria-modal="true" aria-labelledby="calendar-detail-title"><div class="modal-head"><h2 id="calendar-detail-title">${esc(visible.title)}</h2><button type="button" class="icon-button" data-action="close-modal" aria-label="Etkinlik detayını kapat">×</button></div><div class="modal-body"><div class="info-line"><span class="info-label">Zaman</span><span class="info-value">${esc(workshopDateLabel(event.date))} · ${esc(visible.start)}–${esc(visible.end)}</span></div><div class="info-line"><span class="info-label">Tür</span><span class="info-value">${esc(visible.type)}</span></div><div class="info-line"><span class="info-label">Kapsam</span><span class="info-value">${own ? 'Benim özel takvimim' : 'Ekip özeti'}</span></div>${own ? `<p style="margin-top:16px">${esc(event.description || 'Bu etkinlik için not eklenmedi.')}</p>` : '<div class="permission-banner" style="margin-top:16px"><span class="permission-icon">✓</span><span>Bu etkinlik başka editöre ait. Ayrıntılar ve düzenleme yetkisi yalnızca sahibinde.</span></div>'}</div><div class="modal-foot">${own ? `<button type="button" class="button button-quiet" data-action="calendar-edit" data-event-id="${esc(event.id)}">Düzenle</button>` : ''}<button type="button" class="button button-primary" data-action="close-modal">Kapat</button></div></div></div>`;
+      focusModal();
+    }
+
+    function openWorkshopSessionDetail(session, trigger = document.activeElement) {
+      const event = sessionCalendarEvent(session);
+      if (event) return openCalendarDetailModal(event, trigger);
+      modalTrigger = trigger;
+      const cohort = cohortById(session.cohortId);
+      document.getElementById('modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal" data-action="stop" role="dialog" aria-modal="true" aria-labelledby="session-detail-title"><div class="modal-head"><h2 id="session-detail-title">${esc(session.title)}</h2><button type="button" class="icon-button" data-action="close-modal" aria-label="Oturum detayını kapat">×</button></div><div class="modal-body"><div class="info-line"><span class="info-label">Kohort</span><span class="info-value">${esc(cohort?.title || 'Atölye')}</span></div><div class="info-line"><span class="info-label">Zaman</span><span class="info-value">${esc(session.date)} · ${esc(session.start)}–${esc(session.end)}</span></div></div><div class="modal-foot"><button type="button" class="button button-primary" data-action="close-modal">Kapat</button></div></div></div>`;
+      focusModal();
+    }
+
+    function yayinYoluPage() {
+      return `<div class="page-heading"><div><div class="eyebrow">Ayrı operasyon alanı</div><h1>Yayın Yolu</h1><p class="subtle">Rehber, yayınevi kaynakları, içerik ve moderasyon işlerini ortak editoryal standartla izle.</p></div><button class="button button-primary">＋ İçerik işi</button></div><div class="domain-strip"><article class="domain-card violet"><div class="domain-label"><span class="domain-dot"></span>Kaynak</div><strong>68 yayınevi</strong><small>kontrol tarihi ve başvuru bilgileri</small></article><article class="domain-card yellow"><div class="domain-label"><span class="domain-dot"></span>İçerik</div><strong>12 taslak</strong><small>rehber, haber ve yazar içerikleri</small></article><article class="domain-card green"><div class="domain-label"><span class="domain-dot"></span>Moderasyon</div><strong>3 bekleyen</strong><small>bildirim, inceleme ve karar kuyruğu</small></article></div><section class="surface"><div class="surface-header"><h3>Yayın Yolu çalışma kuyruğu</h3><a href="#/isler">Tüm işleri gör</a></div><div class="surface-body"><div class="source-card"><div><strong>Artemis Yayınları · kaynak kontrolü</strong><p>Dosya kabul biçimi, türler ve son kontrol tarihi güncellenecek.</p></div><span class="source-label">Kaynak doğrulama</span></div><div class="source-card"><div><strong>Yayıneviyle tanışma rehberi · revizyon</strong><p>İçerik editörünün notları ve kaynak bağlantıları kontrol bekliyor.</p></div><span class="source-label">Editör incelemesi</span></div><div class="source-card"><div><strong>Yazar Sesleri · bildirim</strong><p>Bir içerik bildirimi için topluluk ilkeleri kapsamında karar gerekiyor.</p></div><span class="source-label">Moderasyon</span></div></div></section>`;
+    }
+
+    function settingsPage() {
+      const items = [['Kullanıcılar ve roller', 'Ekip üyelerini ve erişim düzeylerini yönet'], ['Hizmet kataloğu', 'Alanlara göre seçilebilir hizmet kalemlerini düzenle'], ['Durum ve çalışma kuralları', 'İş akışındaki durum ve sahiplik kurallarını düzenle'], ['Arşiv', 'Tamamlanan ve arşivlenen işleri görüntüle']];
+      return `<div class="page-heading"><div><div class="eyebrow">Sistem düzeni</div><h1>Ayarlar</h1><p class="subtle">Çalışma alanının temel seçenekleri.</p></div></div><div class="settings-list">${items.map(([title, description]) => `<button class="setting-row"><span><strong>${title}</strong><small>${description}</small></span><span class="setting-arrow">›</span></button>`).join('')}</div>`;
+    }
+
+    function notFoundPage(routeName = 'yayinyolu') {
+      const separateProduct = routeName === 'yayinyolu';
+      return `<div class="empty" role="status"><strong>${separateProduct ? 'Bu alan bu çalışma panelinde bulunmuyor.' : 'Sayfa bulunamadı.'}</strong><p>${separateProduct ? 'Yayın Yolu ayrı bir ürün/faz olarak yönetilir.' : `“${esc(routeName)}” rotası bu çalışma alanında tanımlı değil.`} Güvenli bir ekrana dön.</p><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><a class="button button-primary" href="#/">Çalışma Masası’na dön</a><a class="button button-quiet" href="#/isler">Eserler & İşler’e dön</a></div></div>`;
+    }
+
+    let modalTrigger = null;
+
+    function getFocusable(container) {
+      return Array.from(container.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')).filter((element) => element.offsetParent !== null);
+    }
+
+    function focusModal(preferredSelector) {
+      const dialog = document.querySelector('#modal-root [role="dialog"]');
+      if (!dialog) return;
+      const preferred = preferredSelector ? dialog.querySelector(preferredSelector) : null;
+      const target = preferred || getFocusable(dialog)[0] || dialog;
+      if (target === dialog) dialog.setAttribute('tabindex', '-1');
+      target.focus();
+    }
+
+    function closeModal() {
+      const trigger = modalTrigger;
+      document.getElementById('modal-root').innerHTML = '';
+      modalTrigger = null;
+      if (trigger?.isConnected) trigger.focus();
+    }
+
+    function render() {
+      const route = currentRoute();
+      if (route.name !== 'isler') state.search = '';
+      const workspace = document.getElementById('workspace');
+      renderNav(); renderCrumbs();
+      if (route.name === 'detail') workspace.innerHTML = jobDetail(findJob(route.id));
+      else if (route.name === 'isler') workspace.innerHTML = jobsPage();
+      else if (route.name === 'takvim') workspace.innerHTML = calendarPage();
+      else if (route.name === 'atolyeler') workspace.innerHTML = workshopsPage();
+      else if (route.name === 'profil') workspace.innerHTML = profilePage();
+      else if (route.name === 'yayinyolu') workspace.innerHTML = notFoundPage('yayinyolu');
+      else if (route.name === 'ekip') workspace.innerHTML = teamPage();
+      else if (route.name === 'ayarlar') workspace.innerHTML = settingsPage();
+      else if (route.name === 'dashboard') workspace.innerHTML = dashboard();
+      else workspace.innerHTML = notFoundPage(route.name);
+      if (route.name === 'detail' && !canEditJob(findJob(route.id))) {
+        workspace.querySelectorAll('input[type="checkbox"]').forEach((input) => { input.disabled = true; input.setAttribute('aria-disabled', 'true'); });
+        const privateNoteButton = Array.from(workspace.querySelectorAll('button')).find((button) => button.textContent.includes('Not ekle'));
+        if (privateNoteButton) { privateNoteButton.disabled = true; privateNoteButton.textContent = 'Özel alan · salt okunur'; privateNoteButton.title = 'Yalnızca sorumlu editör düzenleyebilir'; }
+      }
+      document.querySelectorAll('[data-route]').forEach((element) => {
+        if (element.tagName === 'BUTTON' || element.tagName === 'A') {
+          if (element.tagName === 'BUTTON' && !element.hasAttribute('type')) element.setAttribute('type', 'button');
+          element.removeAttribute('role');
+          element.removeAttribute('tabindex');
+          return;
+        }
+        if (!element.hasAttribute('tabindex')) element.setAttribute('tabindex', '0');
+        if (!element.hasAttribute('role')) element.setAttribute('role', 'link');
+      });
+      const filter = document.getElementById('job-filter'); if (filter) { filter.value = Array.from(filter.options).some((option) => option.value === state.jobFilter) ? state.jobFilter : 'all'; filter.addEventListener('change', (event) => { state.jobFilter = event.target.value; render(); }); }
+      const ownerFilter = document.getElementById('job-owner-filter'); if (ownerFilter) { ownerFilter.value = state.ownerFilter; ownerFilter.addEventListener('change', (event) => { state.ownerFilter = event.target.value; render(); }); }
+      const search = document.getElementById('global-search'); if (search) { search.value = state.search; }
+      const calendarMode = document.getElementById('calendar-mode'); if (calendarMode) { calendarMode.value = state.calendarMode; calendarMode.addEventListener('change', (event) => { state.calendarMode = event.target.value; render(); }); }
+    }
+
+    function openModal(trigger = document.activeElement) {
+      modalTrigger = trigger;
+      const editorialItems = state.serviceCatalog.find((domain) => domain.domain === 'Eserler ve editoryal üretim')?.items || [];
+      const options = editorialItems.map((item) => `<label class="service-check"><input type="checkbox" name="services" value="${esc(item)}" /> ${esc(item)}</label>`).join('');
+      document.getElementById('modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><form class="modal" id="new-job-form" data-action="stop" role="dialog" aria-modal="true" aria-labelledby="new-job-title"><div class="modal-head"><h2 id="new-job-title">Yeni editoryal iş</h2><button type="button" class="icon-button" data-action="close-modal" aria-label="Yeni iş penceresini kapat">×</button></div><div class="modal-body"><p class="subtle" style="margin-top:0">Eğitim ve atölye kayıtları kendi program akışından oluşturulur; burada yalnız editoryal hizmet seçebilirsin.</p><div class="form-grid"><div class="form-field full"><label for="job-title">İş adı</label><input id="job-title" name="title" placeholder="Örn. Kıyıda Bir Ev" required /></div><div class="form-field"><label for="job-author">Yazar / müşteri</label><input id="job-author" name="author" placeholder="Ad soyad" required /></div><div class="form-field"><label for="job-owner">Sorumlu editör</label><select id="job-owner" name="owner"><option value="${esc(currentUser.name)}">${esc(currentUser.name)} (ben)</option><option value="Zeynep Kaya">Zeynep Kaya</option><option value="Ali Demir">Ali Demir</option><option value="Merve Çelik">Merve Çelik</option></select></div><div class="form-field full"><label>Editoryal hizmet kalemleri</label><div class="service-checks">${options}</div><p id="service-error" role="alert" class="subtle" hidden></p></div><div class="form-field"><label for="job-due">Teslim tarihi</label><input id="job-due" name="due" type="date" value="2026-12-23" /></div><div class="form-field full"><label for="job-description">Kısa açıklama</label><textarea id="job-description" name="description" placeholder="İşin kapsamını kısaca yaz..."></textarea></div></div></div><div class="modal-foot"><button type="button" class="button button-quiet" data-action="close-modal">Vazgeç</button><button type="submit" class="button button-primary">İşi oluştur</button></div></form></div>`;
+      focusModal('#job-title');
+    }
+
+    function openNoteModal(job, trigger = document.activeElement) {
+      if (!canEditJob(job)) return openJobEditModal(job, trigger);
+      modalTrigger = trigger;
+      document.getElementById('modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><form class="modal" id="private-note-form" data-action="stop" role="dialog" aria-modal="true" aria-labelledby="private-note-title"><div class="modal-head"><h2 id="private-note-title">Özel not ekle</h2><button type="button" class="icon-button" data-action="close-modal" aria-label="Pencereyi kapat">×</button></div><div class="modal-body"><p class="subtle">Bu not yalnızca senin çalışma alanında görünür; ekip özetine ve yazara aktarılmaz.</p><div class="form-field"><label for="private-note">Not</label><textarea id="private-note" name="note" required>${esc(job.privateNote || '')}</textarea></div></div><div class="modal-foot"><button type="button" class="button button-quiet" data-action="close-modal">Vazgeç</button><button type="submit" class="button button-primary">Notu kaydet</button></div></form></div>`;
+      focusModal('#private-note');
+    }
+
+    function openServicePicker(job, trigger = document.activeElement) {
+      if (!canEditJob(job)) return openJobEditModal(job, trigger);
+      modalTrigger = trigger;
+      const editorialItems = state.serviceCatalog.find((domain) => domain.domain === 'Eserler ve editoryal üretim')?.items || [];
+      const available = editorialItems.filter((item) => !(job.items || []).includes(item));
+      const options = available.length ? available.map((item) => `<label class="service-check"><input type="checkbox" name="services" value="${esc(item)}" /> ${esc(item)}</label>`).join('') : '<p class="subtle">Bu işte katalogdaki tüm editoryal kalemler zaten seçili.</p>';
+      document.getElementById('modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><form class="modal" id="add-service-form" data-action="stop" role="dialog" aria-modal="true" aria-labelledby="add-service-title"><div class="modal-head"><h2 id="add-service-title">Hizmet kalemi ekle</h2><button type="button" class="icon-button" data-action="close-modal" aria-label="Pencereyi kapat">×</button></div><div class="modal-body"><p class="subtle">Bu mevcut işe eklenecek editoryal kapsamı seç. Eğitim ve atölye kalemleri ayrı program akışındadır.</p><div class="service-checks">${options}</div><p id="service-add-error" role="alert" class="subtle" hidden></p></div><div class="modal-foot"><button type="button" class="button button-quiet" data-action="close-modal">Vazgeç</button><button type="submit" class="button button-primary">Hizmetleri ekle</button></div></form></div>`;
+      focusModal('#add-service-form input');
+    }
+
+    const statusClassMap = { 'Planlandı': 'status-planned', 'Devam ediyor': 'status-working', 'Kontrolde': 'status-review', 'Revizyonda': 'status-revision', 'Tamamlandı': 'status-done' };
+    const canEditJob = (job) => Boolean(job && job.owner === currentUser.name);
+    function openJobEditModal(job, trigger = document.activeElement) {
+      modalTrigger = trigger;
+      if (!canEditJob(job)) { document.getElementById('modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal" data-action="stop" role="dialog" aria-modal="true" aria-labelledby="permission-title"><div class="modal-head"><h2 id="permission-title">Salt okunur iş</h2><button type="button" class="icon-button" data-action="close-modal" aria-label="Salt okunur pencereyi kapat">×</button></div><div class="modal-body"><p>Bu işin çalışma ayrıntılarını yalnızca sorumlu editör düzenleyebilir.</p><p class="subtle">Sahibi: ${esc(job.owner)}. Ekip özeti görünür; değişiklik yetkin yok.</p></div><div class="modal-foot"><button type="button" class="button button-primary" data-action="close-modal">Anladım</button></div></div></div>`; focusModal(); return; }
+      document.getElementById('modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><form class="modal" id="edit-job-form" data-action="stop" role="dialog" aria-modal="true" aria-labelledby="edit-job-title"><div class="modal-head"><h2 id="edit-job-title">İşi düzenle</h2><button type="button" class="icon-button" data-action="close-modal" aria-label="Pencereyi kapat">×</button></div><div class="modal-body"><div class="form-field"><label for="edit-title">İş adı</label><input id="edit-title" name="title" value="${esc(job.title)}" required /></div><div class="form-field"><label for="edit-author">Yazar / müşteri</label><input id="edit-author" name="author" value="${esc(job.author)}" required /></div><div class="form-field"><label for="edit-due">Teslim tarihi</label><input id="edit-due" name="due" value="${esc(job.due)}" /></div></div><div class="modal-foot"><button type="button" class="button button-quiet" data-action="close-modal">Vazgeç</button><button type="submit" class="button button-primary">Değişiklikleri kaydet</button></div></form></div>`;
+      focusModal('#edit-title');
+    }
+    function openStatusModal(job, trigger = document.activeElement) {
+      if (!canEditJob(job)) { openJobEditModal(job, trigger); return; }
+      modalTrigger = trigger;
+      const statuses = Object.keys(statusClassMap).map((value) => `<option value="${value}" ${job.status === value ? 'selected' : ''}>${value}</option>`).join('');
+      document.getElementById('modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><form class="modal" id="status-form" data-action="stop" role="dialog" aria-modal="true" aria-labelledby="status-title"><div class="modal-head"><h2 id="status-title">Durumu değiştir</h2><button type="button" class="icon-button" data-action="close-modal" aria-label="Pencereyi kapat">×</button></div><div class="modal-body"><div class="form-field"><label for="job-status">Yeni durum</label><select id="job-status" name="status">${statuses}</select></div><p class="subtle">Durum değişikliği işin geçmişine yazılacak.</p></div><div class="modal-foot"><button type="button" class="button button-quiet" data-action="close-modal">Vazgeç</button><button type="submit" class="button button-primary">Durumu kaydet</button></div></form></div>`;
+      focusModal('#job-status');
+    }
+
+    document.addEventListener('click', (event) => {
+      const button = event.target.closest('button');
+      const activeRoute = currentRoute();
+      if (button && activeRoute.name === 'detail') {
+        const job = findJob(activeRoute.id);
+        if (button.textContent.trim() === 'Düzenle') { openJobEditModal(job, button); return; }
+        if (button.textContent.trim() === 'Durumu değiştir') { openStatusModal(job, button); return; }
+      }
+      const routeLink = event.target.closest('[data-route]');
+      if (routeLink) { event.preventDefault(); routeTo(routeLink.dataset.route); document.getElementById('sidebar').classList.remove('open'); document.getElementById('mobile-menu').setAttribute('aria-expanded', 'false'); document.getElementById('mobile-menu').setAttribute('aria-label', 'Menüyü aç'); return; }
+      const action = event.target.closest('[data-action]')?.dataset.action;
+      if (action === 'new-job') openModal(event.target.closest('[data-action="new-job"]'));
+      if (action === 'service-picker') openServicePicker(findJob(currentRoute().id), event.target.closest('[data-action="service-picker"]'));
+      if (action === 'add-note') openNoteModal(findJob(currentRoute().id), event.target.closest('[data-action="add-note"]'));
+      if (action === 'close-modal') closeModal();
+      if (action === 'stop') event.stopPropagation();
+      const calendarView = event.target.closest('[data-calendar-view]'); if (calendarView) { state.calendarView = calendarView.dataset.calendarView; render(); }
+      const quickFilter = event.target.closest('[data-job-quick-filter]'); if (quickFilter) { state.jobFilter = quickFilter.dataset.jobQuickFilter; render(); }
+      if (event.target.closest('[data-action="clear-filters"]')) { state.jobFilter = 'all'; state.ownerFilter = 'all'; state.search = ''; render(); }
+      const tab = event.target.closest('[data-detail-tab]'); if (tab) { state.detailTab = tab.dataset.detailTab; render(); }
+      const calendarNav = event.target.closest('[data-calendar-nav]');
+      if (calendarNav) {
+        if (calendarNav.dataset.calendarNav === 'today') { state.calendarOffset = 0; state.calendarMonthOffset = 0; }
+        else if (state.calendarMode === 'month') state.calendarMonthOffset += calendarNav.dataset.calendarNav === 'next' ? 1 : -1;
+        else state.calendarOffset += calendarNav.dataset.calendarNav === 'next' ? 1 : -1;
+        render();
+      }
+    });
+    document.addEventListener('submit', (event) => {
+      if (event.target.id === 'private-note-form') {
+        event.preventDefault();
+        const job = findJob(currentRoute().id); if (!canEditJob(job)) return;
+        const data = new FormData(event.target); job.privateNote = String(data.get('note') || '').trim();
+        state.activities.unshift({ initials: currentUser.initials, text: `<strong>${esc(currentUser.name.split(' ')[0])}</strong> “${esc(job.title)}” özel notunu güncelledi.`, time: 'Az önce' });
+        closeModal(); render(); return;
+      }
+      if (event.target.id === 'add-service-form') {
+        event.preventDefault();
+        const job = findJob(currentRoute().id); if (!canEditJob(job)) return;
+        const services = new FormData(event.target).getAll('services').map(String);
+        if (!services.length) { const error = document.getElementById('service-add-error'); error.hidden = false; error.textContent = 'En az bir yeni editoryal hizmet kalemi seçmelisin.'; return; }
+        job.items = Array.from(new Set([...(job.items || [job.service]), ...services]));
+        state.activities.unshift({ initials: currentUser.initials, text: `<strong>${esc(currentUser.name.split(' ')[0])}</strong> “${esc(job.title)}” işine hizmet kapsamı ekledi.`, time: 'Az önce' });
+        closeModal(); render(); return;
+      }
+      if (event.target.id === 'edit-job-form') {
+        const job = findJob(currentRoute().id); if (!canEditJob(job)) return;
+        const data = new FormData(event.target); job.title = data.get('title'); job.author = data.get('author'); job.due = data.get('due');
+        closeModal(); render(); return;
+      }
+      if (event.target.id === 'status-form') {
+        const job = findJob(currentRoute().id); if (!canEditJob(job)) return;
+        const data = new FormData(event.target); job.status = data.get('status'); job.statusClass = statusClassMap[job.status]; if (job.status === 'Tamamlandı') job.progress = 100;
+        state.activities.unshift({ initials: currentUser.initials, text: `<strong>${esc(currentUser.name.split(' ')[0])}</strong> “${esc(job.title)}” durumunu ${esc(job.status)} yaptı.`, time: 'Az önce' });
+        closeModal(); render(); return;
+      }
+      if (event.target.id !== 'new-job-form') return;
+      event.preventDefault();
+      const data = new FormData(event.target);
+      const selectedOwner = data.get('owner');
+      const initials = selectedOwner.split(' ').map((part) => part[0]).join('').slice(0, 2);
+      const services = data.getAll('services');
+      if (!services.length) { const error = document.getElementById('service-error'); error.hidden = false; error.textContent = 'En az bir editoryal hizmet kalemi seçmelisin.'; return; }
+      state.jobs.unshift({ id: Date.now(), title: data.get('title'), author: data.get('author'), service: services[0], items: services, owner: selectedOwner, initials, status: 'Planlandı', statusClass: 'status-planned', priority: 'Normal', priorityClass: 'priority-normal', start: '16 Ara 2026', due: data.get('due') || '23 Ara 2026', description: data.get('description') || 'Yeni iş kaydı.', progress: 0 });
+      closeModal();
+      routeTo('/isler');
+    });
+    document.addEventListener('keydown', (event) => {
+      const dialog = document.querySelector('#modal-root [role="dialog"]');
+      if (dialog) {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          closeModal();
+          return;
+        }
+        if (event.key === 'Tab') {
+          const focusable = getFocusable(dialog);
+          if (!focusable.length) {
+            event.preventDefault();
+            dialog.focus();
+            return;
+          }
+          const first = focusable[0];
+          const last = focusable[focusable.length - 1];
+          const active = document.activeElement;
+          if (event.shiftKey && (active === first || !dialog.contains(active))) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && (active === last || !dialog.contains(active))) {
+            event.preventDefault();
+            first.focus();
+          }
+          return;
+        }
+      }
+      const routeLink = event.target.closest?.('[data-route]');
+      if (routeLink && (event.key === 'Enter' || event.key === ' ')) {
+        event.preventDefault();
+        routeTo(routeLink.dataset.route);
+      }
+    });
+    document.getElementById('quick-add').addEventListener('click', (event) => openModal(event.currentTarget));
+    document.getElementById('mobile-menu').addEventListener('click', () => {
+      const sidebar = document.getElementById('sidebar');
+      const menu = document.getElementById('mobile-menu');
+      const isOpen = sidebar.classList.toggle('open');
+      menu.setAttribute('aria-expanded', String(isOpen));
+      menu.setAttribute('aria-label', isOpen ? 'Menüyü kapat' : 'Menüyü aç');
+    });
+    document.getElementById('global-search').addEventListener('input', (event) => { if (currentRoute().name !== 'isler') { state.search = ''; event.target.value = ''; return; } state.search = event.target.value; render(); });
+    window.addEventListener('hashchange', () => { closeModal(); render(); });
+    render();
+  </script>
+</body>
+</html>
