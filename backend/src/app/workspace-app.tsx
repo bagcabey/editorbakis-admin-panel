@@ -17,7 +17,14 @@ type Data = { user: User; workspaceId: string; profile: Profile | null; team: Me
 
 const weekdays = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
 const dateLabel = (value: string) => new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
-const dayLabel = (value: string) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${value}T12:00:00`));
+export function dayLabel(value: string | null | undefined): string {
+  const raw = typeof value === 'string' ? value.trim() : '';
+  if (!raw) return 'Tarih belirtilmedi';
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(`${raw}T12:00:00`) : new Date(raw);
+  return Number.isNaN(date.getTime())
+    ? 'Tarih belirtilmedi'
+    : new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }).format(date);
+}
 const statusLabel: Record<string, string> = { planned: 'Planlandı', active: 'Aktif', in_progress: 'Devam ediyor', completed: 'Tamamlandı', draft: 'Taslak', accepted: 'Kabul edildi', archived: 'Arşiv' };
 
 const SESSION_EXPIRED_EVENT = 'editorbakis:session-expired';

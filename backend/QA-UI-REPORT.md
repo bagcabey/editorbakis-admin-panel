@@ -10,9 +10,16 @@
 ## Düzeltmeler
 
 - `form-field-attributes.tsx`: çakışan workspace bileşenine dokunmadan, hem mutation düğümünün kendisini hem alt kontrolleri tarar; her child mutation sonrasında belgeyi yeniden tarayarak input/select/textarea alanlarına kararlı `id`, `name` ve label `htmlFor` atar.
+- `workspace-app.tsx` içindeki `dayLabel`: `YYYY-MM-DD` değerlerine öğlen saatini yalnızca date-only girdilerde ekler; ISO timestamp’leri doğrudan parse eder ve geçersiz girdide `Tarih belirtilmedi` fallback’i döndürür.
 - `layout.tsx`: erişilebilirlik enhancer’ını ayrı client bileşeni olarak bağlar; SSR markup’ına müdahale etmez.
 - `favicon.ico`: `/favicon.ico` isteği için geçerli ICO asset’i.
 
 ## Sınır
 
-Bu ajan takvim, atölye backend’i veya `workspace-app.tsx` üzerinde değişiklik yapmadı; takvim ajanının aynı dosyadaki native date/time değişikliği ayrı çalışmadır. Authenticated React #418, canlı `page29` bulgusu nedeniyle **open** bırakıldı: anonim SSR/client karşılaştırması topbar tarihini kök neden olarak dışlıyor, ancak oturumlu hydration mismatch bu ajan tarafından yeniden üretilemedi ve düzelmiş kabul edilmedi.
+Bu acil crash fix kapsamında `workspace-app.tsx` içinde yalnızca `dayLabel` parse/fallback fonksiyonu değiştirildi; takvim ajanının native date/time, konum ve açıklama değişiklikleri korunmuştur. Atölye backend’ine dokunulmadı. Authenticated React #418, canlı `page29` bulgusu nedeniyle **open** bırakıldı: anonim SSR/client karşılaştırması topbar tarihini kök neden olarak dışlıyor, ancak oturumlu hydration mismatch bu ajan tarafından yeniden üretilemedi ve düzelmiş kabul edilmedi.
+
+## Son doğrulama
+
+- `frontend-day-label.test.mjs`: 2/2 geçti.
+- `production-ui.qa.mjs`: production SSR/favicon kontrolü geçti.
+- `npm run typecheck`, `npm run build` ve `npm run next:build`: geçti.
