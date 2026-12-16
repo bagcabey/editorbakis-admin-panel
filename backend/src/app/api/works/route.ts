@@ -1,5 +1,6 @@
 import { parseJson, withAuthenticatedRequest } from '../../../api-utils.js';
 import { query, withTransaction } from '../../../db.js';
+import { assertAllowedFields } from '../workshops/_shared.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -100,6 +101,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
     const body = await parseJson(request);
+    assertAllowedFields(body, ['title', 'authorDisplayName', 'serviceCodes', 'committedDue']);
     const title = requiredText(body.title, 240);
     const authorDisplayName = requiredText(body.authorDisplayName, 160);
     const serviceCodes = normalizeServiceCodes(body.serviceCodes);

@@ -88,6 +88,8 @@ test('workspace form payloads stay inside their API field contracts', async () =
 
   const workPayload = objectKeys(works, /JSON\.stringify\(\{([^}]*)\}\)/);
   const workAcceptedFields = ['title', 'authorDisplayName', 'serviceCodes', 'committedDue'];
+  const workAllowed = quotedFields(worksRoute, /assertAllowedFields\(body, \[([^\]]+)\]\)/);
+  assert.deepEqual(workAllowed.sort(), workAcceptedFields.sort());
   assertSubset(workPayload, workAcceptedFields, 'eser/iş');
   assert.deepEqual(workPayload.sort(), ['authorDisplayName', 'serviceCodes', 'title']);
   assert.match(worksRoute, /body\.title/);
@@ -95,6 +97,8 @@ test('workspace form payloads stay inside their API field contracts', async () =
   assert.match(worksRoute, /body\.serviceCodes/);
 
   const teamPayload = objectKeys(team, /JSON\.stringify\(\{([^}]*)\}\)/);
+  const teamAllowed = quotedFields(invitationsRoute, /assertAllowedFields\(body, \[([^\]]+)\]\)/);
+  assert.deepEqual(teamAllowed.sort(), ['email', 'role']);
   assertSubset(teamPayload, ['email', 'role'], 'ekip daveti');
   assert.deepEqual(teamPayload.sort(), ['email', 'role']);
   assert.match(invitationsRoute, /body\.email/);

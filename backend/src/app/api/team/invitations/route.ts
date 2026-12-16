@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { errorResponse, parseJson, requireRole, withAuthenticatedRequest } from '../../../../api-utils.js';
 import { query } from '../../../../db.js';
+import { assertAllowedFields } from '../../workshops/_shared.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,6 +10,7 @@ export async function POST(request: Request) {
     try {
     requireRole(context, workspaceId, ['admin', 'coordinator']);
     const body = await parseJson(request);
+    assertAllowedFields(body, ['email', 'role']);
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     const role = body.role === 'lead_editor' || body.role === 'coordinator' || body.role === 'admin' ? body.role : 'editor';
     if (!email || !email.includes('@')) return Response.json({ error: 'INVITATION_EMAIL_INVALID' }, { status: 400 });
