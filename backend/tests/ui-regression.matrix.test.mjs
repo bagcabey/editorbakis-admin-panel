@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const testsDirectory = fileURLToPath(new URL('.', import.meta.url));
+const backendDirectory = join(testsDirectory, '..');
+const sourceDirectory = join(backendDirectory, 'src', 'app');
+
+async function read(relativePath) {
+  return readFile(join(backendDirectory, relativePath), 'utf8');
+}
+
+function section(source, start, end) {
+  const startIndex = source.indexOf(start);
+  assert.notEqual(startIndex, -1, `${start} bölümü bulunamadı`);
+  const endIndex = source.indexOf(end, startIndex + start.length);
+  assert.notEqual(endIndex, -1, `${start} bölümü ${end} öncesinde kapanmıyor`);
+  return source.slice(startIndex, endIndex);
+}
+
+test('UI regresyon matrisi: altı ana ekran form, hata ve boş durum sözleşmesini taşıyor', async () => {
+  const frontend = await readFile(join(sourceDirectory, 'workspace-app.tsx'), 'utf8');
+  const views = {
+    calendar: section(frontend, 'function Calendar', 'function Workshops'),
+    workshops: section(frontend, 'function Workshops', 'function Team'),
+    works: section(frontend, 'function Works', 'function Calendar'),
+    team: section(frontend, 'function Team', 'function Profile'),
+    profile: section(frontend, 'function Profile', 'function Settings'),
+    settings: section(frontend, 'function Settings', 'export default function WorkspaceApp'),
+  };
+
+  const expectations = [
+    ['Takvim formu', views.calendar, /\/api\/calendar/, /role="alert"/, /Kişisel takvim boş/, /Paylaşılan etkinlik yok/],
+    ['Atölyeler formu', views.workshops, /\/api\/workshops/, /WORKSHOP_OWNER_REQUIRED|ownerId !== data\.user\.id/, /Atölye kaydı yok/, /form-error/],
+    ['İşler formu', views.works, /\/api\/works/, /serviceCodes/, /Henüz eser yok\./, /form-error/],
+    ['Ekip formu', views.team, /\/api\/team\/invitations/, /type="email"/, /form-error/],
+    ['Profil formu', views.profile, /\/api\/profile/, /Profil bulunamadı/, /Uygunluk tanımlanmadı\./, /form-success/],
+    ['Ayarlar oturum akışı', views.settings, /onLogout/, /Güvenli çıkış/],
+  ];
+
+  for (const [label, view, ...patterns] of expectations) {
+    for (const pattern of patterns) assert.match(view, pattern, `${label}: ${pattern} bulunamadı`);
+  }
+});
+
+test('UI regresyon matrisi: kaynakta console/debugger riski yok', async () => {
+  const frontend = await readFile(join(sourceDirectory, 'workspace-app.tsx'), 'utf8');
+  assert.doesNotMatch(frontend, /\bconsole\s*\./, 'workspace UI console çağrısı içeriyor');
+  assert.doesNotMatch(frontend, /\bdebugger\b/, 'workspace UI debugger içeriyor');
+});
+
+test('route contract regresyonu: tüm UI mutasyon route\'ları bilinmeyen alanı reddetmeli', async () => {
+  const [works, invitations] = await Promise.all([
+    read('src/app/api/works/route.ts'),
+    read('src/app/api/team/invitations/route.ts'),
+  ]);
+  const missingAllowLists = [];
+  if (!/assertAllowedFields\s*\(body,/.test(works)) missingAllowLists.push('/api/works POST');
+  if (!/assertAllowedFields\s*\(body,/.test(invitations)) missingAllowLists.push('/api/team/invitations POST');
+  assert.deepEqual(missingAllowLists, [], `UNKNOWN_FIELD allow-list eksik: ${missingAllowLists.join(', ')}`);
+});
+
+test('workspace projection regresyonu: redakte ortak alanlar UI tarafından nullable ele alınmalı', async () => {
+  const [frontend, workspaceRoute] = await Promise.all([
+    readFile(join(sourceDirectory, 'workspace-app.tsx'), 'utf8'),
+    read('src/app/api/workspace/route.ts'),
+  ]);
+  const missingSafeguards = [];
+  if (!/authorDisplayName:\s*string\s*\|\s*null/.test(frontend)) missingSafeguards.push('Work.authorDisplayName nullable type');
+  if (!/studentCount:\s*number\s*\|\s*null/.test(frontend)) missingSafeguards.push('Workshop.studentCount nullable type');
+  if (!/work\.authorDisplayName\s*\?\?/.test(frontend)) missingSafeguards.push('works author fallback');
+  if (!/workshop\.studentCount\s*\?\?/.test(frontend)) missingSafeguards.push('workshop student-count fallback');
+  assert.match(workspaceRoute, /authorDisplayName:\s*_authorDisplayName|authorDisplayName:\s*null/);
+  assert.match(workspaceRoute, /studentCount/);
+  assert.deepEqual(missingSafeguards, [], `redakte projection UI koruması eksik: ${missingSafeguards.join(', ')}`);
+});

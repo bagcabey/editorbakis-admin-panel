@@ -10,7 +10,7 @@
 - ekip görünürlüğü ve özel alanların redaksiyonu;
 - `UNKNOWN_FIELD` regresyon sözleşmesi.
 
-Bu QA turunda değiştirilen dosyalar yalnızca `tests/qa.unknown-field.regression.integration.mjs` ve bu not dosyasıdır.
+Bu QA turunda değiştirilen dosyalar yalnızca QA alanındadır: `tests/qa.unknown-field.regression.integration.mjs`, `tests/ui-regression.matrix.test.mjs` ve bu not dosyasıdır. Üretim source, route ve migration dosyalarına dokunulmadı.
 
 ## Ortam ayrımı ve kanıt kaynağı
 
@@ -77,3 +77,51 @@ Local route entegrasyonu beklenen 201 yerine DB yetki hatası nedeniyle 500 dön
 ## Sonraki QA önkoşulu
 
 Üretim koduna veya production DB’ye dokunmadan, local/integration test veritabanı mevcut 003/004 güvenlik migration checksum’leri ve `eb_app` → `eb_security` izinleriyle hizalanmalıdır. Sonrasında kırmızı local entegrasyon testleri yeniden çalıştırılmalıdır. Production smoke sonuçları bu local bulgudan bağımsız kabul edilmelidir.
+
+## Production Chrome page29 — Lighthouse canlı snapshot
+
+Kaynak: aynı production oturumundaki Chrome page29, Lighthouse `mode=snapshot`, desktop. URL: `https://editorbakis-admin-panel.vercel.app/`. Bu sonuçlar yalnızca raporlandı; production source veya veritabanı değiştirilmedi.
+
+| Kategori | Skor |
+|---|---:|
+| Accessibility | 90 |
+| Best Practices | 100 |
+| SEO | 50 |
+| Agentic Browsing | 0 |
+
+### QA-004 — Düşük kontrast metinler — P1 erişilebilirlik
+
+Lighthouse `color-contrast` audit’i 9 node bildirdi. Beklenen oran 4.5:1 iken ölçülen oranlar aşağıdaki gibi:
+
+- `body > div.app-shell > aside.sidebar > div.sidebar-caption` — `ÇALIŞMA ALANI`, 3.94:1
+- `aside.sidebar > nav > button > small` — `canlı`, 3.70:1
+- `main.main-area > header.topbar > div > span.top-date` — tarih satırı, 2.92:1
+- `div.content > div.page-head > div > span.eyebrow` — `ROL & GÖRÜNÜRLÜK`, 2.92:1
+- `section.panel > div.panel-head > div > span.eyebrow` — `ORTAK ÖZET`, 3.21:1
+- `div.load-list > div.load-row > div > small` — planlı/uygunluk satırı, 3.21:1
+- `div.member-grid > article.member-card > div.member-stats > span` — `1 iş`, 3.26:1
+- `div.member-grid > article.member-card > div.member-stats > span` — `1 atölye`, 3.26:1
+- `div.member-grid > article.member-card > div.member-foot > small` — `Aktif`, 3.26:1
+
+Önerilen kök çözüm: ortak `--faint`/yardımcı metin renklerini yüzey bazında yeniden eşleştirip en az 4.5:1 oranını tasarım token’ı seviyesinde sağlamak; tek tek selector yamalarıyla renk dağınıklığı oluşturmamak.
+
+### QA-005 — Document title ve meta description eksik — P2 SEO/metadata
+
+- `document-title`: `<html>` içinde boş/eksik `<title>` tespit edildi.
+- `meta-description`: sayfada `<meta name="description">` yok.
+
+Önerilen kök çözüm: uygulamanın root metadata/layout katmanına anlamlı Türkçe `title` ve kısa `description` eklemek; bunu yalnız client ekranına değil SSR document head sözleşmesine koymak.
+
+### QA-006 — Agentic accessibility tree 0 — P2 keşfedilebilirlik
+
+`agent-accessibility-tree` audit’i 0 döndü; `html` node’u için accessibility tree’nin iyi biçimlenmediği raporlandı.
+
+Önerilen kök çözüm: root HTML/SSR çıktısında geçerli landmark ve başlık hiyerarşisini doğrulamak, interaktif öğelerin erişilebilir adlarını ve form label ilişkilerini agentic tree snapshot’ında yeniden denetlemek. Bu bulgu düşük contrast veya SEO metadata ile aynı düzeltme olarak varsayılmamalı; ayrı tree regresyon testi eklenmeli.
+
+### QA-007 — Mobil 390px yatay nav görünümü — Minor responsive
+
+Page29’un 390px snapshot’ında içerik tek kolona düşüyor. Yatay navigation erişilebilir durumda; ancak yatay scrollbar görünür ve menü viewport dışına yatay taşıyor.
+
+Kaynak kontrolünde bunun bilinçli bir davranış olduğu doğrulandı: `backend/src/app/globals.css` içindeki `@media(max-width:800px)` altında `.sidebar nav { display:flex; overflow:auto }` ve `.sidebar nav button { min-width:max-content }` tanımlı. Bu nedenle mevcut bulgu işlevsel kırılma değil, responsive polish seviyesinde **Minor** olarak sınıflandı.
+
+Önerilen kök çözüm: yatay kaydırmayı koruyarak scrollbar görünümünü platforma uygun biçimde azaltmak veya sağda hafif bir overflow/fade ipucu vermek; klavye odağı ve dokunmatik kaydırılabilirlik korunmalı, nav zorla ikinci satıra sarılmamalı.
