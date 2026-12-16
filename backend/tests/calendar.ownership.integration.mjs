@@ -82,7 +82,7 @@ async function request(baseUrl, token, path, options = {}) {
 test('calendar ownership, safe team projection, optimistic version, timezone and overlap are enforced', integrationOptions, async () => {
   assert.ok(databaseUrl, 'EDITORBAKIS_REQUIRE_POSTGRES_INTEGRATION=1 iken EDITORBAKIS_DATABASE_URL zorunludur');
   const pool = new Pool({ connectionString: databaseUrl });
-  const fixture = { workspaceId: null, userIds: [], tokens: [] };
+  const fixture = { workspaceId: null, userIds: [], tokens: [], projectId: null, workId: null };
   let api = null;
   try {
     const workspace = await pool.query(`insert into workspace (name) values ($1) returning id::text`, [`calendar-ownership-${randomUUID()}`]);
@@ -104,9 +104,73 @@ test('calendar ownership, safe team projection, optimistic version, timezone and
       );
     }
 
+    const work = await pool.query(
+      `insert into work (workspace_id, title, author_display_name, created_by)
+       values ($1::uuid, 'C9 bağlantı işi', 'Audit Author', $2::uuid)
+       returning id::text`,
+      [fixture.workspaceId, fixture.userIds[0]],
+    );
+    fixture.workId = work.rows[0].id;
+    const project = await pool.query(
+      `insert into project (workspace_id, work_id, primary_editor_id, created_by)
+       values ($1::uuid, $2::uuid, $3::uuid, $3::uuid)
+       returning id::text`,
+      [fixture.workspaceId, fixture.workId, fixture.userIds[0]],
+    );
+    fixture.projectId = project.rows[0].id;
+
     api = await startApi({ EDITORBAKIS_DATABASE_URL: databaseUrl });
     const ownerToken = fixture.tokens[0];
     const peerToken = fixture.tokens[1];
+    const ownerLinked = await request(api.baseUrl, ownerToken, '/api/calendar', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: 'Sahibin iş bağlantısı',
+        projectId: fixture.projectId,
+        startsAt: '2027-01-11T10:00:00+03:00',
+        endsAt: '2027-01-11T11:00:00+03:00',
+        timezone: 'Europe/Istanbul',
+      }),
+    });
+    assert.equal(ownerLinked.response.status, 201, JSON.stringify(ownerLinked.body));
+
+    const patchCandidate = await request(api.baseUrl, ownerToken, '/api/calendar', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: 'Bağlantı bekleyen kayıt',
+        startsAt: '2027-01-11T14:00:00+03:00',
+        endsAt: '2027-01-11T15:00:00+03:00',
+        timezone: 'Europe/Istanbul',
+      }),
+    });
+    assert.equal(patchCandidate.response.status, 201, JSON.stringify(patchCandidate.body));
+    const patchLinked = await request(api.baseUrl, ownerToken, `/api/calendar/${patchCandidate.body.event.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ version: 1, projectId: fixture.projectId }),
+    });
+    assert.equal(patchLinked.response.status, 200, JSON.stringify(patchLinked.body));
+    assert.equal(patchLinked.body.event.projectId, fixture.projectId);
+
+    const peerPatch = await request(api.baseUrl, peerToken, `/api/calendar/${patchCandidate.body.event.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ version: 2, projectId: fixture.projectId }),
+    });
+    assert.equal(peerPatch.response.status, 403, JSON.stringify(peerPatch.body));
+    assert.equal(peerPatch.body.error, 'CALENDAR_OWNER_REQUIRED');
+
+    const peerLinked = await request(api.baseUrl, peerToken, '/api/calendar', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: 'Başkasının iş bağlantısı',
+        projectId: fixture.projectId,
+        startsAt: '2027-01-11T12:00:00+03:00',
+        endsAt: '2027-01-11T13:00:00+03:00',
+        timezone: 'Europe/Istanbul',
+      }),
+    });
+    assert.equal(peerLinked.response.status, 403, JSON.stringify(peerLinked.body));
+    assert.equal(peerLinked.body.error, 'CALENDAR_LINK_NOT_ALLOWED');
+
     const ownerEvent = await request(api.baseUrl, ownerToken, '/api/calendar', {
       method: 'POST',
       body: JSON.stringify({
@@ -259,6 +323,8 @@ test('calendar ownership, safe team projection, optimistic version, timezone and
       if (fixture.workspaceId) {
         await client.query('delete from audit_event where workspace_id = $1::uuid', [fixture.workspaceId]);
         await client.query('delete from calendar_entry where workspace_id = $1::uuid', [fixture.workspaceId]);
+        await client.query('delete from project where workspace_id = $1::uuid', [fixture.workspaceId]);
+        await client.query('delete from work where workspace_id = $1::uuid', [fixture.workspaceId]);
         await client.query('delete from auth_session where user_id = any($1::uuid[])', [fixture.userIds]);
         await client.query('delete from editor_profile where workspace_id = $1::uuid', [fixture.workspaceId]);
         await client.query('delete from workspace_membership where workspace_id = $1::uuid', [fixture.workspaceId]);

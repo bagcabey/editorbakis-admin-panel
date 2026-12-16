@@ -6,7 +6,7 @@ type Context = { params: Promise<{ eventId: string }> };
 
 const VISIBILITIES = ['private', 'team_summary', 'workspace'] as const;
 const STATUSES = ['planned', 'confirmed', 'completed', 'cancelled'] as const;
-const PATCH_FIELDS = new Set(['version', 'title', 'description', 'startsAt', 'endsAt', 'timezone', 'visibility', 'recurrenceRule', 'recurrenceSeriesId', 'status']);
+const PATCH_FIELDS = new Set(['version', 'title', 'description', 'startsAt', 'endsAt', 'timezone', 'visibility', 'recurrenceRule', 'recurrenceSeriesId', 'status', 'projectId', 'projectOperationId', 'workshopSessionId']);
 const EXPLICIT_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -86,6 +86,27 @@ function status(value: unknown, fallback: string): string {
   return value;
 }
 
+function optionalUuid(value: unknown, code: string): string | null {
+  if (value === undefined || value === null || value === '') return null;
+  return requireUuid(value, code);
+}
+
+async function assertCalendarContext(
+  client: { query: Function },
+  workspaceId: string,
+  projectId: string | null,
+  projectOperationId: string | null,
+  workshopSessionId: string | null,
+): Promise<void> {
+  const result = await client.query(
+    `select eb_security.calendar_context_valid(
+       $1::uuid, $2::uuid, $3::uuid, $4::uuid
+     ) as allowed`,
+    [workspaceId, projectId, projectOperationId, workshopSessionId],
+  );
+  if (!result.rows[0]?.allowed) throw new ApiError('CALENDAR_LINK_NOT_ALLOWED', 403);
+}
+
 async function loadEvent(eventId: string, workspaceId: string, userId: string, client?: { query: Function }) {
   const runner = client ?? { query };
   const result = await runner.query(
@@ -122,7 +143,7 @@ export async function PATCH(request: Request, context: Context) {
     if (visible.rows[0] && visible.rows[0].ownerId === null) throw new ApiError('CALENDAR_OWNER_REQUIRED', 403);
     const result = await withTransaction(async (client) => {
       const currentResult = await client.query(
-        `select id::text, owner_id::text as "ownerId", workshop_session_id::text as "workshopSessionId", title, description, starts_at as "startsAt", ends_at as "endsAt", timezone, visibility, recurrence_rule as "recurrenceRule", recurrence_series_id::text as "recurrenceSeriesId", status, version
+        `select id::text, owner_id::text as "ownerId", project_id::text as "projectId", project_operation_id::text as "projectOperationId", workshop_session_id::text as "workshopSessionId", event_kind as "eventKind", title, description, starts_at as "startsAt", ends_at as "endsAt", timezone, visibility, recurrence_rule as "recurrenceRule", recurrence_series_id::text as "recurrenceSeriesId", status, version
            from calendar_entry
           where id = $1::uuid and workspace_id = $2::uuid
           for update`,
@@ -144,6 +165,11 @@ export async function PATCH(request: Request, context: Context) {
       const nextStatus = status(body.status, current.status);
       const nextRecurrence = recurrence(body.recurrenceRule, current.recurrenceRule);
       const nextSeries = body.recurrenceSeriesId === undefined ? current.recurrenceSeriesId : body.recurrenceSeriesId === null ? null : requireUuid(body.recurrenceSeriesId, 'CALENDAR_RECURRENCE_ID_INVALID');
+      const nextProjectId = body.projectId === undefined ? current.projectId : optionalUuid(body.projectId, 'CALENDAR_PROJECT_ID_INVALID');
+      const nextProjectOperationId = body.projectOperationId === undefined ? current.projectOperationId : optionalUuid(body.projectOperationId, 'CALENDAR_PROJECT_OPERATION_ID_INVALID');
+      const nextWorkshopSessionId = body.workshopSessionId === undefined ? current.workshopSessionId : optionalUuid(body.workshopSessionId, 'CALENDAR_WORKSHOP_SESSION_ID_INVALID');
+      if (nextWorkshopSessionId && current.eventKind !== 'workshop') throw new ApiError('WORKSHOP_EVENT_KIND_REQUIRED', 400);
+      await assertCalendarContext(client, workspaceId, nextProjectId, nextProjectOperationId, nextWorkshopSessionId);
       if (nextStatus !== 'cancelled') await assertNoOverlap(client, workspaceId, auth.userId, window.startsAt, window.endsAt, eventId);
       const updated = await client.query(
         `update calendar_entry
@@ -156,11 +182,14 @@ export async function PATCH(request: Request, context: Context) {
                 recurrence_rule = $7,
                 recurrence_series_id = $8::uuid,
                 status = $9,
+                project_id = $10::uuid,
+                project_operation_id = $11::uuid,
+                workshop_session_id = $12::uuid,
                 version = version + 1,
                 updated_at = now()
-          where id = $10::uuid and workspace_id = $11::uuid and owner_id = $12::uuid and version = $13
-          returning id::text, title, description, event_kind as "eventKind", starts_at as "startsAt", ends_at as "endsAt", timezone, status, version, owner_id::text as "ownerId", visibility, recurrence_rule as "recurrenceRule", recurrence_series_id::text as "recurrenceSeriesId"`,
-        [nextTitle, nextDescription, window.startsAt, window.endsAt, nextTimezone, nextVisibility, nextRecurrence, nextSeries, nextStatus, eventId, workspaceId, auth.userId, version],
+          where id = $13::uuid and workspace_id = $14::uuid and owner_id = $15::uuid and version = $16
+          returning id::text, title, description, event_kind as "eventKind", starts_at as "startsAt", ends_at as "endsAt", timezone, status, version, owner_id::text as "ownerId", visibility, project_id::text as "projectId", project_operation_id::text as "projectOperationId", workshop_session_id::text as "workshopSessionId", recurrence_rule as "recurrenceRule", recurrence_series_id::text as "recurrenceSeriesId"`,
+        [nextTitle, nextDescription, window.startsAt, window.endsAt, nextTimezone, nextVisibility, nextRecurrence, nextSeries, nextStatus, nextProjectId, nextProjectOperationId, nextWorkshopSessionId, eventId, workspaceId, auth.userId, version],
       );
       if (updated.rowCount !== 1) throw new ApiError('CALENDAR_VERSION_CONFLICT', 409);
       await client.query(

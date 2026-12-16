@@ -61,7 +61,7 @@ Vercel build artık migration çalıştırmaz. Bu, Preview build’inin Producti
 
 Migration runner:
 
-- `001_core.sql` → `002_calendar_workshop_delivery.sql` → `003_security_enforcement.sql` → `004_identity_profiles.sql` → `005_invitation_delivery.sql` sırasını korur.
+- `001_core.sql` → `002_calendar_workshop_delivery.sql` → `003_security_enforcement.sql` → `004_identity_profiles.sql` → `005_invitation_delivery.sql` → `006_calendar_link_integrity.sql` sırasını korur.
 - PostgreSQL advisory lock alır; checksum ve migration sırası değişirse fail-closed olur.
 - Her migration’ı ayrı transaction’da çalıştırır; hata olursa rollback yapar.
 - Runtime bağlantısı migration rolüyle çalıştırılmamalıdır.

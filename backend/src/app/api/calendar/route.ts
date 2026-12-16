@@ -63,9 +63,10 @@ function optionalDescription(value: unknown): string | null {
   return value.trim() || null;
 }
 
-function eventKind(value: unknown): EventKind {
+function eventKind(value: unknown, workshopSessionId: string | null): EventKind {
   if (typeof value !== 'string' || !EVENT_KINDS.includes(value as EventKind)) throw new ApiError('CALENDAR_EVENT_KIND_INVALID', 400);
-  if (value === 'workshop') throw new ApiError('WORKSHOP_EVENT_ROUTE_REQUIRED', 400);
+  if (value === 'workshop' && !workshopSessionId) throw new ApiError('WORKSHOP_SESSION_REQUIRED', 400);
+  if (value !== 'workshop' && workshopSessionId) throw new ApiError('WORKSHOP_EVENT_KIND_REQUIRED', 400);
   return value as EventKind;
 }
 
@@ -109,10 +110,20 @@ function projectionSql(): string {
      order by "startsAt"`;
 }
 
-async function assertProjectInWorkspace(client: { query: Function }, projectId: string | null, workspaceId: string): Promise<void> {
-  if (!projectId) return;
-  const result = await client.query('select 1 from project where id = $1::uuid and workspace_id = $2::uuid', [projectId, workspaceId]);
-  if (!result.rows[0]) throw new ApiError('CALENDAR_PROJECT_NOT_FOUND', 404);
+async function assertCalendarContext(
+  client: { query: Function },
+  workspaceId: string,
+  projectId: string | null,
+  projectOperationId: string | null,
+  workshopSessionId: string | null,
+): Promise<void> {
+  const result = await client.query(
+    `select eb_security.calendar_context_valid(
+       $1::uuid, $2::uuid, $3::uuid, $4::uuid
+     ) as allowed`,
+    [workspaceId, projectId, projectOperationId, workshopSessionId],
+  );
+  if (!result.rows[0]?.allowed) throw new ApiError('CALENDAR_LINK_NOT_ALLOWED', 403);
 }
 
 async function assertNoOverlap(
@@ -156,13 +167,15 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
     const body = await parseJson(request);
-    allowedFields(body, ['id', 'title', 'description', 'projectId', 'startsAt', 'endsAt', 'eventKind', 'visibility', 'timezone', 'recurrenceRule', 'recurrenceSeriesId']);
+    allowedFields(body, ['id', 'title', 'description', 'projectId', 'projectOperationId', 'workshopSessionId', 'startsAt', 'endsAt', 'eventKind', 'visibility', 'timezone', 'recurrenceRule', 'recurrenceSeriesId']);
     const title = requiredTitle(body.title);
     const window = requireWindow(body.startsAt, body.endsAt);
-    const kind = eventKind(body.eventKind ?? 'work');
     const sharedVisibility = visibility(body.visibility ?? 'team_summary');
     const timezone = requireIanaTimezone(body.timezone ?? 'Europe/Istanbul');
     const projectId = optionalUuid(body.projectId, 'CALENDAR_PROJECT_ID_INVALID');
+    const projectOperationId = optionalUuid(body.projectOperationId, 'CALENDAR_PROJECT_OPERATION_ID_INVALID');
+    const workshopSessionId = optionalUuid(body.workshopSessionId, 'CALENDAR_WORKSHOP_SESSION_ID_INVALID');
+    const kind = eventKind(body.eventKind ?? 'work', workshopSessionId);
     const description = optionalDescription(body.description);
     const recurrenceRule = optionalRecurrence(body.recurrenceRule);
     const recurrenceSeriesId = optionalUuid(body.recurrenceSeriesId, 'CALENDAR_RECURRENCE_ID_INVALID');
@@ -177,16 +190,16 @@ export async function POST(request: Request) {
         const existing = await client.query(`select id::text, title, description, event_kind as "eventKind", starts_at as "startsAt", ends_at as "endsAt", timezone, status, version, owner_id::text as "ownerId", visibility from calendar_entry where id = $1::uuid and workspace_id = $2::uuid and owner_id = $3::uuid`, [replay.rows[0].resource_id, workspaceId, auth.userId]);
         if (existing.rows[0]) return existing.rows[0];
       }
-      await assertProjectInWorkspace(client, projectId, workspaceId);
+      await assertCalendarContext(client, workspaceId, projectId, projectOperationId, workshopSessionId);
       await assertNoOverlap(client, workspaceId, auth.userId, window.startsAt, window.endsAt);
       const row = await client.query(
         `insert into calendar_entry
-          (id, workspace_id, owner_id, project_id, event_kind, visibility, title, description, starts_at, ends_at, timezone, recurrence_rule, recurrence_series_id)
-         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, $9::timestamptz, $10::timestamptz, $11, $12, $13::uuid)
-         returning id::text, title, description, event_kind as "eventKind", starts_at as "startsAt", ends_at as "endsAt", timezone, status, version, owner_id::text as "ownerId", visibility, recurrence_rule as "recurrenceRule", recurrence_series_id::text as "recurrenceSeriesId"`,
-        [eventId, workspaceId, auth.userId, projectId, kind, sharedVisibility, title, description, window.startsAt, window.endsAt, timezone, recurrenceRule, recurrenceSeriesId],
+          (id, workspace_id, owner_id, project_id, project_operation_id, workshop_session_id, event_kind, visibility, title, description, starts_at, ends_at, timezone, recurrence_rule, recurrence_series_id)
+         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz, $13, $14, $15::uuid)
+         returning id::text, title, description, event_kind as "eventKind", starts_at as "startsAt", ends_at as "endsAt", timezone, status, version, owner_id::text as "ownerId", visibility, project_id::text as "projectId", project_operation_id::text as "projectOperationId", workshop_session_id::text as "workshopSessionId", recurrence_rule as "recurrenceRule", recurrence_series_id::text as "recurrenceSeriesId"`,
+        [eventId, workspaceId, auth.userId, projectId, projectOperationId, workshopSessionId, kind, sharedVisibility, title, description, window.startsAt, window.endsAt, timezone, recurrenceRule, recurrenceSeriesId],
       );
-      await client.query(`select eb_audit.append_event($1::uuid, $2::uuid, 'calendar.created', 'calendar_entry', $3::uuid, true, 'CALENDAR_OWNER', $4::text[], $5)`, [workspaceId, auth.userId, eventId, ['title', 'description', 'eventKind', 'startsAt', 'endsAt', 'timezone', 'visibility', 'recurrenceRule'], correlation]);
+      await client.query(`select eb_audit.append_event($1::uuid, $2::uuid, 'calendar.created', 'calendar_entry', $3::uuid, true, 'CALENDAR_OWNER', $4::text[], $5)`, [workspaceId, auth.userId, eventId, ['title', 'description', 'eventKind', 'startsAt', 'endsAt', 'timezone', 'visibility', 'projectId', 'projectOperationId', 'workshopSessionId', 'recurrenceRule'], correlation]);
       return row.rows[0];
     });
     return Response.json({ event: result }, { status: 201 });
