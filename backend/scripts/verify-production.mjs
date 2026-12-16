@@ -9,6 +9,7 @@ const migrationFiles = [
   '002_calendar_workshop_delivery.sql',
   '003_security_enforcement.sql',
   '004_identity_profiles.sql',
+  '005_invitation_delivery.sql',
 ];
 
 const here = fileURLToPath(new URL('.', import.meta.url));

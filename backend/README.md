@@ -4,6 +4,24 @@ Bu klasör Next.js Route Handler, PostgreSQL migration runner, OIDC oturum adapt
 
 ## Vercel + Neon kurulumu
 
+### Editör davet e-postası
+
+Ekip daveti, davet kaydı açıldıktan sonra Güzel Hosting SMTP üzerinden gerçek bir
+transaksiyonel e-posta gönderir. Vercel Production ortamına şu server-only değişkenleri
+eklemeden davet işlemi `EMAIL_PROVIDER_NOT_CONFIGURED` ile durur:
+
+- `EDITORBAKIS_SMTP_HOST`: Güzel Hosting kurumsal posta sunucusu; `mail.guzel.net.tr`.
+- `EDITORBAKIS_SMTP_PORT`: SSL için `465` (alternatif STARTTLS `587`).
+- `EDITORBAKIS_SMTP_SECURE`: SSL için `true`, STARTTLS için `false`.
+- `EDITORBAKIS_SMTP_USER`: Tam posta adresi; `iletisim@editörbakış.com`.
+- `EDITORBAKIS_SMTP_PASSWORD`: Posta kutusunun parolası; yalnız Vercel Secret olarak tutulur.
+- `EDITORBAKIS_EMAIL_FROM`: `Editör Bakış <iletisim@editörbakış.com>`.
+- `EDITORBAKIS_PUBLIC_URL`: Davet bağlantılarında kullanılacak kanonik admin paneli URL’si.
+
+Gönderim sonucu `workspace_invitation.delivery_status`, deneme sayısı, sağlayıcı mesaj
+ID’si ve güvenli hata koduyla kaydedilir. SMTP gönderimi veritabanı transaksiyonu açıkken
+yapılmaz; başarısız gönderim kullanıcıya başarı gibi dönmez.
+
 Vercel proje ayarlarında:
 
 1. **Root Directory:** `backend`
@@ -43,7 +61,7 @@ Vercel build artık migration çalıştırmaz. Bu, Preview build’inin Producti
 
 Migration runner:
 
-- `001_core.sql` → `002_calendar_workshop_delivery.sql` → `003_security_enforcement.sql` → `004_identity_profiles.sql` sırasını korur.
+- `001_core.sql` → `002_calendar_workshop_delivery.sql` → `003_security_enforcement.sql` → `004_identity_profiles.sql` → `005_invitation_delivery.sql` sırasını korur.
 - PostgreSQL advisory lock alır; checksum ve migration sırası değişirse fail-closed olur.
 - Her migration’ı ayrı transaction’da çalıştırır; hata olursa rollback yapar.
 - Runtime bağlantısı migration rolüyle çalıştırılmamalıdır.

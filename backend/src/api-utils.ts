@@ -81,6 +81,10 @@ export function errorResponse(error: unknown): Response {
       console.error(error);
       return Response.json({ error: 'INTERNAL_ERROR' }, { status: 500 });
     }
+    if (code === 'EMAIL_PROVIDER_NOT_CONFIGURED' || code === 'INVITATION_EMAIL_SEND_FAILED') {
+      console.error(error);
+      return Response.json({ error: code }, { status: 503 });
+    }
     const status = code === 'UNAUTHENTICATED' ? 401
       : code.includes('OWNER_REQUIRED') || code.includes('INSUFFICIENT') || code.includes('NOT_ALLOWED') ? 403
       : code.includes('NOT_FOUND') ? 404
