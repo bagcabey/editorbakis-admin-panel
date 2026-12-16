@@ -25,6 +25,7 @@ test('workshop route contract keeps student-sensitive fields owner-only', async 
   const sessions = await readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', '[cohortId]', 'sessions', 'route.ts'), 'utf8');
   const sessionDetail = await readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', 'sessions', '[sessionId]', 'route.ts'), 'utf8');
   const listing = await readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', 'route.ts'), 'utf8');
+  const identityMigration = await readFile(join(backendDirectory, '004_identity_profiles.sql'), 'utf8');
 
   assert.match(detail, /if \(!cohort\.canManage\)/);
   assert.match(detail, /projection: 'team_summary'/);
@@ -50,6 +51,9 @@ test('workshop route contract keeps student-sensitive fields owner-only', async 
   assert.match(sessionDetail, /projection: 'team_summary'/);
   assert.doesNotMatch(sessionDetail, /safeLabel: row\.title/);
   assert.match(listing, /projection: 'team_summary'/);
+  assert.match(listing, /assertAllowedFields\(body, \['id', 'title', 'kind', 'ageBand', 'location', 'description'/);
+  assert.match(detail, /assertAllowedFields\(body, \['title', 'ageBand', 'location', 'description'/);
+  assert.match(identityMigration, /alter table cohort[\s\S]*add column if not exists description text,[\s\S]*add column if not exists location text/);
   assert.doesNotMatch(listing, /\$\{title\} · Hafta/);
 });
 
@@ -80,11 +84,13 @@ test('PostgreSQL workshop privacy gate verifies RLS and optimistic-version primi
        from information_schema.columns
        where table_schema = 'public'
          and table_name in ('cohort', 'workshop_session', 'weekly_plan', 'attendance')
-         and column_name in ('version', 'owner_id', 'session_id', 'student_id')
+         and column_name in ('version', 'owner_id', 'session_id', 'student_id', 'location', 'description')
        order by table_name, column_name`,
     );
     const columnKeys = columns.rows.map((row) => `${row.table_name}.${row.column_name}`);
     assert.ok(columnKeys.includes('cohort.version'));
+    assert.ok(columnKeys.includes('cohort.location'));
+    assert.ok(columnKeys.includes('cohort.description'));
     assert.ok(columnKeys.includes('workshop_session.version'));
     assert.ok(columnKeys.includes('attendance.session_id'));
     assert.ok(columnKeys.includes('attendance.student_id'));

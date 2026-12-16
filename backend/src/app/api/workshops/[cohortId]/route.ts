@@ -5,8 +5,14 @@ import { assertAllowedFields, requestId, requireIanaTimezone, requireUuid, requi
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string }> };
 
+function optionalTextField(value: unknown, field: 'location' | 'description', maxLength: number): string | null {
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value !== 'string' || value.trim().length > maxLength) throw new ApiError('WORKSHOP_INPUT_INVALID', 400, { field });
+  return value.trim() || null;
+}
+
 async function loadCohort(cohortId: string, workspaceId: string, userId: string) {
-  const result = await query(`select c.id::text, c.title, c.age_band as "ageBand", c.capacity, c.starts_on as "startsOn", c.ends_on as "endsOn", c.timezone, c.status, c.xmin::text as version, c.owner_id::text as "ownerId", au.display_name as "ownerName", c.owner_id = $3::uuid as "canManage" from cohort c join app_user au on au.id = c.owner_id where c.id = $1::uuid and c.workspace_id = $2::uuid`, [cohortId, workspaceId, userId]);
+  const result = await query(`select c.id::text, c.title, c.age_band as "ageBand", c.location, c.description, c.capacity, c.starts_on as "startsOn", c.ends_on as "endsOn", c.timezone, c.status, c.xmin::text as version, c.owner_id::text as "ownerId", au.display_name as "ownerName", c.owner_id = $3::uuid as "canManage" from cohort c join app_user au on au.id = c.owner_id where c.id = $1::uuid and c.workspace_id = $2::uuid`, [cohortId, workspaceId, userId]);
   if (result.rows[0]) return result.rows[0];
   const safe = await query(`
     select id, title, "ageBand", capacity, "startsOn", "endsOn", timezone, status,
@@ -52,8 +58,12 @@ export async function PATCH(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
     const cohortId = requireUuid((await context.params).cohortId, 'COHORT_ID_INVALID');
     const body = await parseJson(request);
-    assertAllowedFields(body, ['title', 'ageBand', 'capacity', 'startsOn', 'endsOn', 'timezone', 'status', 'version']);
+    assertAllowedFields(body, ['title', 'ageBand', 'location', 'description', 'capacity', 'startsOn', 'endsOn', 'timezone', 'status', 'version']);
     const version = requireVersion(body.version);
+    const hasLocation = Object.prototype.hasOwnProperty.call(body, 'location');
+    const hasDescription = Object.prototype.hasOwnProperty.call(body, 'description');
+    const location = hasLocation ? optionalTextField(body.location, 'location', 240) : null;
+    const description = hasDescription ? optionalTextField(body.description, 'description', 5000) : null;
     if (body.timezone !== undefined) requireIanaTimezone(body.timezone);
     if (body.status !== undefined && !['planned', 'active', 'completed', 'archived'].includes(String(body.status))) throw new ApiError('WORKSHOP_STATUS_INVALID', 400);
     const correlation = requestId(request);
@@ -62,9 +72,9 @@ export async function PATCH(request: Request, context: Context) {
       if (!ownership.rows[0]) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
       const replay = await client.query(`select eb_audit.find_replay_resource($1::uuid, $2::uuid, $3, 'workshop.updated', $4::uuid)::text as resource_id`, [workspaceId, auth.userId, correlation, cohortId]);
       if (replay.rows[0]?.resource_id) return loadCohort(cohortId, workspaceId, auth.userId);
-      const updated = await client.query(`update cohort set title = coalesce($1, title), age_band = coalesce($2, age_band), capacity = coalesce($3::integer, capacity), starts_on = coalesce($4::date, starts_on), ends_on = case when $5::boolean then $6::date else ends_on end, timezone = coalesce($7, timezone), status = coalesce($8, status) where id = $9::uuid and workspace_id = $10::uuid and owner_id = $11::uuid and xmin::text = $12 returning id::text`, [typeof body.title === 'string' && body.title.trim() ? body.title.trim() : null, typeof body.ageBand === 'string' ? body.ageBand : null, Number.isInteger(Number(body.capacity)) ? Number(body.capacity) : null, typeof body.startsOn === 'string' ? body.startsOn : null, Object.prototype.hasOwnProperty.call(body, 'endsOn'), typeof body.endsOn === 'string' && body.endsOn ? body.endsOn : null, typeof body.timezone === 'string' ? body.timezone : null, typeof body.status === 'string' ? body.status : null, cohortId, workspaceId, auth.userId, version]);
+      const updated = await client.query(`update cohort set title = coalesce($1, title), age_band = coalesce($2, age_band), location = case when $3::boolean then $4 else location end, description = case when $5::boolean then $6 else description end, capacity = coalesce($7::integer, capacity), starts_on = coalesce($8::date, starts_on), ends_on = case when $9::boolean then $10::date else ends_on end, timezone = coalesce($11, timezone), status = coalesce($12, status) where id = $13::uuid and workspace_id = $14::uuid and owner_id = $15::uuid and xmin::text = $16 returning id::text`, [typeof body.title === 'string' && body.title.trim() ? body.title.trim() : null, typeof body.ageBand === 'string' ? body.ageBand : null, hasLocation, location, hasDescription, description, Number.isInteger(Number(body.capacity)) ? Number(body.capacity) : null, typeof body.startsOn === 'string' ? body.startsOn : null, Object.prototype.hasOwnProperty.call(body, 'endsOn'), typeof body.endsOn === 'string' && body.endsOn ? body.endsOn : null, typeof body.timezone === 'string' ? body.timezone : null, typeof body.status === 'string' ? body.status : null, cohortId, workspaceId, auth.userId, version]);
       if (updated.rowCount !== 1) throw new ApiError('VERSION_CONFLICT', 409);
-      await client.query(`select eb_audit.append_event($1::uuid, $2::uuid, 'workshop.updated', 'cohort', $3::uuid, true, 'WORKSHOP_OWNER', $4::text[], $5)`, [workspaceId, auth.userId, cohortId, ['title', 'ageBand', 'capacity', 'startsOn', 'endsOn', 'timezone', 'status'], correlation]);
+      await client.query(`select eb_audit.append_event($1::uuid, $2::uuid, 'workshop.updated', 'cohort', $3::uuid, true, 'WORKSHOP_OWNER', $4::text[], $5)`, [workspaceId, auth.userId, cohortId, ['title', 'ageBand', 'location', 'description', 'capacity', 'startsOn', 'endsOn', 'timezone', 'status'], correlation]);
       return loadCohort(cohortId, workspaceId, auth.userId);
     });
     return Response.json({ workshop: result });

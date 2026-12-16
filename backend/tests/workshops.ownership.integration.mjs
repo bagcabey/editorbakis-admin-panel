@@ -57,6 +57,8 @@ test('workshop owner boundary, private student data, safe team projection, and i
     title,
     kind: 'child',
     ageBand: '8–12',
+    location: 'İstanbul · Kadıköy stüdyo',
+    description: 'Çocuklar için haftalık yaratıcı yazarlık atölyesi.',
     capacity: 8,
     startsOn: '2030-04-01',
     endsOn: '2030-04-22',
@@ -79,7 +81,15 @@ test('workshop owner boundary, private student data, safe team projection, and i
   const ownerDetail = await api(`/api/workshops/${cohortId}`, { cookie: ownerCookie });
   assert.equal(ownerDetail.response.status, 200, JSON.stringify(ownerDetail.body));
   assert.equal(ownerDetail.body.workshop.canManage, true);
+  assert.equal(ownerDetail.body.workshop.location, workshopPayload.location);
+  assert.equal(ownerDetail.body.workshop.description, workshopPayload.description);
   assert.equal(ownerDetail.body.sessions.length, 2);
+
+  const ownerList = await api('/api/workshops', { cookie: ownerCookie });
+  assert.equal(ownerList.response.status, 200, JSON.stringify(ownerList.body));
+  const ownerSummary = ownerList.body.workshops.find((item) => item.id === cohortId);
+  assert.equal(ownerSummary.location, workshopPayload.location);
+  assert.equal(ownerSummary.description, workshopPayload.description);
 
   const teamDetail = await api(`/api/workshops/${cohortId}`, { cookie: adminCookie });
   assert.equal(teamDetail.response.status, 200, JSON.stringify(teamDetail.body));
@@ -164,8 +174,10 @@ test('workshop owner boundary, private student data, safe team projection, and i
   const deniedPlan = await api(`/api/workshops/${cohortId}/plans`, { method: 'POST', cookie: adminCookie, body: JSON.stringify({ weekNumber: 4, objective: 'Özel plan' }) });
   assertError(deniedPlan, 403, 'WORKSHOP_OWNER_REQUIRED');
 
-  const ownerWorkshopUpdate = await api(`/api/workshops/${cohortId}`, { method: 'PATCH', cookie: ownerCookie, body: JSON.stringify({ version: ownerDetail.body.workshop.version, title: `${title} güncel` }) });
+  const ownerWorkshopUpdate = await api(`/api/workshops/${cohortId}`, { method: 'PATCH', cookie: ownerCookie, body: JSON.stringify({ version: ownerDetail.body.workshop.version, title: `${title} güncel`, location: 'İstanbul · Beşiktaş stüdyo', description: 'Güncellenmiş atölye açıklaması.' }) });
   assert.equal(ownerWorkshopUpdate.response.status, 200, JSON.stringify(ownerWorkshopUpdate.body));
+  assert.equal(ownerWorkshopUpdate.body.workshop.location, 'İstanbul · Beşiktaş stüdyo');
+  assert.equal(ownerWorkshopUpdate.body.workshop.description, 'Güncellenmiş atölye açıklaması.');
   const deniedWorkshopUpdate = await api(`/api/workshops/${cohortId}`, { method: 'PATCH', cookie: adminCookie, body: JSON.stringify({ version: ownerDetail.body.workshop.version, title: 'Yetkisiz değişiklik' }) });
   assertError(deniedWorkshopUpdate, 403, 'WORKSHOP_OWNER_REQUIRED');
 });

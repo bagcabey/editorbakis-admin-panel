@@ -103,6 +103,8 @@ test('calendar/workshop ownership, safe projections, conflict, timezone, version
       title: `Sahiplik atölyesi ${suffix}`,
       kind: 'child',
       ageBand: '8-12',
+      location: 'İstanbul · Kadıköy stüdyo',
+      description: 'Haftalık çocuk yazarlık atölyesi.',
       capacity: 8,
       startsOn: '2031-02-03',
       endsOn: '2031-02-17',
@@ -138,7 +140,27 @@ test('calendar/workshop ownership, safe projections, conflict, timezone, version
     const ownerWorkshop = await request(api.baseUrl, ownerToken, `/api/workshops/${cohortId}`);
     assert.equal(ownerWorkshop.response.status, 200, JSON.stringify(ownerWorkshop.body));
     assert.equal(ownerWorkshop.body.workshop.canManage, true);
+    assert.equal(ownerWorkshop.body.workshop.location, workshopPayload.location);
+    assert.equal(ownerWorkshop.body.workshop.description, workshopPayload.description);
     assert.equal(ownerWorkshop.body.workshop.studentCount, 0);
+
+    const ownerWorkshopList = await request(api.baseUrl, ownerToken, '/api/workshops');
+    assert.equal(ownerWorkshopList.response.status, 200, JSON.stringify(ownerWorkshopList.body));
+    const ownerWorkshopSummary = ownerWorkshopList.body.workshops.find((item) => item.id === cohortId);
+    assert.equal(ownerWorkshopSummary.location, workshopPayload.location);
+    assert.equal(ownerWorkshopSummary.description, workshopPayload.description);
+
+    const updatedWorkshop = await request(api.baseUrl, ownerToken, `/api/workshops/${cohortId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        version: ownerWorkshop.body.workshop.version,
+        location: 'İstanbul · Beşiktaş stüdyo',
+        description: 'Güncellenmiş atölye açıklaması.',
+      }),
+    });
+    assert.equal(updatedWorkshop.response.status, 200, JSON.stringify(updatedWorkshop.body));
+    assert.equal(updatedWorkshop.body.workshop.location, 'İstanbul · Beşiktaş stüdyo');
+    assert.equal(updatedWorkshop.body.workshop.description, 'Güncellenmiş atölye açıklaması.');
 
     const studentKey = `student-${suffix}`;
     const student = await request(api.baseUrl, ownerToken, `/api/workshops/${cohortId}/students`, {
