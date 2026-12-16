@@ -22,9 +22,27 @@ function labelFor(control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaEl
     || control.tagName.toLowerCase();
 }
 
-function decorateFields(root: ParentNode): void {
-  root.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(FIELD_SELECTOR).forEach((control, index) => {
-    if (!control.id) control.id = `eb-${slug(labelFor(control))}-${index + 1}`;
+type FormControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+let generatedFieldSequence = 0;
+
+function controlsWithin(root: ParentNode | Node): FormControl[] {
+  const controls: FormControl[] = [];
+  if (root instanceof HTMLInputElement || root instanceof HTMLSelectElement || root instanceof HTMLTextAreaElement) {
+    controls.push(root);
+  }
+  if ('querySelectorAll' in root) {
+    root.querySelectorAll<FormControl>(FIELD_SELECTOR).forEach((control) => controls.push(control));
+  }
+  return controls;
+}
+
+function decorateFields(root: ParentNode | Node): void {
+  controlsWithin(root).forEach((control) => {
+    if (!control.id) {
+      generatedFieldSequence += 1;
+      control.id = `eb-${slug(labelFor(control))}-${generatedFieldSequence}`;
+    }
     if (!control.name) control.name = control.id;
     const label = control.closest('label');
     if (label && !label.htmlFor) label.htmlFor = control.id;
@@ -40,11 +58,7 @@ export default function FormFieldAttributes() {
   useLayoutEffect(() => {
     decorateFields(document);
     const observer = new MutationObserver((mutations) => {
-      mutations.forEach((mutation) => {
-        mutation.addedNodes.forEach((node) => {
-          if (node.nodeType === Node.ELEMENT_NODE) decorateFields(node as Element);
-        });
-      });
+      if (mutations.some((mutation) => mutation.addedNodes.length > 0 || mutation.removedNodes.length > 0)) decorateFields(document);
     });
     observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
