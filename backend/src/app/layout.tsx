@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Metadata } from 'next';
 import './globals.css';
-import FormFieldAttributes from './form-field-attributes.js';
 
 export const metadata: Metadata = {
   title: 'Editör Bakış Admin Paneli',
@@ -13,7 +12,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="tr">
       <body>
         {children}
-        <FormFieldAttributes />
       </body>
     </html>
   );
