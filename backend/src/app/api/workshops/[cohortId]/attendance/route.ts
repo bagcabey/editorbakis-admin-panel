@@ -1,11 +1,38 @@
-import { correlationId, parseJson, withAuthenticatedRequest } from '../../../../../api-utils.js';
-import { withTransaction } from '../../../../../db.js';
+import { ApiError, correlationId, parseJson, withAuthenticatedRequest } from '../../../../../api-utils.js';
+import { query, withTransaction } from '../../../../../db.js';
 import { requireUuid } from '../../_shared.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string }> };
 
 const attendanceStatuses = new Set(['present', 'absent', 'late', 'excused', 'pending']);
+
+export async function GET(request: Request, context: Context) {
+  return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    const cohortId = requireUuid((await context.params).cohortId, 'COHORT_ID_INVALID');
+    const sessionId = requireUuid(new URL(request.url).searchParams.get('sessionId'), 'SESSION_ID_INVALID');
+    const access = await query<{ ownerId: string; sessionStatus: string }>(
+      `select c.owner_id::text as "ownerId", ws.status as "sessionStatus"
+         from cohort c
+         join workshop_session ws on ws.cohort_id = c.id
+        where c.id = $1::uuid and c.workspace_id = $2::uuid and ws.id = $3::uuid`,
+      [cohortId, workspaceId, sessionId],
+    );
+    const target = access.rows[0];
+    if (!target) throw new ApiError('SESSION_NOT_FOUND', 404);
+    if (target.ownerId !== auth.userId) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
+    if (target.sessionStatus === 'cancelled') throw new ApiError('SESSION_CANCELLED', 409);
+    const result = await query(`
+      select a.id::text, a.session_id::text as "sessionId", a.student_id::text as "studentId",
+             a.status, a.corrected_reason as "correctedReason", a.xmin::text::bigint as version
+        from attendance a
+        join student_record sr on sr.id = a.student_id
+       where a.session_id = $1::uuid and sr.cohort_id = $2::uuid and sr.status <> 'withdrawn'
+       order by a.student_id
+    `, [sessionId, cohortId]);
+    return Response.json({ attendance: result.rows });
+  });
+}
 
 export async function POST(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
@@ -24,8 +51,10 @@ export async function POST(request: Request, context: Context) {
     if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0) return Response.json({ error: 'VERSION_REQUIRED' }, { status: 428 });
 
     const result = await withTransaction(async (client) => {
-      const access = await client.query<{ ownerId: string }>(
+      const access = await client.query<{ ownerId: string; sessionStatus: string; studentStatus: string }>(
         `select c.owner_id::text as "ownerId"
+                , ws.status as "sessionStatus"
+                , sr.status as "studentStatus"
          from cohort c
          join workshop_session ws on ws.cohort_id = c.id
          join student_record sr on sr.cohort_id = c.id
@@ -33,7 +62,10 @@ export async function POST(request: Request, context: Context) {
            and ws.id = $3::uuid and sr.id = $4::uuid`,
         [cohortId, workspaceId, sessionId, studentId],
       );
-      if (!access.rows[0] || access.rows[0].ownerId !== auth.userId) throw new Error('WORKSHOP_OWNER_REQUIRED');
+      if (!access.rows[0]) throw new ApiError('ATTENDANCE_TARGET_NOT_FOUND', 404);
+      if (access.rows[0].ownerId !== auth.userId) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
+      if (access.rows[0].sessionStatus === 'cancelled') throw new ApiError('SESSION_CANCELLED', 409);
+      if (access.rows[0].studentStatus === 'withdrawn') throw new ApiError('STUDENT_WITHDRAWN', 409);
 
       const current = await client.query<{ id: string; version: string }>(
         `select id::text, xmin::text::bigint as version
@@ -72,7 +104,7 @@ export async function POST(request: Request, context: Context) {
              returning id::text, session_id::text as "sessionId", student_id::text as "studentId", status, corrected_reason as "correctedReason", xmin::text::bigint as version`,
             [sessionId, studentId, status, correctedReason, auth.userId],
           );
-      if (written.rowCount !== 1) throw new Error('VERSION_CONFLICT');
+      if (written.rowCount !== 1) throw new ApiError('VERSION_CONFLICT', 409);
       await client.query(
         `select eb_audit.append_event($1::uuid, $2::uuid, 'workshop.attendance.recorded', 'attendance', $3::uuid, true, 'WORKSHOP_OWNER', $4::text[], $5)`,
         [workspaceId, auth.userId, written.rows[0]!.id, ['status', 'correctedReason'], correlationId(request)],

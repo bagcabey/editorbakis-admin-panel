@@ -40,6 +40,8 @@ const migrationFiles = [
   '004_identity_profiles.sql',
   '005_invitation_delivery.sql',
   '006_calendar_link_integrity.sql',
+  '007_incidents.sql',
+  '008_profile_avatar.sql',
 ];
 // PostgreSQL'in belgelenmiş iki-int advisory lock imzası; hash fonksiyonuna bağlı değildir.
 const migrationLock = 'select pg_advisory_lock(1986325075, 1)';
@@ -56,7 +58,15 @@ function checksum(source) {
 
 const migrationSources = new Map();
 for (const filename of migrationFiles) {
-  const source = await readFile(join(here, '..', filename), 'utf8');
+  let source;
+  try {
+    source = await readFile(join(here, '..', filename), 'utf8');
+  } catch (error) {
+    if (error?.code === 'ENOENT') {
+      throw new Error(`MIGRATION_FILE_MISSING:${filename}`);
+    }
+    throw error;
+  }
   migrationSources.set(filename, { source, digest: checksum(source) });
 }
 

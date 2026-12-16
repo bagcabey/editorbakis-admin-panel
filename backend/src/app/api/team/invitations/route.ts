@@ -4,8 +4,35 @@ import { withTransaction } from '../../../../db.js';
 import { InvitationEmailError, sendInvitationEmail } from '../../../../email.js';
 import { assertAllowedFields } from '../../workshops/_shared.js';
 import { isValidEmail, normalizeEmail } from '../../../../auth.js';
+import type { AuthContext } from '../../../../auth.js';
+import type { WorkspaceRole } from '../../../../types.js';
 
 export const dynamic = 'force-dynamic';
+
+export function assertInvitationRoleAllowed(context: AuthContext, workspaceId: string, role: WorkspaceRole): void {
+  if (role === 'admin') requireRole(context, workspaceId, ['admin']);
+}
+
+/**
+ * A missing/partial 005 schema or a broken runtime role is an unavailable
+ * invitation dependency, not an opaque application crash.  Keep the raw
+ * PostgreSQL error out of the response while making the release failure
+ * observable and retryable by the caller.
+ */
+export function isInvitationDeliveryPersistenceError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const code = (error as { code?: unknown }).code;
+  return code === '42P01' || code === '42703' || code === '42704' || code === '42501';
+}
+
+function invitationErrorResponse(error: unknown): Response {
+  if (isInvitationDeliveryPersistenceError(error)) {
+    const code = (error as { code?: unknown }).code;
+    console.error('Invitation delivery dependency unavailable', { code });
+    return Response.json({ error: 'INVITATION_DELIVERY_UNAVAILABLE' }, { status: 503 });
+  }
+  return errorResponse(error);
+}
 
 export async function POST(request: Request) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
@@ -15,6 +42,7 @@ export async function POST(request: Request) {
     assertAllowedFields(body, ['email', 'role']);
     const email = normalizeEmail(body.email);
     const role = body.role === 'lead_editor' || body.role === 'coordinator' || body.role === 'admin' ? body.role : 'editor';
+    assertInvitationRoleAllowed(context, workspaceId, role);
     if (!isValidEmail(email)) return Response.json({ error: 'INVITATION_EMAIL_INVALID' }, { status: 400 });
     const token = randomBytes(32).toString('base64url');
     const invitationId = randomUUID();
@@ -56,8 +84,8 @@ export async function POST(request: Request) {
         [invitationId, delivery.id],
       );
     });
-    return Response.json({ email, role, inviteUrl, emailSent: true, deliveryStatus: 'sent' }, { status: 201 });
-    } catch (error) { return errorResponse(error); }
+    return Response.json({ email, role, emailSent: true, deliveryStatus: 'sent' }, { status: 201 });
+    } catch (error) { return invitationErrorResponse(error); }
   });
 }
 

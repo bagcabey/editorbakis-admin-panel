@@ -17,6 +17,8 @@ const migrationFiles = [
   '004_identity_profiles.sql',
   '005_invitation_delivery.sql',
   '006_calendar_link_integrity.sql',
+  '007_incidents.sql',
+  '008_profile_avatar.sql',
 ];
 const securityTables = [
   'workspace_membership',
@@ -51,6 +53,10 @@ const securityTables = [
   'editor_availability',
   'workspace_invitation',
   'audit_event',
+  'incident',
+  'incident_resource_link',
+  'incident_timeline',
+  'incident_evidence',
 ];
 
 async function migrationChecksums() {
@@ -89,6 +95,66 @@ test('PostgreSQL release gate proves RLS, trusted audit boundary, ownership, and
        order by applied_at asc, filename asc`,
     );
     assert.deepEqual(migration.rows, expectedMigrations);
+
+    const invitationDeliveryColumns = await pool.query(
+      `
+        select column_name
+        from information_schema.columns
+        where table_schema = 'public'
+          and table_name = 'workspace_invitation'
+          and column_name in (
+            'delivery_status', 'delivery_attempts', 'last_delivery_attempt_at',
+            'provider_message_id', 'last_delivery_error', 'sent_at',
+            'delivered_at', 'updated_at'
+          )
+        order by column_name
+      `,
+    );
+    assert.deepEqual(invitationDeliveryColumns.rows.map((row) => row.column_name), [
+      'delivered_at',
+      'delivery_attempts',
+      'delivery_status',
+      'last_delivery_attempt_at',
+      'last_delivery_error',
+      'provider_message_id',
+      'sent_at',
+      'updated_at',
+    ], '005 davet teslimatı kolonları production şemasında eksik veya yarım');
+
+    const incidentFunction = await pool.query(
+      `select to_regprocedure('eb_security.incident_resource_context_valid(uuid,text,uuid)') is not null as present`,
+    );
+    assert.equal(incidentFunction.rows[0]?.present, true, '007 incident kaynak bağlamı doğrulama fonksiyonu eksik');
+
+    const avatarColumns = await pool.query(
+      `
+        select table_name, column_name, data_type
+        from information_schema.columns
+        where table_schema = 'public'
+          and table_name = 'editor_profile'
+          and column_name in ('avatar_data', 'avatar_content_type', 'avatar_bytes', 'avatar_sha256', 'avatar_updated_at')
+        order by table_name, column_name
+      `,
+    );
+    assert.deepEqual(avatarColumns.rows.map((row) => [row.table_name, row.column_name, row.data_type]), [
+      ['editor_profile', 'avatar_bytes', 'integer'],
+      ['editor_profile', 'avatar_content_type', 'text'],
+      ['editor_profile', 'avatar_data', 'bytea'],
+      ['editor_profile', 'avatar_sha256', 'text'],
+      ['editor_profile', 'avatar_updated_at', 'timestamp with time zone'],
+    ], '008 profil avatar kolonları production şemasında eksik veya yanlış tipte');
+
+    const avatarConstraint = await pool.query(
+      `
+        select 1
+        from information_schema.table_constraints
+        where table_schema = 'public'
+          and table_name = 'editor_profile'
+          and constraint_name = 'editor_profile_avatar_metadata_check'
+          and constraint_type = 'CHECK'
+      `,
+    );
+    assert.equal(avatarConstraint.rowCount, 1, '008 profil avatar metadata check constraint eksik');
 
     const columns = await pool.query(
       `

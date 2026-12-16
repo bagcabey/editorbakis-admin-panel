@@ -77,6 +77,14 @@ export function errorResponse(error: unknown): Response {
   if (error instanceof ApiError) return Response.json({ error: error.code, details: error.details }, { status: error.status });
   if (error instanceof Error) {
     const code = error.message;
+    const postgresCode = (error as Error & { code?: unknown }).code;
+    // A deploy can reach the route before the separately approved production
+    // migration has been applied. Never leak SQL text, but make that release
+    // ordering failure actionable instead of presenting a generic 500.
+    if (postgresCode === '42703' || postgresCode === '42P01' || postgresCode === '42704') {
+      console.error(error);
+      return Response.json({ error: 'DATABASE_MIGRATION_REQUIRED' }, { status: 503 });
+    }
     if (code.startsWith('DB_')) {
       console.error(error);
       return Response.json({ error: 'INTERNAL_ERROR' }, { status: 500 });

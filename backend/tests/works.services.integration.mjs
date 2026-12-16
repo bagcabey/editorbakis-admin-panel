@@ -183,6 +183,8 @@ test('works route creates catalog-backed owner chain and redacts shared metadata
     assert.equal(teamDetailResponse.status, 200);
     const teamDetail = await teamDetailResponse.json();
     assert.equal(teamDetail.work.canManage, false);
+    assert.equal(teamDetail.work.title, 'Çalışma');
+    assert.equal(teamDetail.work.authorDisplayName, null);
     assert.equal('operations' in teamDetail, false);
     assert.equal('progressNote' in teamDetail, false);
     assert.equal('blocker' in teamDetail, false);
@@ -229,6 +231,69 @@ test('works route creates catalog-backed owner chain and redacts shared metadata
     const updatedDetail = await updatedDetailResponse.json();
     assert.deepEqual(updatedDetail.services.map((service) => service.code), ['editorial.copy_edit']);
     assert.equal(updatedDetail.operations.length, 1);
+
+    const operationBefore = updatedDetail.operations[0];
+    assert.ok(Number.isInteger(operationBefore.version));
+    assert.ok(Number.isInteger(operationBefore.taskVersion));
+    const operationPatch = await PATCH_WORK(request(`/api/works/${created.work.id}`, tokenA, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        version: 2,
+        operations: [{
+          id: operationBefore.id,
+          version: operationBefore.version,
+          status: 'in_progress',
+          taskId: operationBefore.taskId,
+          taskVersion: operationBefore.taskVersion,
+          taskStatus: 'in_progress',
+          progress: 65,
+        }],
+      }),
+    }), { params: Promise.resolve({ workId: created.work.id }) });
+    assert.equal(operationPatch.status, 200);
+    assert.equal((await operationPatch.json()).work.version, 3);
+
+    const operationDetailResponse = await GET_WORK(request(`/api/works/${created.work.id}`, tokenA), { params: Promise.resolve({ workId: created.work.id }) });
+    const operationDetail = await operationDetailResponse.json();
+    assert.equal(operationDetail.operations[0].status, 'in_progress');
+    assert.equal(operationDetail.operations[0].taskStatus, 'in_progress');
+    assert.equal(Number(operationDetail.operations[0].progress), 65);
+    assert.equal(operationDetail.operations[0].version, operationBefore.version + 1);
+    assert.equal(operationDetail.operations[0].taskVersion, operationBefore.taskVersion + 1);
+
+    const forbiddenOperationPatch = await PATCH_WORK(request(`/api/works/${created.work.id}`, tokenB, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        version: 3,
+        operations: [{
+          id: operationDetail.operations[0].id,
+          version: operationDetail.operations[0].version,
+          status: 'completed',
+        }],
+      }),
+    }), { params: Promise.resolve({ workId: created.work.id }) });
+    assert.equal(forbiddenOperationPatch.status, 403);
+    assert.deepEqual(await forbiddenOperationPatch.json(), { error: 'WORK_OWNER_REQUIRED' });
+
+    const unknownPatch = await PATCH_WORK(request(`/api/works/${created.work.id}`, tokenA, {
+      method: 'PATCH',
+      body: JSON.stringify({ version: 3, displayName: 'Sessizce yutulmamalı' }),
+    }), { params: Promise.resolve({ workId: created.work.id }) });
+    assert.equal(unknownPatch.status, 400);
+    assert.equal((await unknownPatch.json()).error, 'UNKNOWN_FIELD');
+
+    const staleOperationPatch = await PATCH_WORK(request(`/api/works/${created.work.id}`, tokenA, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        version: 3,
+        operations: [{
+          id: operationDetail.operations[0].id,
+          version: operationBefore.version,
+          status: 'completed',
+        }],
+      }),
+    }), { params: Promise.resolve({ workId: created.work.id }) });
+    assert.equal(staleOperationPatch.status, 409);
 
     const stalePatch = await PATCH_WORK(request(`/api/works/${created.work.id}`, tokenA, {
       method: 'PATCH',

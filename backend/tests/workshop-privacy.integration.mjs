@@ -41,12 +41,20 @@ test('workshop route contract keeps student-sensitive fields owner-only', async 
   assert.match(plan, /xmin::text/);
   assert.match(plan, /VERSION_CONFLICT/);
   assert.match(attendance, /ownerId !== auth\.userId/);
+  assert.match(attendance, /export async function GET/);
+  assert.match(attendance, /sessionStatus === 'cancelled'/);
+  assert.match(attendance, /studentStatus === 'withdrawn'/);
+  assert.match(attendance, /sr\.status <> 'withdrawn'/);
   assert.match(attendance, /xmin::text::bigint/);
   assert.match(attendance, /on conflict \(session_id, student_id\) do nothing/);
   assert.match(planDetail, /requireVersion\(body\.version\)/);
   assert.match(planDetail, /xmin::text = \$6/);
   assert.match(students, /cohort\.owner_id !== auth\.userId\) throw new ApiError\('WORKSHOP_OWNER_REQUIRED', 403\)/);
   assert.match(students, /decryptText\(student\.display_name_ciphertext\)/);
+  assert.match(students, /from student_record where cohort_id = \$1::uuid order by created_at/);
+  assert.doesNotMatch(students, /where cohort_id = \$1::uuid and status <> \\'withdrawn\\'/);
+  assert.match(students, /count\(\*\) filter \(where status <> \\'withdrawn\\'\) over\s*\(\s*\)::int as student_count/);
+  assert.match(students, /studentCount: result\.rows\[0\]\?\.student_count \?\? 0/);
   assert.match(studentDetail, /student\.owner_id !== auth\.userId\) throw new ApiError\('WORKSHOP_OWNER_REQUIRED', 403\)/);
   assert.match(planDetail, /plan\.ownerId !== auth\.userId\) throw new ApiError\('WORKSHOP_OWNER_REQUIRED', 403\)/);
   assert.match(sessions, /Atölye oturumu · Hafta/);
@@ -54,6 +62,11 @@ test('workshop route contract keeps student-sensitive fields owner-only', async 
   assert.match(sessionDetail, /projection: 'team_summary'/);
   assert.doesNotMatch(sessionDetail, /safeLabel: row\.title/);
   assert.match(listing, /projection: 'team_summary'/);
+  assert.equal((listing.match(/count\(distinct ws\.id\) filter \(where ws\.status <> 'cancelled'\)/g) ?? []).length, 2);
+  assert.equal((listing.match(/count\(distinct sr\.id\) filter \(where sr\.status <> 'withdrawn'\)/g) ?? []).length, 2);
+  assert.match(detail, /ws\.status <> 'cancelled'/);
+  assert.match(detail, /status <> 'cancelled' order by "weekNumber"/);
+  assert.match(detail, /count\(\*\) filter \(where status <> 'withdrawn'\)/);
   assert.match(listing, /assertAllowedFields\(body, \['id', 'title', 'kind', 'ageBand', 'location', 'description'/);
   assert.match(detail, /assertAllowedFields\(body, \['title', 'ageBand', 'location', 'description'/);
   assert.match(identityMigration, /alter table cohort[\s\S]*add column if not exists description text,[\s\S]*add column if not exists location text/);
@@ -62,8 +75,33 @@ test('workshop route contract keeps student-sensitive fields owner-only', async 
   assert.match(listing, /to_char\(c\.starts_on, 'YYYY-MM-DD'\)/);
   assert.match(detail, /to_char\(c\.starts_on, 'YYYY-MM-DD'\)/);
   assert.match(sessionListing, /to_char\(starts_on, 'YYYY-MM-DD'\)/);
+  assert.match(sessionListing, /ws\.status <> 'cancelled'/);
   assert.match(sessionMutation, /to_char\(c\.starts_on, 'YYYY-MM-DD'\)/);
   assert.doesNotMatch(listing, /\$\{title\} · Hafta/);
+});
+
+test('workshop routes preserve the domain close gate and never count withdrawn/cancelled records', async () => {
+  const [planDetail, planList, detail, listing, students] = await Promise.all([
+    readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', '[cohortId]', 'plans', '[planId]', 'route.ts'), 'utf8'),
+    readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', '[cohortId]', 'plans', 'route.ts'), 'utf8'),
+    readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', '[cohortId]', 'route.ts'), 'utf8'),
+    readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', 'route.ts'), 'utf8'),
+    readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', '[cohortId]', 'students', 'route.ts'), 'utf8'),
+  ]);
+
+  assert.match(planDetail, /assertWeeklyPlanCanClose/);
+  assert.match(planDetail, /WEEK_CLOSE_PREREQUISITE_MISSING/);
+  assert.match(planDetail, /status = 'assigned'/);
+  assert.match(planDetail, /status in \('submitted', 'reviewed'\)/);
+  assert.match(planDetail, /student_visible/);
+  assert.match(planList, /xmin::text as version/);
+  assert.match(detail, /ws\.status <> 'cancelled'/);
+  assert.match(detail, /count\(\*\) filter \(where status <> 'withdrawn'\)/);
+  assert.match(listing, /count\(distinct ws\.id\) filter \(where ws\.status <> 'cancelled'\)/);
+  assert.match(listing, /count\(distinct sr\.id\) filter \(where sr\.status <> 'withdrawn'\)/);
+  assert.match(students, /status <>/);
+  assert.match(students, /withdrawn/);
+  assert.match(students, /studentCount: result\.rows\[0\]\?\.student_count \?\? 0/);
 });
 
 test('PostgreSQL workshop privacy gate verifies RLS and optimistic-version primitives', integrationOptions, async () => {

@@ -58,7 +58,7 @@ test('İşler, Ekip, Profilim ve Ayarlar frontend sözleşmeleri route sınırla
   );
   assert.match(invitationsRoute, /body\.email/);
   assert.match(invitationsRoute, /body\.role/);
-  assert.match(teamRoute, /requireRole\(context, workspaceId, \['admin', 'coordinator'\]\)/);
+  assert.match(invitationsRoute, /requireRole\(context, workspaceId, \['admin', 'coordinator'\]\)/);
   assert.match(team, /Detaylar gizli/);
   assert.match(team, /await refresh\(\)/, 'davet sonrası ekip state yenilenmiyor');
 
@@ -87,6 +87,7 @@ test('ortak admin görünümü özel iş/takvim/atölye ayrıntılarını projek
 
   const calendar = section(frontend, 'function Calendar', 'function Workshops');
   const workshops = section(frontend, 'function Workshops', 'function Team');
+  const team = section(frontend, 'function Team', 'function Profile');
 
   assert.match(workspaceRoute, /from eb_security\.workspace_work_summary/);
   assert.match(workspaceRoute, /from eb_security\.workspace_calendar_summary/);
@@ -109,6 +110,8 @@ test('ortak admin görünümü özel iş/takvim/atölye ayrıntılarını projek
   assert.match(calendar, /event\.description/);
   assert.match(workshops, /Öğrenci ayrıntıları gizlidir/);
   assert.match(workshops, /selected\.ownerId === data\.user\.id/);
+  assert.doesNotMatch(team, /member\.email|inviteUrl|clipboard|navigator\.clipboard|password|token|guardianRef|opaqueRef/iu);
+  assert.doesNotMatch(workshops, /guardianRef|opaqueRef/);
 });
 
 test('dört bölümde hata, boş durum ve refresh kancaları kaybolmaz', async () => {

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { parseJson, correlationId, withAuthenticatedRequest } from '../../../api-utils.js';
 import { query, withTransaction } from '../../../db.js';
 
@@ -5,6 +6,10 @@ export const dynamic = 'force-dynamic';
 
 const PROFILE_FIELDS = new Set(['displayName', 'headline', 'bio', 'timezone', 'availability']);
 const AVAILABILITY_FIELDS = new Set(['id', 'weekday', 'startsLocal', 'endsLocal', 'label', 'isActive']);
+const AVATAR_CONTENT_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+const MIN_AVATAR_DIMENSION = 32;
+const MAX_AVATAR_DIMENSION = 4096;
 
 type AvailabilityInput = {
   weekday: number;
@@ -22,6 +27,13 @@ const PROFILE_SELECT = `
          ep.timezone,
          ep.status,
          ep.version,
+         case when ep.avatar_data is null then null else json_build_object(
+           'url', '/api/profile?asset=avatar',
+           'contentType', ep.avatar_content_type,
+           'bytes', ep.avatar_bytes,
+           'sha256', ep.avatar_sha256,
+           'updatedAt', ep.avatar_updated_at
+         ) end as avatar,
          coalesce(
            json_agg(
              json_build_object(
@@ -37,6 +49,128 @@ const PROFILE_SELECT = `
          ) as availability
     from editor_profile ep
     left join editor_availability ea on ea.profile_id = ep.id`;
+
+type AvatarDimensions = { width: number; height: number };
+
+type AvatarPayload = {
+  bytes: Uint8Array;
+  contentType: 'image/jpeg' | 'image/png' | 'image/webp';
+  sha256: string;
+  dimensions: AvatarDimensions;
+};
+
+function isFile(value: FormDataEntryValue | null): value is File {
+  return typeof File !== 'undefined' && value instanceof File;
+}
+
+function readUint32BE(bytes: Uint8Array, offset: number): number {
+  return ((bytes[offset] ?? 0) * 0x1000000)
+    + ((bytes[offset + 1] ?? 0) << 16)
+    + ((bytes[offset + 2] ?? 0) << 8)
+    + (bytes[offset + 3] ?? 0);
+}
+
+function readUint32LE(bytes: Uint8Array, offset: number): number {
+  return (bytes[offset] ?? 0)
+    + ((bytes[offset + 1] ?? 0) << 8)
+    + ((bytes[offset + 2] ?? 0) << 16)
+    + ((bytes[offset + 3] ?? 0) * 0x1000000);
+}
+
+function readUint16LE(bytes: Uint8Array, offset: number): number {
+  return (bytes[offset] ?? 0) + ((bytes[offset + 1] ?? 0) << 8);
+}
+
+function asciiAt(bytes: Uint8Array, offset: number, value: string): boolean {
+  return [...value].every((character, index) => bytes[offset + index] === character.charCodeAt(0));
+}
+
+function jpegDimensions(bytes: Uint8Array): AvatarDimensions | null {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  let offset = 2;
+  while (offset + 3 < bytes.length) {
+    if (bytes[offset] !== 0xff) {
+      offset += 1;
+      continue;
+    }
+    while (offset < bytes.length && bytes[offset] === 0xff) offset += 1;
+    const marker = bytes[offset];
+    offset += 1;
+    if (marker === undefined) return null;
+    if (marker === 0xd8 || marker === 0xd9 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+    if (offset + 1 >= bytes.length) return null;
+    const segmentLength = (bytes[offset] ?? 0) * 256 + (bytes[offset + 1] ?? 0);
+    if (segmentLength < 2 || offset + segmentLength > bytes.length) return null;
+    const isStartOfFrame = (marker >= 0xc0 && marker <= 0xc3)
+      || (marker >= 0xc5 && marker <= 0xc7)
+      || (marker >= 0xc9 && marker <= 0xcb)
+      || (marker >= 0xcd && marker <= 0xcf);
+    if (isStartOfFrame) {
+      if (segmentLength < 7) return null;
+      const height = (bytes[offset + 3] ?? 0) * 256 + (bytes[offset + 4] ?? 0);
+      const width = (bytes[offset + 5] ?? 0) * 256 + (bytes[offset + 6] ?? 0);
+      return { width, height };
+    }
+    offset += segmentLength;
+  }
+  return null;
+}
+
+function webpDimensions(bytes: Uint8Array): AvatarDimensions | null {
+  if (bytes.length < 16 || !asciiAt(bytes, 0, 'RIFF') || !asciiAt(bytes, 8, 'WEBP')) return null;
+  if (asciiAt(bytes, 12, 'VP8X') && bytes.length >= 30) {
+    return {
+      width: 1 + (bytes[24] ?? 0) + ((bytes[25] ?? 0) << 8) + ((bytes[26] ?? 0) << 16),
+      height: 1 + (bytes[27] ?? 0) + ((bytes[28] ?? 0) << 8) + ((bytes[29] ?? 0) << 16),
+    };
+  }
+  if (asciiAt(bytes, 12, 'VP8 ') && bytes.length >= 30 && bytes[23] === 0x9d && bytes[24] === 0x01 && bytes[25] === 0x2a) {
+    return { width: readUint16LE(bytes, 26) & 0x3fff, height: readUint16LE(bytes, 28) & 0x3fff };
+  }
+  if (asciiAt(bytes, 12, 'VP8L') && bytes.length >= 25 && bytes[20] === 0x2f) {
+    const bits = readUint32LE(bytes, 21);
+    return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+  }
+  return null;
+}
+
+function avatarDimensions(contentType: string, bytes: Uint8Array): AvatarDimensions | null {
+  if (contentType === 'image/jpeg') return jpegDimensions(bytes);
+  if (contentType === 'image/png') {
+    if (bytes.length < 24 || !asciiAt(bytes, 0, '\x89PNG\r\n\x1a\n') || !asciiAt(bytes, 12, 'IHDR')) return null;
+    return { width: readUint32BE(bytes, 16), height: readUint32BE(bytes, 20) };
+  }
+  return webpDimensions(bytes);
+}
+
+export function avatarPayload(contentType: string, bytes: Uint8Array): AvatarPayload {
+  const normalizedContentType = contentType.trim().toLowerCase();
+  if (!AVATAR_CONTENT_TYPES.has(normalizedContentType)) throw new Error('AVATAR_CONTENT_TYPE_INVALID');
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_AVATAR_BYTES) throw new Error('AVATAR_TOO_LARGE');
+  const dimensions = avatarDimensions(normalizedContentType, bytes);
+  if (!dimensions
+    || !Number.isInteger(dimensions.width)
+    || !Number.isInteger(dimensions.height)
+    || dimensions.width < MIN_AVATAR_DIMENSION
+    || dimensions.height < MIN_AVATAR_DIMENSION
+    || dimensions.width > MAX_AVATAR_DIMENSION
+    || dimensions.height > MAX_AVATAR_DIMENSION) {
+    throw new Error('AVATAR_CONTENT_INVALID');
+  }
+  return {
+    bytes,
+    contentType: normalizedContentType as AvatarPayload['contentType'],
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+    dimensions,
+  };
+}
+
+function expectedVersion(value: unknown): number {
+  const text = typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : '';
+  const version = /^\d+$/.test(text) ? Number(text) : NaN;
+  if (!Number.isSafeInteger(version) || version < 1) throw new Error('VERSION_REQUIRED');
+  return version;
+}
 
 function hasOwn(record: Record<string, unknown>, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(record, key);
@@ -132,8 +266,173 @@ async function readOwnProfile(workspaceId: string, userId: string) {
    group by ep.id`, [workspaceId, userId]);
 }
 
+async function patchAvatar(request: Request, workspaceId: string, userId: string) {
+  const form = await request.formData();
+  const keys: string[] = [];
+  form.forEach((_value, key) => keys.push(key));
+  if (keys.some((key) => key !== 'version' && key !== 'avatar')
+    || form.getAll('version').length !== 1
+    || form.getAll('avatar').length !== 1) {
+    throw new Error('AVATAR_FORM_INVALID');
+  }
+  const version = expectedVersion(form.get('version'));
+  const file = form.get('avatar');
+  if (!isFile(file)) throw new Error('AVATAR_FILE_REQUIRED');
+  if (!AVATAR_CONTENT_TYPES.has(file.type.trim().toLowerCase())) throw new Error('AVATAR_CONTENT_TYPE_INVALID');
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const avatar = avatarPayload(file.type, bytes);
+
+  return withTransaction(async (client) => {
+    const current = await client.query<{
+      id: string;
+      version: number;
+      avatar_content_type: string | null;
+      avatar_bytes: number | null;
+      avatar_sha256: string | null;
+    }>(
+      `select id::text, version, avatar_content_type, avatar_bytes, avatar_sha256
+         from editor_profile
+        where workspace_id = $1::uuid and user_id = $2::uuid
+        for update`,
+      [workspaceId, userId],
+    );
+    const row = current.rows[0];
+    if (!row) throw new Error('PROFILE_NOT_FOUND');
+    if (row.version !== version) throw new Error('VERSION_CONFLICT');
+
+    await client.query(
+      `update editor_profile
+          set avatar_data = $1::bytea,
+              avatar_content_type = $2,
+              avatar_bytes = $3,
+              avatar_sha256 = $4,
+              avatar_updated_at = now(),
+              version = version + 1,
+              updated_at = now()
+        where id = $5::uuid`,
+      [Buffer.from(avatar.bytes), avatar.contentType, avatar.bytes.byteLength, avatar.sha256, row.id],
+    );
+    await client.query(
+      `select eb_audit.append_event(
+        $1::uuid, $2::uuid, 'profile.avatar.updated', 'editor_profile', $3::uuid,
+        true, 'PROFILE_OWNER', ARRAY['avatar']::text[], $4, $5, $6,
+        $7::jsonb, $8::jsonb)`,
+      [
+        workspaceId,
+        userId,
+        row.id,
+        correlationId(request),
+        version,
+        version + 1,
+        row.avatar_sha256 === null ? null : {
+          contentType: row.avatar_content_type,
+          bytes: row.avatar_bytes,
+          sha256: row.avatar_sha256,
+        },
+        { contentType: avatar.contentType, bytes: avatar.bytes.byteLength, sha256: avatar.sha256 },
+      ],
+    );
+    const updated = await client.query(
+      `${PROFILE_SELECT}
+        where ep.id = $1::uuid
+        group by ep.id`,
+      [row.id],
+    );
+    return Response.json({ profile: updated.rows[0] });
+  });
+}
+
+async function deleteAvatar(request: Request, workspaceId: string, userId: string) {
+  let body: Record<string, unknown>;
+  try {
+    const parsed = await parseJson(request);
+    if (!isRecord(parsed) || Object.keys(parsed).some((key) => key !== 'version')) throw new Error('AVATAR_DELETE_INVALID');
+    body = parsed;
+  } catch (error) {
+    if (error instanceof Error && error.message === 'AVATAR_DELETE_INVALID') throw error;
+    throw new Error('AVATAR_DELETE_INVALID');
+  }
+  const version = expectedVersion(body.version);
+
+  return withTransaction(async (client) => {
+    const current = await client.query<{
+      id: string;
+      version: number;
+      avatar_content_type: string | null;
+      avatar_bytes: number | null;
+      avatar_sha256: string | null;
+    }>(
+      `select id::text, version, avatar_content_type, avatar_bytes, avatar_sha256
+         from editor_profile
+        where workspace_id = $1::uuid and user_id = $2::uuid
+        for update`,
+      [workspaceId, userId],
+    );
+    const row = current.rows[0];
+    if (!row) throw new Error('PROFILE_NOT_FOUND');
+    if (row.version !== version) throw new Error('VERSION_CONFLICT');
+    if (row.avatar_sha256 === null) throw new Error('AVATAR_NOT_FOUND');
+
+    await client.query(
+      `update editor_profile
+          set avatar_data = null,
+              avatar_content_type = null,
+              avatar_bytes = null,
+              avatar_sha256 = null,
+              avatar_updated_at = null,
+              version = version + 1,
+              updated_at = now()
+        where id = $1::uuid`,
+      [row.id],
+    );
+    await client.query(
+      `select eb_audit.append_event(
+        $1::uuid, $2::uuid, 'profile.avatar.deleted', 'editor_profile', $3::uuid,
+        true, 'PROFILE_OWNER', ARRAY['avatar']::text[], $4, $5, $6,
+        $7::jsonb, null::jsonb)`,
+      [
+        workspaceId,
+        userId,
+        row.id,
+        correlationId(request),
+        version,
+        version + 1,
+        { contentType: row.avatar_content_type, bytes: row.avatar_bytes, sha256: row.avatar_sha256 },
+      ],
+    );
+    const updated = await client.query(
+      `${PROFILE_SELECT}
+        where ep.id = $1::uuid
+        group by ep.id`,
+      [row.id],
+    );
+    return Response.json({ profile: updated.rows[0] });
+  });
+}
+
 export async function GET(request: Request) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
+    if (new URL(request.url).searchParams.get('asset') === 'avatar') {
+      const result = await query<{ avatar_data: Uint8Array; avatar_content_type: string }>(
+        `select ep.avatar_data, ep.avatar_content_type
+           from editor_profile ep
+          where ep.workspace_id = $1::uuid and ep.user_id = $2::uuid
+            and ep.avatar_data is not null`,
+        [workspaceId, context.userId],
+      );
+      const row = result.rows[0];
+      if (!row) throw new Error('AVATAR_NOT_FOUND');
+      return new Response(new Uint8Array(row.avatar_data), {
+        status: 200,
+        headers: {
+          'Content-Type': row.avatar_content_type,
+          'Content-Length': String(row.avatar_data.byteLength),
+          'Cache-Control': 'private, no-store',
+          'Content-Disposition': 'inline; filename="profile-avatar"',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
+    }
     const result = await readOwnProfile(workspaceId, context.userId);
     return Response.json({ profile: result.rows[0] ?? null });
   });
@@ -141,6 +440,9 @@ export async function GET(request: Request) {
 
 export async function PATCH(request: Request) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
+    if ((request.headers.get('content-type') ?? '').toLowerCase().startsWith('multipart/form-data')) {
+      return patchAvatar(request, workspaceId, context.userId);
+    }
     try {
 
     let body: Record<string, unknown>;
@@ -236,8 +538,25 @@ export async function PATCH(request: Request) {
     return Response.json({ profile });
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
+      if (code.startsWith('AVATAR_')) {
+        return Response.json({ error: code }, { status: code === 'AVATAR_TOO_LARGE' ? 413 : 400 });
+      }
       if (code === 'AVAILABILITY_OVERLAP') return Response.json({ error: code }, { status: 409 });
       if (code === 'DUPLICATE_AVAILABILITY') return Response.json({ error: code }, { status: 400 });
+      throw error;
+    }
+  });
+}
+
+export async function DELETE(request: Request) {
+  return withAuthenticatedRequest(request, async (context, workspaceId) => {
+    try {
+      return await deleteAvatar(request, workspaceId, context.userId);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : '';
+      if (code.startsWith('AVATAR_')) {
+        return Response.json({ error: code }, { status: code === 'AVATAR_NOT_FOUND' ? 404 : 400 });
+      }
       throw error;
     }
   });

@@ -9,6 +9,16 @@ const taskId = process.env.EDITORBAKIS_SMOKE_TASK_ID?.trim();
 const bearerToken = process.env.EDITORBAKIS_SMOKE_BEARER_TOKEN;
 const requireAuthenticatedSmoke = process.env.EDITORBAKIS_REQUIRE_AUTH_SMOKE === '1';
 const backendDirectory = join(fileURLToPath(new URL('.', import.meta.url)), '..');
+const migrationFiles = [
+  '001_core.sql',
+  '002_calendar_workshop_delivery.sql',
+  '003_security_enforcement.sql',
+  '004_identity_profiles.sql',
+  '005_invitation_delivery.sql',
+  '006_calendar_link_integrity.sql',
+  '007_incidents.sql',
+  '008_profile_avatar.sql',
+];
 
 test('Vercel build is migration-free and migration guard is fail-closed', async () => {
   const packageJson = JSON.parse(await readFile(join(backendDirectory, 'package.json'), 'utf8'));
@@ -18,6 +28,39 @@ test('Vercel build is migration-free and migration guard is fail-closed', async 
   assert.match(migrationSource, /MIGRATION_EXPLICIT_APPROVAL_REQUIRED/);
   assert.match(migrationSource, /MIGRATION_TARGET_MUST_BE_PRODUCTION/);
   assert.match(migrationSource, /MIGRATION_DATABASE_HOST_MISMATCH/);
+});
+
+test('release migration manifest includes invitation, incident, and profile-avatar gates', async () => {
+  const [runner, verifier, postgresGate, incident, profileAvatar, identityProfiles] = await Promise.all([
+    readFile(join(backendDirectory, 'scripts', 'migrate.mjs'), 'utf8'),
+    readFile(join(backendDirectory, 'scripts', 'verify-production.mjs'), 'utf8'),
+    readFile(join(backendDirectory, 'tests', 'postgres.integration.mjs'), 'utf8'),
+    readFile(join(backendDirectory, '007_incidents.sql'), 'utf8'),
+    readFile(join(backendDirectory, '008_profile_avatar.sql'), 'utf8'),
+    readFile(join(backendDirectory, '004_identity_profiles.sql'), 'utf8'),
+  ]);
+
+  for (const filename of migrationFiles) {
+    for (const [label, source] of [['migration runner', runner], ['production verifier', verifier], ['PostgreSQL gate', postgresGate]]) {
+      assert.match(source, new RegExp(filename.replace('.', '\\.'), 'u'), `${label}: ${filename} kaydı eksik`);
+    }
+  }
+
+  const incidentSource = incident.replaceAll(/\s+/gu, ' ').toLowerCase();
+  for (const marker of ['create table incident', 'create table incident_resource_link', 'create table incident_timeline', 'create table incident_evidence', 'enable row level security', 'force row level security', 'create policy', 'incident_resource_context_valid']) {
+    assert.match(incidentSource, new RegExp(marker.replaceAll(' ', '\\s+'), 'u'), `007 incident kapısı eksik: ${marker}`);
+  }
+
+  const profileAvatarSource = profileAvatar.replaceAll(/\s+/gu, ' ').toLowerCase();
+  for (const marker of ['alter table public.editor_profile', 'add column if not exists avatar_data', 'add column if not exists avatar_content_type', 'add column if not exists avatar_bytes', 'add column if not exists avatar_sha256', 'add column if not exists avatar_updated_at', 'editor_profile_avatar_metadata_check', 'image/jpeg', 'image/png', 'image/webp', '2097152']) {
+    assert.match(profileAvatarSource, new RegExp(marker.replaceAll(' ', '\\s+'), 'u'), `008 profil avatar kapısı eksik: ${marker}`);
+  }
+  assert.doesNotMatch(profileAvatarSource, /image\/svg/u, '008 SVG avatar kabul etmemeli');
+
+  const identitySource = identityProfiles.replaceAll(/\s+/gu, ' ').toLowerCase();
+  for (const marker of ['editor_profile', 'enable row level security', 'force row level security', 'create policy editor_profile']) {
+    assert.match(identitySource, new RegExp(marker.replaceAll(' ', '\\s+'), 'u'), `profil avatar RLS taban kapısı eksik: ${marker}`);
+  }
 });
 
 function getSmokeUrl() {

@@ -11,6 +11,8 @@ const migrationFiles = [
   '004_identity_profiles.sql',
   '005_invitation_delivery.sql',
   '006_calendar_link_integrity.sql',
+  '007_incidents.sql',
+  '008_profile_avatar.sql',
 ];
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -35,6 +37,15 @@ function checksum(source) {
   return createHash('sha256').update(source).digest('hex');
 }
 
+async function readMigrationSource(filename) {
+  try {
+    return await readFile(join(backendDirectory, filename), 'utf8');
+  } catch (error) {
+    if (error?.code === 'ENOENT') fail(`MIGRATION_FILE_MISSING:${filename}`);
+    throw error;
+  }
+}
+
 function smokeUrl() {
   const value = process.env.EDITORBAKIS_SMOKE_URL?.trim();
   if (!value) fail('EDITORBAKIS_SMOKE_URL_REQUIRED');
@@ -52,9 +63,48 @@ function smokeUrl() {
 
 async function expectedMigrations() {
   return Promise.all(migrationFiles.map(async (filename) => {
-    const source = await readFile(join(backendDirectory, filename), 'utf8');
+    const source = await readMigrationSource(filename);
     return { filename, checksum: checksum(source) };
   }));
+}
+
+async function verifyMigrationSourceContracts() {
+  const incident = (await readMigrationSource('007_incidents.sql')).replaceAll(/\s+/gu, ' ').toLowerCase();
+  for (const marker of [
+    'create table incident',
+    'create table incident_resource_link',
+    'create table incident_timeline',
+    'create table incident_evidence',
+    'enable row level security',
+    'force row level security',
+    'create policy',
+    'incident_resource_context_valid',
+  ]) {
+    if (!incident.includes(marker)) fail(`INCIDENT_MIGRATION_CONTRACT_MISSING:${marker.replaceAll(' ', '_')}`);
+  }
+
+  const profileAvatar = (await readMigrationSource('008_profile_avatar.sql')).replaceAll(/\s+/gu, ' ').toLowerCase();
+  for (const marker of [
+    'alter table public.editor_profile',
+    'add column if not exists avatar_data',
+    'add column if not exists avatar_content_type',
+    'add column if not exists avatar_bytes',
+    'add column if not exists avatar_sha256',
+    'add column if not exists avatar_updated_at',
+    'editor_profile_avatar_metadata_check',
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    '2097152',
+  ]) {
+    if (!profileAvatar.includes(marker)) fail(`PROFILE_AVATAR_MIGRATION_CONTRACT_MISSING:${marker.replaceAll(' ', '_')}`);
+  }
+  if (profileAvatar.includes('image/svg')) fail('PROFILE_AVATAR_SVG_MUST_BE_REJECTED');
+
+  const identityProfiles = (await readMigrationSource('004_identity_profiles.sql')).replaceAll(/\s+/gu, ' ').toLowerCase();
+  for (const marker of ['editor_profile', 'enable row level security', 'force row level security', 'create policy editor_profile']) {
+    if (!identityProfiles.includes(marker)) fail(`PROFILE_AVATAR_RLS_BASE_CONTRACT_MISSING:${marker.replaceAll(' ', '_')}`);
+  }
 }
 
 async function verifyDeploymentContract() {
@@ -82,6 +132,104 @@ async function verifyDatabase() {
     const expected = await expectedMigrations();
     if (JSON.stringify(result.rows) !== JSON.stringify(expected)) {
       fail('MIGRATION_CHECKSUM_OR_ORDER_MISMATCH');
+    }
+    const invitationDeliveryColumns = await pool.query(`
+      select column_name
+      from information_schema.columns
+      where table_schema = 'public'
+        and table_name = 'workspace_invitation'
+        and column_name in (
+          'delivery_status', 'delivery_attempts', 'last_delivery_attempt_at',
+          'provider_message_id', 'last_delivery_error', 'sent_at',
+          'delivered_at', 'updated_at'
+        )
+      order by column_name
+    `);
+    const expectedInvitationDeliveryColumns = [
+      'delivered_at',
+      'delivery_attempts',
+      'delivery_status',
+      'last_delivery_attempt_at',
+      'last_delivery_error',
+      'provider_message_id',
+      'sent_at',
+      'updated_at',
+    ];
+    if (JSON.stringify(invitationDeliveryColumns.rows.map((row) => row.column_name)) !== JSON.stringify(expectedInvitationDeliveryColumns)) {
+      fail('INVITATION_DELIVERY_SCHEMA_MISSING');
+    }
+
+    const incidentTables = await pool.query(`
+      select table_name
+      from information_schema.tables
+      where table_schema = 'public'
+        and table_name in ('incident', 'incident_resource_link', 'incident_timeline', 'incident_evidence')
+      order by table_name
+    `);
+    const expectedIncidentTables = ['incident', 'incident_evidence', 'incident_resource_link', 'incident_timeline'];
+    if (JSON.stringify(incidentTables.rows.map((row) => row.table_name)) !== JSON.stringify(expectedIncidentTables)) {
+      fail('INCIDENT_SCHEMA_MISSING');
+    }
+
+    const incidentRls = await pool.query(`
+      select c.relname, c.relrowsecurity, c.relforcerowsecurity, count(p.policyname)::int as policy_count
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      left join pg_policies p on p.schemaname = n.nspname and p.tablename = c.relname
+      where n.nspname = 'public'
+        and c.relkind = 'r'
+        and c.relname in ('incident', 'incident_resource_link', 'incident_timeline', 'incident_evidence')
+      group by c.relname, c.relrowsecurity, c.relforcerowsecurity
+      order by c.relname
+    `);
+    if (incidentRls.rows.length !== expectedIncidentTables.length || incidentRls.rows.some((row) => !row.relrowsecurity || !row.relforcerowsecurity || row.policy_count < 1)) {
+      fail('INCIDENT_RLS_SCHEMA_MISSING');
+    }
+
+    const incidentFunction = await pool.query(`
+      select to_regprocedure('eb_security.incident_resource_context_valid(uuid,text,uuid)') is not null as present
+    `);
+    if (incidentFunction.rows[0]?.present !== true) fail('INCIDENT_CONTEXT_FUNCTION_MISSING');
+
+    const avatarColumns = await pool.query(`
+      select table_name, column_name, data_type
+      from information_schema.columns
+      where table_schema = 'public'
+        and table_name = 'editor_profile'
+        and column_name in ('avatar_data', 'avatar_content_type', 'avatar_bytes', 'avatar_sha256', 'avatar_updated_at')
+      order by table_name, column_name
+    `);
+    const expectedAvatarColumns = [
+      ['editor_profile', 'avatar_bytes', 'integer'],
+      ['editor_profile', 'avatar_content_type', 'text'],
+      ['editor_profile', 'avatar_data', 'bytea'],
+      ['editor_profile', 'avatar_sha256', 'text'],
+      ['editor_profile', 'avatar_updated_at', 'timestamp with time zone'],
+    ];
+    if (JSON.stringify(avatarColumns.rows.map((row) => [row.table_name, row.column_name, row.data_type])) !== JSON.stringify(expectedAvatarColumns)) {
+      fail('PROFILE_AVATAR_SCHEMA_MISSING');
+    }
+
+    const avatarConstraint = await pool.query(`
+      select 1
+      from information_schema.table_constraints
+      where table_schema = 'public'
+        and table_name = 'editor_profile'
+        and constraint_name = 'editor_profile_avatar_metadata_check'
+        and constraint_type = 'CHECK'
+    `);
+    if (avatarConstraint.rowCount !== 1) fail('PROFILE_AVATAR_METADATA_CONSTRAINT_MISSING');
+
+    const profileRls = await pool.query(`
+      select c.relrowsecurity, c.relforcerowsecurity, count(p.policyname)::int as policy_count
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      left join pg_policies p on p.schemaname = n.nspname and p.tablename = c.relname
+      where n.nspname = 'public' and c.relname = 'editor_profile'
+      group by c.relrowsecurity, c.relforcerowsecurity
+    `);
+    if (profileRls.rows.length !== 1 || !profileRls.rows[0].relrowsecurity || !profileRls.rows[0].relforcerowsecurity || profileRls.rows[0].policy_count < 1) {
+      fail('PROFILE_AVATAR_RLS_MISSING');
     }
   } finally {
     await pool.end();
@@ -117,6 +265,7 @@ for (const [name, value] of requiredEnvironment) {
 
 try {
   await verifyDeploymentContract();
+  await verifyMigrationSourceContracts();
   await verifyDatabase();
   await verifyHttp();
   console.log('production verification passed: migration checksums and HTTP auth boundary are healthy');
