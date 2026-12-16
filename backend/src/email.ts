@@ -61,11 +61,14 @@ function readSmtpConfig(): { host: string; port: number; secure: boolean; user: 
   const user = process.env.EDITORBAKIS_SMTP_USER?.trim();
   const password = process.env.EDITORBAKIS_SMTP_PASSWORD;
   const from = process.env.EDITORBAKIS_EMAIL_FROM?.trim();
-  const rawPort = process.env.EDITORBAKIS_SMTP_PORT?.trim() || '465';
+  const rawPort = process.env.EDITORBAKIS_SMTP_PORT?.trim();
   const port = Number(rawPort);
   const secureValue = process.env.EDITORBAKIS_SMTP_SECURE?.trim().toLowerCase();
-  const secure = secureValue ? secureValue === 'true' : port === 465;
-  if (!host || !user || !password || !from || !Number.isInteger(port) || port < 1 || port > 65535) {
+  const secure = secureValue === 'true' ? true : secureValue === 'false' ? false : null;
+  if (!host || !user || !password || !from || !rawPort || !Number.isInteger(port) || port < 1 || port > 65535 || secure === null) {
+    throw new InvitationEmailError('EMAIL_PROVIDER_NOT_CONFIGURED');
+  }
+  if ((port === 465 && !secure) || (port === 587 && secure)) {
     throw new InvitationEmailError('EMAIL_PROVIDER_NOT_CONFIGURED');
   }
   return { host, port, secure, user, password, from };
@@ -78,6 +81,8 @@ function createSmtpTransport(): InvitationTransport {
     port: config.port,
     secure: config.secure,
     auth: { user: config.user, pass: config.password },
+    requireTLS: !config.secure,
+    tls: { minVersion: 'TLSv1.2', rejectUnauthorized: true },
     connectionTimeout: 10_000,
     greetingTimeout: 10_000,
     socketTimeout: 20_000,

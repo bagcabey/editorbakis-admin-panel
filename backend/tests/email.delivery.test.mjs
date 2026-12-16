@@ -75,6 +75,22 @@ test('SMTP hatası kullanıcıya yanlış başarı döndürmez', async () => {
   restoreEnvironment();
 });
 
+test('SMTP güvenlik ayarı geçersizse veya port ile çelişirse fail-closed davranır', async () => {
+  configureSmtp();
+  process.env.EDITORBAKIS_SMTP_SECURE = 'maybe';
+  await assert.rejects(
+    () => sendInvitationEmail(input),
+    (error) => error instanceof InvitationEmailError && error.code === 'EMAIL_PROVIDER_NOT_CONFIGURED',
+  );
+
+  process.env.EDITORBAKIS_SMTP_SECURE = 'false';
+  await assert.rejects(
+    () => sendInvitationEmail(input),
+    (error) => error instanceof InvitationEmailError && error.code === 'EMAIL_PROVIDER_NOT_CONFIGURED',
+  );
+  restoreEnvironment();
+});
+
 test('davet gövdesi URL ve rolü HTML olarak kaçışlar', () => {
   const body = invitationEmailBody({ ...input, role: 'editor', inviteUrl: 'https://example.test/?invite=<unsafe>' });
   assert.match(body.html, /&lt;unsafe&gt;/);

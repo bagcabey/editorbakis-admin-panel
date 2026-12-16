@@ -40,7 +40,7 @@ const errorMessages: Record<string, string> = {
   INVITATION_INVALID_OR_EXPIRED: 'Davet geçersiz veya süresi dolmuş.',
   EMAIL_ALREADY_EXISTS: 'Bu e-posta ile kayıtlı bir hesap zaten var.',
   EMAIL_PROVIDER_NOT_CONFIGURED: 'Davet e-postası servisi henüz yapılandırılmamış. Vercel e-posta ayarlarını tamamla.',
-  INVITATION_EMAIL_SEND_FAILED: 'Davet kaydedilmedi; e-posta gönderilemedi. Ayarları kontrol edip tekrar dene.',
+  INVITATION_EMAIL_SEND_FAILED: 'Davet kaydı oluşturuldu ancak e-posta gönderilemedi. Ayarları kontrol edip yeniden gönder.',
   INSUFFICIENT_ROLE: 'Bu işlem için ekip rolün yeterli değil.',
   WORKSHOP_OWNER_REQUIRED: 'Bu işlem yalnızca atölye sahibine açık.',
   CALENDAR_OWNER_REQUIRED: 'Bu işlem yalnızca etkinlik sahibine açık.',
