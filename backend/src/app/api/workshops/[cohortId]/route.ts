@@ -12,10 +12,13 @@ function optionalTextField(value: unknown, field: 'location' | 'description', ma
 }
 
 async function loadCohort(cohortId: string, workspaceId: string, userId: string) {
-  const result = await query(`select c.id::text, c.title, c.age_band as "ageBand", c.location, c.description, c.capacity, c.starts_on as "startsOn", c.ends_on as "endsOn", c.timezone, c.status, c.xmin::text as version, c.owner_id::text as "ownerId", au.display_name as "ownerName", c.owner_id = $3::uuid as "canManage" from cohort c join app_user au on au.id = c.owner_id where c.id = $1::uuid and c.workspace_id = $2::uuid`, [cohortId, workspaceId, userId]);
+  const result = await query(`select c.id::text, c.title, c.age_band as "ageBand", c.location, c.description, c.capacity, to_char(c.starts_on, 'YYYY-MM-DD') as "startsOn", case when c.ends_on is null then null else to_char(c.ends_on, 'YYYY-MM-DD') end as "endsOn", c.timezone, c.status, c.xmin::text as version, c.owner_id::text as "ownerId", au.display_name as "ownerName", c.owner_id = $3::uuid as "canManage" from cohort c join app_user au on au.id = c.owner_id where c.id = $1::uuid and c.workspace_id = $2::uuid`, [cohortId, workspaceId, userId]);
   if (result.rows[0]) return result.rows[0];
   const safe = await query(`
-    select id, title, "ageBand", capacity, "startsOn", "endsOn", timezone, status,
+    select id, title, "ageBand", capacity,
+           to_char("startsOn"::date, 'YYYY-MM-DD') as "startsOn",
+           case when "endsOn" is null then null else to_char("endsOn"::date, 'YYYY-MM-DD') end as "endsOn",
+           timezone, status,
            location, description, "ownerId", "ownerName"
       from eb_security.workspace_workshop_summary
      where id = $1

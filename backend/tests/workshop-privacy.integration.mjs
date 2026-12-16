@@ -25,6 +25,9 @@ test('workshop route contract keeps student-sensitive fields owner-only', async 
   const sessions = await readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', '[cohortId]', 'sessions', 'route.ts'), 'utf8');
   const sessionDetail = await readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', 'sessions', '[sessionId]', 'route.ts'), 'utf8');
   const listing = await readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', 'route.ts'), 'utf8');
+  const workspace = await readFile(join(backendDirectory, 'src', 'app', 'api', 'workspace', 'route.ts'), 'utf8');
+  const sessionListing = await readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', '[cohortId]', 'sessions', 'route.ts'), 'utf8');
+  const sessionMutation = await readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', 'sessions', '[sessionId]', 'route.ts'), 'utf8');
   const identityMigration = await readFile(join(backendDirectory, '004_identity_profiles.sql'), 'utf8');
 
   assert.match(detail, /if \(!cohort\.canManage\)/);
@@ -54,6 +57,12 @@ test('workshop route contract keeps student-sensitive fields owner-only', async 
   assert.match(listing, /assertAllowedFields\(body, \['id', 'title', 'kind', 'ageBand', 'location', 'description'/);
   assert.match(detail, /assertAllowedFields\(body, \['title', 'ageBand', 'location', 'description'/);
   assert.match(identityMigration, /alter table cohort[\s\S]*add column if not exists description text,[\s\S]*add column if not exists location text/);
+  assert.match(workspace, /to_char\("startsOn"::date, 'YYYY-MM-DD'\)/);
+  assert.match(workspace, /to_char\("endsOn"::date, 'YYYY-MM-DD'\)/);
+  assert.match(listing, /to_char\(c\.starts_on, 'YYYY-MM-DD'\)/);
+  assert.match(detail, /to_char\(c\.starts_on, 'YYYY-MM-DD'\)/);
+  assert.match(sessionListing, /to_char\(starts_on, 'YYYY-MM-DD'\)/);
+  assert.match(sessionMutation, /to_char\(c\.starts_on, 'YYYY-MM-DD'\)/);
   assert.doesNotMatch(listing, /\$\{title\} · Hafta/);
 });
 

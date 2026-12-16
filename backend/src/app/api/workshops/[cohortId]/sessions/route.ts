@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string }> };
 
 async function loadCohort(client: { query: Function }, cohortId: string, workspaceId: string) {
-  const result = await client.query(`select id::text, title, owner_id::text as "ownerId", timezone, starts_on as "startsOn", ends_on as "endsOn" from cohort where id = $1::uuid and workspace_id = $2::uuid`, [cohortId, workspaceId]);
+  const result = await client.query(`select id::text, title, owner_id::text as "ownerId", timezone, to_char(starts_on, 'YYYY-MM-DD') as "startsOn", case when ends_on is null then null else to_char(ends_on, 'YYYY-MM-DD') end as "endsOn" from cohort where id = $1::uuid and workspace_id = $2::uuid`, [cohortId, workspaceId]);
   return result.rows[0] ?? null;
 }
 

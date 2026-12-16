@@ -89,7 +89,10 @@ export async function GET(request: Request) {
         limit 200
       `, []),
       query<WorkshopRow>(`
-        select id, title, "ageBand", capacity, "startsOn", "endsOn", timezone, status, location,
+        select id, title, "ageBand", capacity,
+               to_char("startsOn"::date, 'YYYY-MM-DD') as "startsOn",
+               case when "endsOn" is null then null else to_char("endsOn"::date, 'YYYY-MM-DD') end as "endsOn",
+               timezone, status, location,
                description, "ownerId", "ownerName", "studentCount", "sessionCount"
         from eb_security.workspace_workshop_summary
         order by "startsOn" desc

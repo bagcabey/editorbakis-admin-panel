@@ -23,6 +23,10 @@ function cookieRequest(token) {
   });
 }
 
+function assertDateOnly(value, label) {
+  assert.match(value, /^\d{4}-\d{2}-\d{2}$/, `${label} date-only sözleşmesini ihlal ediyor: ${value}`);
+}
+
 async function seedFixture(pool) {
   const runId = randomUUID();
   const weekStartSql = "date_trunc('week', now() at time zone 'Europe/Istanbul') at time zone 'Europe/Istanbul'";
@@ -106,7 +110,7 @@ async function seedFixture(pool) {
     ids.childTemplate, ids.workspace, 'Çocuk programı ' + runId, 'child', 'Europe/Istanbul',
     ids.adultTemplate, 'Yetişkin programı ' + runId, 'adult',
   ]);
-  await pool.query('insert into cohort (id, workspace_id, program_template_id, owner_id, title, age_band, capacity, starts_on, timezone, status, description, location) values ($1, $2, $3, $4, $5, $6, 5, current_date, $7, $8, $9, $10), ($11, $2, $12, $13, $14, $15, 4, current_date, $7, $8, $16, $17)', [
+  await pool.query('insert into cohort (id, workspace_id, program_template_id, owner_id, title, age_band, capacity, starts_on, ends_on, timezone, status, description, location) values ($1, $2, $3, $4, $5, $6, 5, current_date, current_date + 21, $7, $8, $9, $10), ($11, $2, $12, $13, $14, $15, 4, current_date, current_date + 21, $7, $8, $16, $17)', [
     ids.ownerCohort, ids.workspace, ids.childTemplate, ids.owner, 'Owner çocuk kohortu', '8-11', 'Europe/Istanbul', 'active', 'OWNER_ONLY_COHORT_DESCRIPTION', 'OWNER_ROOM',
     ids.teammateCohort, ids.adultTemplate, ids.teammate, 'Teammate yetişkin kohortu', 'adult', 'TEAM_PRIVATE_COHORT_DESCRIPTION', 'TEAM_PRIVATE_ROOM',
   ]);
@@ -185,6 +189,10 @@ test('workspace visibility route keeps team summaries safe for owner and teammat
 
     const ownWorkshop = ownerBody.workshops.find((item) => item.id === ids.ownerCohort);
     const teamWorkshop = ownerBody.workshops.find((item) => item.id === ids.teammateCohort);
+    assertDateOnly(ownWorkshop.startsOn, 'workspace ownWorkshop.startsOn');
+    assertDateOnly(ownWorkshop.endsOn, 'workspace ownWorkshop.endsOn');
+    assertDateOnly(teamWorkshop.startsOn, 'workspace teamWorkshop.startsOn');
+    assertDateOnly(teamWorkshop.endsOn, 'workspace teamWorkshop.endsOn');
     assert.equal(ownWorkshop.description, 'OWNER_ONLY_COHORT_DESCRIPTION');
     assert.equal(ownWorkshop.studentCount, 1);
     assert.equal(ownWorkshop.sessionCount, 1);
@@ -200,6 +208,8 @@ test('workspace visibility route keeps team summaries safe for owner and teammat
     assert.equal(teammateResponse.status, 200);
     assert.equal(teammateBody.profile.bio, 'TEAM_PRIVATE_BIO');
     const ownerWorkshopForTeammate = teammateBody.workshops.find((item) => item.id === ids.ownerCohort);
+    assertDateOnly(ownerWorkshopForTeammate.startsOn, 'workspace teammate startsOn');
+    assertDateOnly(ownerWorkshopForTeammate.endsOn, 'workspace teammate endsOn');
     assert.equal(Object.hasOwn(ownerWorkshopForTeammate, 'description'), false);
     assert.equal(Object.hasOwn(ownerWorkshopForTeammate, 'location'), false);
     assert.equal(Object.hasOwn(ownerWorkshopForTeammate, 'ageBand'), false);
