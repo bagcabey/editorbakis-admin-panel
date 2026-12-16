@@ -2,6 +2,12 @@
 -- This migration is deliberately fail-closed: the application role has no direct
 -- table access. Mutations go through controlled SECURITY DEFINER functions.
 
+-- PostgreSQL 16+/Neon lets a CREATEROLE owner opt into SET ROLE and INHERIT
+-- membership for roles it creates. Without this transaction-local setting,
+-- Neon correctly rejects the later ownership transfer even though role
+-- creation itself succeeds.
+set local createrole_self_grant = 'set, inherit';
+
 do $$
 begin
   if not exists (select 1 from pg_roles where rolname = 'eb_owner') then
@@ -22,14 +28,54 @@ begin
 end
 $$;
 
-alter role eb_owner noinherit nosuperuser nocreatedb nocreaterole nobypassrls nologin;
-alter role eb_migrator noinherit nosuperuser nocreatedb nocreaterole nobypassrls nologin;
-alter role eb_app noinherit nosuperuser nocreatedb nocreaterole nobypassrls nologin;
-alter role eb_audit_writer noinherit nosuperuser nocreatedb nocreaterole nobypassrls nologin;
-alter role eb_retention noinherit nosuperuser nocreatedb nocreaterole nobypassrls nologin;
+-- Neon does not allow a non-superuser database owner to ALTER ROLE attributes.
+-- The CREATE ROLE statements above already apply the least-privilege attributes
+-- on first creation.  Existing self-hosted roles are hardened only when the
+-- migration connection is itself a superuser.
+do $$
+begin
+  if exists (
+    select 1 from pg_roles
+    where rolname = current_user and rolsuper
+  ) then
+    alter role eb_owner noinherit nosuperuser nocreatedb nocreaterole nobypassrls nologin;
+    alter role eb_migrator noinherit nosuperuser nocreatedb nocreaterole nobypassrls nologin;
+    alter role eb_app noinherit nosuperuser nocreatedb nocreaterole nobypassrls nologin;
+    alter role eb_audit_writer noinherit nosuperuser nocreatedb nocreaterole nobypassrls nologin;
+    alter role eb_retention noinherit nosuperuser nocreatedb nocreaterole nobypassrls nologin;
+  end if;
+end
+$$;
+
+-- Ownership transfers require SET ROLE to the target owner.  A Neon role that
+-- creates these helpers has ADMIN over them, so make that membership explicit;
+-- this also keeps ALTER TABLE ... OWNER TO deterministic on self-hosted Postgres.
+do $$
+declare
+  actor text := current_user;
+  role_name text;
+begin
+  -- The same non-superuser connection may serve the Next.js runtime.  It must
+  -- be able to enter the least-privilege app role, while trusted migrations
+  -- still retain explicit ownership roles.
+  foreach role_name in array array['eb_owner', 'eb_migrator', 'eb_app'] loop
+    if not exists (
+      select 1
+      from pg_auth_members m
+      join pg_roles member_role on member_role.oid = m.member
+      join pg_roles granted_role on granted_role.oid = m.roleid
+      where member_role.rolname = actor
+        and granted_role.rolname = role_name
+    ) then
+      execute format('grant %I to %I', role_name, actor);
+    end if;
+  end loop;
+end
+$$;
 
 -- The public schema must not be writable by the PUBLIC pseudo-role.
 revoke create on schema public from public;
+grant create on schema public to eb_owner, eb_migrator;
 
 create schema if not exists eb_security authorization eb_owner;
 create schema if not exists eb_audit authorization eb_owner;
@@ -115,7 +161,25 @@ set search_path = pg_catalog, public
 as $$
 declare
   event_id uuid;
+  context_user uuid;
+  context_workspace uuid;
 begin
+  -- eb_app may append only for the transaction-local identity established by
+  -- set_request_context.  Trusted owner maintenance remains explicit and is
+  -- not allowed to masquerade as an application request.
+  if current_setting('role', true) = 'eb_app' then
+    if current_setting('app.user_id', true) is null
+       or current_setting('app.workspace_id', true) is null
+       or current_setting('app.user_id', true) !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+       or current_setting('app.workspace_id', true) !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+      raise exception 'AUDIT_CONTEXT_MISMATCH';
+    end if;
+    context_user := current_setting('app.user_id', true)::uuid;
+    context_workspace := current_setting('app.workspace_id', true)::uuid;
+    if p_actor_id is distinct from context_user or p_workspace_id is distinct from context_workspace then
+      raise exception 'AUDIT_CONTEXT_MISMATCH';
+    end if;
+  end if;
   insert into public.audit_event (
     workspace_id, actor_id, action, resource_type, resource_id, allowed,
     reason, changed_fields, correlation_id, expected_version, current_version,

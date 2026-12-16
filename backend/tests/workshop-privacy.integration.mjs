@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Pool } from 'pg';
+
+const testsDirectory = fileURLToPath(new URL('.', import.meta.url));
+const backendDirectory = join(testsDirectory, '..');
+const databaseUrl = process.env.EDITORBAKIS_DATABASE_URL ?? process.env.DATABASE_URL;
+const requireDatabase = process.env.EDITORBAKIS_REQUIRE_POSTGRES_INTEGRATION === '1';
+const integrationOptions = databaseUrl
+  ? {}
+  : requireDatabase
+    ? {}
+    : { skip: 'EDITORBAKIS_DATABASE_URL yok; gerçek workshop PostgreSQL kanıtı üretilemedi' };
+
+test('workshop route contract keeps student-sensitive fields owner-only', async () => {
+  const detail = await readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', '[cohortId]', 'route.ts'), 'utf8');
+  const plan = await readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', '[cohortId]', 'plans', 'route.ts'), 'utf8');
+  const attendance = await readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', '[cohortId]', 'attendance', 'route.ts'), 'utf8');
+  const planDetail = await readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', '[cohortId]', 'plans', '[planId]', 'route.ts'), 'utf8');
+  const students = await readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', '[cohortId]', 'students', 'route.ts'), 'utf8');
+  const studentDetail = await readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', '[cohortId]', 'students', '[studentId]', 'route.ts'), 'utf8');
+  const sessions = await readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', '[cohortId]', 'sessions', 'route.ts'), 'utf8');
+  const sessionDetail = await readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', 'sessions', '[sessionId]', 'route.ts'), 'utf8');
+  const listing = await readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', 'route.ts'), 'utf8');
+
+  assert.match(detail, /if \(!cohort\.canManage\)/);
+  assert.match(detail, /projection: 'team_summary'/);
+  const nonOwnerProjection = detail.split('if (!cohort.canManage)')[1]?.split('const [sessions')[0] ?? '';
+  assert.doesNotMatch(nonOwnerProjection, /title|ageBand|ownerName/);
+  assert.match(detail, /wp\.xmin::text as version/);
+  assert.match(plan, /owner_id::text from cohort/);
+  assert.match(plan, /owner_id !== auth\.userId/);
+  assert.match(plan, /WORKSHOP_OWNER_REQUIRED', 403/);
+  assert.match(plan, /xmin::text/);
+  assert.match(plan, /VERSION_CONFLICT/);
+  assert.match(attendance, /ownerId !== auth\.userId/);
+  assert.match(attendance, /xmin::text::bigint/);
+  assert.match(attendance, /on conflict \(session_id, student_id\) do nothing/);
+  assert.match(planDetail, /requireVersion\(body\.version\)/);
+  assert.match(planDetail, /xmin::text = \$6/);
+  assert.match(students, /cohort\.owner_id !== auth\.userId\) throw new ApiError\('WORKSHOP_OWNER_REQUIRED', 403\)/);
+  assert.match(students, /decryptText\(student\.display_name_ciphertext\)/);
+  assert.match(studentDetail, /student\.owner_id !== auth\.userId\) throw new ApiError\('WORKSHOP_OWNER_REQUIRED', 403\)/);
+  assert.match(planDetail, /plan\.ownerId !== auth\.userId\) throw new ApiError\('WORKSHOP_OWNER_REQUIRED', 403\)/);
+  assert.match(sessions, /Atölye oturumu · Hafta/);
+  assert.doesNotMatch(sessions, /\$\{cohort\.title\}/);
+  assert.match(sessionDetail, /projection: 'team_summary'/);
+  assert.doesNotMatch(sessionDetail, /safeLabel: row\.title/);
+  assert.match(listing, /projection: 'team_summary'/);
+  assert.doesNotMatch(listing, /\$\{title\} · Hafta/);
+});
+
+test('PostgreSQL workshop privacy gate verifies RLS and optimistic-version primitives', integrationOptions, async () => {
+  assert.ok(databaseUrl, 'EDITORBAKIS_REQUIRE_POSTGRES_INTEGRATION=1 iken veritabanı bağlantısı zorunludur');
+  const pool = new Pool({ connectionString: databaseUrl });
+  try {
+    const tables = await pool.query(
+      `select c.relname, c.relrowsecurity, c.relforcerowsecurity
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname = 'public'
+         and c.relname = any($1::text[])
+       order by c.relname`,
+      [['cohort', 'student_record', 'workshop_session', 'weekly_plan', 'attendance', 'calendar_entry']],
+    );
+    assert.deepEqual(tables.rows, [
+      { relname: 'attendance', relrowsecurity: true, relforcerowsecurity: true },
+      { relname: 'calendar_entry', relrowsecurity: true, relforcerowsecurity: true },
+      { relname: 'cohort', relrowsecurity: true, relforcerowsecurity: true },
+      { relname: 'student_record', relrowsecurity: true, relforcerowsecurity: true },
+      { relname: 'weekly_plan', relrowsecurity: true, relforcerowsecurity: true },
+      { relname: 'workshop_session', relrowsecurity: true, relforcerowsecurity: true },
+    ]);
+
+    const columns = await pool.query(
+      `select table_name, column_name
+       from information_schema.columns
+       where table_schema = 'public'
+         and table_name in ('cohort', 'workshop_session', 'weekly_plan', 'attendance')
+         and column_name in ('version', 'owner_id', 'session_id', 'student_id')
+       order by table_name, column_name`,
+    );
+    const columnKeys = columns.rows.map((row) => `${row.table_name}.${row.column_name}`);
+    assert.ok(columnKeys.includes('cohort.version'));
+    assert.ok(columnKeys.includes('workshop_session.version'));
+    assert.ok(columnKeys.includes('attendance.session_id'));
+    assert.ok(columnKeys.includes('attendance.student_id'));
+    assert.ok(!columnKeys.includes('weekly_plan.version'), 'weekly_plan için route xmin tabanlı optimistic token kullanmalı');
+  } finally {
+    await pool.end();
+  }
+});

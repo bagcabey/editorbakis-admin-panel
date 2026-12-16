@@ -1,6 +1,20 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from 'pg';
 
 let pool: Pool | null = null;
+
+export type RequestDbContext = {
+  userId: string;
+  workspaceId: string;
+};
+
+type TransactionState = {
+  client: PoolClient;
+  trusted: boolean;
+};
+
+const requestContext = new AsyncLocalStorage<RequestDbContext>();
+const transactionState = new AsyncLocalStorage<TransactionState>();
 
 export function getPool(): Pool {
   if (pool) return pool;
@@ -10,25 +24,83 @@ export function getPool(): Pool {
   return pool;
 }
 
-export async function withTransaction<T>(callback: (client: PoolClient) => Promise<T>): Promise<T> {
+export function getRequestDbContext(): RequestDbContext | null {
+  return requestContext.getStore() ?? null;
+}
+
+/** Auth middleware calls this once after validating the session. */
+export function enterRequestDbContext(context: RequestDbContext): void {
+  requestContext.enterWith(context);
+}
+
+export function runWithRequestDbContext<T>(context: RequestDbContext, callback: () => Promise<T>): Promise<T> {
+  return requestContext.run(context, callback);
+}
+
+async function configureApplicationTransaction(client: PoolClient, context: RequestDbContext): Promise<void> {
+  await client.query('set local role eb_app');
+  await client.query(
+    'select eb_security.set_request_context($1::uuid, $2::uuid)',
+    [context.userId, context.workspaceId],
+  );
+}
+
+async function configureTrustedTransaction(client: PoolClient): Promise<void> {
+  await client.query('set local role eb_owner');
+}
+
+async function runTransaction<T>(trusted: boolean, callback: (client: PoolClient) => Promise<T>): Promise<T> {
+  const existing = transactionState.getStore();
+  if (existing) {
+    if (trusted !== existing.trusted) throw new Error('DB_TRANSACTION_ROLE_CROSSING');
+    return callback(existing.client);
+  }
+
+  if (!trusted && !getRequestDbContext()) throw new Error('DB_REQUEST_CONTEXT_REQUIRED');
+
   const client = await getPool().connect();
   try {
     await client.query('begin');
-    const result = await callback(client);
+    if (trusted) await configureTrustedTransaction(client);
+    else await configureApplicationTransaction(client, getRequestDbContext()!);
+    const result = await transactionState.run({ client, trusted }, () => callback(client));
     await client.query('commit');
     return result;
   } catch (error) {
-    await client.query('rollback');
+    await client.query('rollback').catch(() => undefined);
     throw error;
   } finally {
     client.release();
   }
 }
 
+export async function withTransaction<T>(callback: (client: PoolClient) => Promise<T>): Promise<T> {
+  return runTransaction(false, callback);
+}
+
+/** Authentication/bootstrap work is explicit and cannot inherit app context. */
+export async function withTrustedTransaction<T>(callback: (client: PoolClient) => Promise<T>): Promise<T> {
+  return runTransaction(true, callback);
+}
+
 export async function query<T extends QueryResultRow = QueryResultRow>(
   text: string,
   values: unknown[] = [],
 ): Promise<QueryResult<T>> {
-  return getPool().query<T>(text, values);
+  const existing = transactionState.getStore();
+  if (existing) return existing.client.query<T>(text, values);
+  return withTransaction((client) => client.query<T>(text, values));
+}
+
+export async function trustedQuery<T extends QueryResultRow = QueryResultRow>(
+  text: string,
+  values: unknown[] = [],
+): Promise<QueryResult<T>> {
+  const existing = transactionState.getStore();
+  if (existing) {
+    if (!existing.trusted) throw new Error('DB_TRANSACTION_ROLE_CROSSING');
+    return existing.client.query<T>(text, values);
+  }
+  return withTrustedTransaction((client) => client.query<T>(text, values));
 }
 

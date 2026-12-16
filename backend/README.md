@@ -1,77 +1,108 @@
-# Backend migration planı
+# Editör Bakış backend release prosedürü
 
-Bu klasör canlı backend’in veri ve policy sözleşmesini taşır. Henüz veritabanına uygulanmış değildir.
+Bu klasör Next.js Route Handler, PostgreSQL migration runner, OIDC oturum adaptörü ve güvenli EditorTask domain dilimini taşır. `MemoryEditorTaskRepository` yalnız contract test adapterıdır; üretim kanıtı değildir.
 
-## Migration sırası
+## Vercel + Neon kurulumu
 
-1. `001_core.sql` — workspace, kullanıcı, iş/proje, hizmet, operasyon, görev, review, kalite ve audit çekirdeği.
-2. `002_calendar_workshop_delivery.sql` — takvim, bildirim, grant, atölye, consent/retention, teslim/revizyon.
-3. `003_security_enforcement.sql` — audit append-only trigger/rol başlangıcı; gerçek DB’de
-   role ownership, RLS, trusted audit context ve saldırı testleri tamamlanmadan güvenlik
-   kanıtı sayılmaz.
+Vercel proje ayarlarında:
 
-## Uygulama kapısı
+1. **Root Directory:** `backend`
+2. **Framework Preset:** Next.js
+3. **Build Command:** `npm run vercel-build`
+4. **Output Directory:** Next.js varsayılanı; özel output girilmez.
+5. Secret değerlerini yalnız Vercel Project Settings → Environment Variables altında Production/Preview kapsamına ekleyin. `NEXT_PUBLIC_` adı kullanmayın.
 
-Migration’lar ancak PostgreSQL ortamı, backup/restore prosedürü, environment secret seti ve rollback planı hazırlandıktan sonra test veritabanında çalıştırılacak. Bu çalışma alanında `psql` bulunmadığı için SQL henüz execute edilmedi; canlıya hazır kanıtı olarak gösterilemez.
+Vercel runtime için Neon connection string’ini server-only olarak ekleyin:
 
-## Zorunlu sonraki işler
+- `EDITORBAKIS_DATABASE_URL`: Route Handler ve runtime PostgreSQL bağlantısı için.
 
-- Drizzle schema/migration wrapper’ı oluştur.
-- Domain policy’yi Route Handler/Server Action katmanına bağla.
-- Seed yalnız sentetik kullanıcı/iş/atölye verisi içersin.
-- İki workspace + iki editör + bir kohort + private takvim + bir dosya ile negatif yetki test fikstürü kur.
-- Audit append-only rolü, retention worker’ı ve restore tatbikatını ekle.
+`vercel-build` migration çalıştırmadığı için Vercel build’in `DATABASE_URL` değişkenine ihtiyacı yoktur. `DATABASE_URL` yalnız ayrı, onaylı migration shell/job’ında kullanılmalıdır. Migration için mümkünse Neon’un doğrudan endpoint’ini, `sslmode=require` ile kullanın. Pooler kullanılıyorsa migration lock ve DDL davranışı temiz bir Neon branch’inde doğrulanmadan Production’a alınmamalıdır.
 
-## İlk çalışan domain dikey dilimi
+Gerekli değişkenler:
 
-`src/` altında ilk güvenli EditorTask diliminin framework-bağımsız domain portu
-bulunur:
+| Değişken | Kullanım |
+|---|---|
+| `EDITORBAKIS_DATABASE_URL` | Route Handler/runtime bağlantısı |
+| `DATABASE_URL` | Yalnız ayrı onaylı migration shell/job bağlantısı; Vercel build için gerekmez |
+| `EDITORBAKIS_OIDC_ISSUER` | JWT issuer doğrulaması |
+| `EDITORBAKIS_OIDC_AUDIENCE` | JWT audience doğrulaması |
+| `EDITORBAKIS_OIDC_JWKS_URL` | İmza anahtarları |
+| `EDITORBAKIS_DATA_ENCRYPTION_KEY` | AES-256-GCM hassas veri şifreleme; 32 byte base64url |
 
-- `policy.ts`: workspace üyeliği ve görev assignee sahipliği; default-deny.
-- `task-service.ts`: yalnız `progress` ve `progressNote` PATCH whitelistesi,
-  mass-assignment reddi, `If-Match` zorunluluğu, optimistic conflict ve audit.
-- `transition-service.ts`: durum geçişlerini genel PATCH’ten ayıran command;
-  çıktı/DoD kanıtı oluşana kadar `in_progress → ready_for_review` kapısı kapalıdır.
-- `postgres-repository.ts`: aynı checked-out client üzerinde PostgreSQL
-  transaction, parametreli sorgu, version kontrollü update ve audit insert.
-- `read-service.ts`: owner ve ekip rolü için safe detail GET projection’ı.
-- `http.ts`: Next.js Route Handler/uygulama adaptörünün çağıracağı GET/PATCH/transition
-  Request/Response sözleşmesi; yetkisiz nesne erişimi güvenli 404 döner.
-- `tests/vertical-slice.test.mjs`: sentetik adapter ile 401, güvenli 404,
-  mass-assignment, 428, 409, audit projection, rollback ve ayrı transition testleri.
-- `tests/postgres.integration.mjs`: `EDITORBAKIS_DATABASE_URL` verildiğinde
-  migration checksum, role/ownership, RLS/FORCE RLS, trusted context ve audit şema
-  kapısını gerçek PostgreSQL’de kontrol eder; ortam yokken bilinçli olarak skip olur.
-- `003_security_enforcement.sql`: audit UPDATE/DELETE/TRUNCATE reddi için DB rolü
-  ve trigger sözleşmesi; henüz çalıştırılmadı.
-- `scripts/migrate.mjs`: `EDITORBAKIS_DATABASE_URL` ile migration checksum,
-  advisory lock, transaction ve hata rollback’i yürüten operasyon komutu.
-- `oidc-session.ts`: provider-bağımsız OIDC JWT doğrulaması; JWKS, issuer,
-  audience, exp ve aktif DB kullanıcısı/workspace üyeliği kontrolü.
-- `src/app/api/editor-tasks/[taskId]/route.ts`: gerçek Next.js Route Handler;
-  GET, PATCH ve ayrı transition POST komutlarını domain handler’a bağlar.
+`EDITORBAKIS_BOOTSTRAP_KEY` yalnız ilk kullanıcı/workspace bootstrap’i için geçici olarak eklenir; bootstrap tamamlandıktan sonra kaldırılır veya döndürülür. `EDITORBAKIS_MIGRATION_LOCK_TIMEOUT_MS` isteğe bağlıdır ve varsayılanı 30000 ms’dir. Örnek değişkenler için [.env.example](.env.example) dosyasına bakın.
 
-Bu domain portu PostgreSQL yerine geçmez. `MemoryEditorTaskRepository` yalnız
-contract test adapterıdır; canlı adaptör `SELECT ... FOR UPDATE`, aynı transaction
-içinde mutation + audit ve append-only DB yetkisiyle yazılmadan release kanıtı
-sayılmaz.
+## Build ve migration davranışı
 
-### Çalıştırma
+`npm run vercel-build` şu sırayı çalıştırır:
 
 ```text
-cd backend
-npm install
-npm test
-# Next.js API wiring:
-npm run dev
-# http://127.0.0.1:4174
-# PostgreSQL ortamı hazır olduğunda:
-EDITORBAKIS_DATABASE_URL="postgres://..." npm run migrate
+npm run next:build
 ```
 
-Son doğrulama: 27 testten 26’sı geçti, 1 PostgreSQL testi DB yokluğu
-nedeniyle bilinçli olarak atlandı; `next build` ve gerçek dinamik
-`/api/editor-tasks/[taskId]` route üretimi başarılı. Yapılandırma eksikken route
-güvenli 500 döndürüyor. Üretim kararı yine **NO-GO**; gerçek OIDC sağlayıcı,
-PostgreSQL migration/rollback, DB-level append-only testleri ve negatif
-integration suite henüz tamamlanmadı.
+Vercel build artık migration çalıştırmaz. Bu, Preview build’inin Production Neon şemasını değiştirmesini ve Production build’inin yanlış Preview veritabanına migration uygulamasını engelleyen zorunlu ayrımdır. Bu checkout’ta `backend/vercel.json` yoktur; Vercel projesinin Root Directory’si gerçekten `backend` olmalı ve Dashboard’daki Custom Build Command, package script’ini override etmemelidir. Dashboard ayarı burada okunamadığı için son doğrulama Vercel build log’unda `migration lock acquired` satırının bulunmadığı kontrol edilerek yapılmalıdır.
+
+Migration runner:
+
+- `001_core.sql` → `002_calendar_workshop_delivery.sql` → `003_security_enforcement.sql` → `004_identity_profiles.sql` sırasını korur.
+- PostgreSQL advisory lock alır; checksum ve migration sırası değişirse fail-closed olur.
+- Her migration’ı ayrı transaction’da çalıştırır; hata olursa rollback yapar.
+- Runtime bağlantısı migration rolüyle çalıştırılmamalıdır.
+
+Migration komutu fail-closed guard’ları olmadan çalışmaz: Vercel ortamını reddeder, `EDITORBAKIS_MIGRATION_APPROVED=1`, `EDITORBAKIS_MIGRATION_TARGET=production` ve Neon host eşleşmesini ister. Bu guard değişkenleri ve `DATABASE_URL` Vercel Project Environment Variables’a eklenmemelidir; yalnız tek seferlik, izole migration shell/job’ında set edilmelidir. Runtime rolüne DDL yetkisi vermeyin.
+
+## İlk kurulum ve release sırası
+
+Yerel veya izole Neon branch’inde:
+
+```powershell
+cd backend
+npm ci
+$env:EDITORBAKIS_MIGRATION_APPROVED = '1'
+$env:EDITORBAKIS_MIGRATION_TARGET = 'production'
+$env:EDITORBAKIS_EXPECTED_DATABASE_HOST = 'ep-your-neon-host.eu-central-1.aws.neon.tech'
+npm run migrate:production
+$env:EDITORBAKIS_MIGRATION_APPROVED = $null
+$env:EDITORBAKIS_MIGRATION_TARGET = $null
+$env:EDITORBAKIS_EXPECTED_DATABASE_HOST = $null
+$env:EDITORBAKIS_REQUIRE_POSTGRES_INTEGRATION = '1'
+npm test
+npm run next:build
+```
+
+Migration komutunu Vercel build hook’undan, Preview deploy’dan veya uygulama runtime’ından çalıştırmayın. Her hedef için ayrı Neon branch/connection string ve ayrı onaylı migration job’ı kullanın; Production hedefi dışındaki değerler bilinçli olarak reddedilir.
+
+Gerçek PostgreSQL entegrasyon testi `EDITORBAKIS_DATABASE_URL` yoksa skip olur; bu başarı değildir. Release için gerçek Neon/PostgreSQL bağlantısı ve `EDITORBAKIS_REQUIRE_POSTGRES_INTEGRATION=1` zorunludur. Test; migration checksum, rol sınırları, RLS/FORCE RLS, trusted context, audit function, ownership ve append-only grant’lerini kontrol eder.
+
+Şema değişikliğinden önce Neon backup/branch alın ve restore tatbikatında migration, RLS, trigger, grant ve ownership kontrollerini yeniden çalıştırın. Uygulama rollback’i Vercel’de önceki deployment’a dönmekle yapılır; veritabanı rollback’i rastgele `down` SQL çalıştırmak değildir. Hatalı migration için kontrollü forward migration veya onaylı backup restore planı kullanılır.
+
+## Post-deploy smoke check
+
+Deployment URL’si, bilinen sentetik bir task UUID’si ve kısa ömürlü test Bearer token’ı ile server-only değişkenleri ayarlayın:
+
+```powershell
+$env:EDITORBAKIS_SMOKE_URL = 'https://your-deployment.vercel.app'
+$env:EDITORBAKIS_SMOKE_TASK_ID = 'known-fixture-task-uuid'
+$env:EDITORBAKIS_SMOKE_BEARER_TOKEN = '<server-only-short-lived-token>'
+$env:EDITORBAKIS_REQUIRE_AUTH_SMOKE = '1'
+node --test tests/release-smoke.mjs
+node scripts/verify-production.mjs
+```
+
+Smoke kontrolü:
+
+- Bearer olmadan `GET /api/editor-tasks/:taskId` için `401 UNAUTHENTICATED` bekler.
+- Authenticated smoke etkinse aynı endpoint için `200` ve safe projection bekler; `workspaceId`/`assigneeId` sızıntısını reddeder.
+- `verify-production.mjs` migration checksum/sırasını ve HTTP auth sınırını kontrol eder.
+- Token, connection string, OIDC URL içeriği veya ham PostgreSQL hatası yazdırılmaz. Başarısızlık yalnız güvenli bir hata koduyla raporlanır.
+
+Smoke için kullanılan kullanıcı ve task yalnız sentetik fixture olmalıdır. Test token’ını iş bitince iptal edin; Production verisini task ID veya token olarak loglamayın.
+
+## Uygulama yüzeyi
+
+- `src/app/api/editor-tasks/[taskId]/route.ts`: GET, PATCH ve ayrı transition POST Route Handler.
+- `src/oidc-session.ts`: JWKS, issuer, audience, exp ve aktif DB membership doğrulaması.
+- `src/http.ts`: 401, güvenli 404, whitelist, `If-Match` ve safe projection sözleşmesi.
+- `src/postgres-repository.ts`: parametreli sorgu, transaction, `FOR UPDATE`, optimistic version ve audit portu.
+- `003_security_enforcement.sql`: audit append-only başlangıç rol/trigger sözleşmesi.
+
+Gerçek PostgreSQL migration’ı, OIDC sağlayıcısı, DB-level append-only enforcement ve negatif integration suite kanıtı yoksa release kararı **NO-GO** olarak kalır.

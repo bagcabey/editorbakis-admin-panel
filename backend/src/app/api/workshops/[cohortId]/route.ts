@@ -1,38 +1,87 @@
-import { errorResponse, parseJson, requireAuth, workspaceIdOf } from '../../../../api-utils.js';
+import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../api-utils.js';
 import { query, withTransaction } from '../../../../db.js';
+import { assertAllowedFields, requestId, requireIanaTimezone, requireUuid, requireVersion } from '../_shared.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string }> };
 
+async function loadCohort(cohortId: string, workspaceId: string, userId: string) {
+  const result = await query(`select c.id::text, c.title, c.age_band as "ageBand", c.capacity, c.starts_on as "startsOn", c.ends_on as "endsOn", c.timezone, c.status, c.xmin::text as version, c.owner_id::text as "ownerId", au.display_name as "ownerName", c.owner_id = $3::uuid as "canManage" from cohort c join app_user au on au.id = c.owner_id where c.id = $1::uuid and c.workspace_id = $2::uuid`, [cohortId, workspaceId, userId]);
+  if (result.rows[0]) return result.rows[0];
+  const safe = await query(`
+    select id, title, "ageBand", capacity, "startsOn", "endsOn", timezone, status,
+           location, description, "ownerId", "ownerName"
+      from eb_security.workspace_workshop_summary
+     where id = $1
+  `, [cohortId]);
+  const row = safe.rows[0];
+  return row ? { ...row, canManage: false, version: null } : null;
+}
+
 export async function GET(request: Request, context: Context) {
-  try {
-    const auth = await requireAuth(request);
-    const workspaceId = workspaceIdOf(auth);
-    const { cohortId } = await context.params;
-    const cohort = await query(`select c.id::text, c.title, c.age_band as "ageBand", c.capacity, c.starts_on as "startsOn", c.ends_on as "endsOn", c.timezone, c.status, c.location, c.description, c.version, c.owner_id::text as "ownerId", au.display_name as "ownerName" from cohort c join app_user au on au.id = c.owner_id where c.id = $1::uuid and c.workspace_id = $2::uuid`, [cohortId, workspaceId]);
-    if (!cohort.rows[0]) return Response.json({ error: 'WORKSHOP_NOT_FOUND' }, { status: 404 });
-    const sessions = await query(`select id::text, week_number as "weekNumber", starts_at as "startsAt", ends_at as "endsAt", timezone, status, version from workshop_session where cohort_id = $1::uuid order by week_number`, [cohortId]);
-    const plans = await query(`select id::text, week_number as "weekNumber", objective, status, closed_at as "closedAt" from weekly_plan where cohort_id = $1::uuid order by week_number`, [cohortId]);
-    const isOwner = cohort.rows[0].ownerId === auth.userId;
-    return Response.json({ workshop: cohort.rows[0], sessions: sessions.rows, plans: plans.rows, canManage: isOwner });
-  } catch (error) { return errorResponse(error); }
+  return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    const cohortId = requireUuid((await context.params).cohortId, 'COHORT_ID_INVALID');
+    const cohort = await loadCohort(cohortId, workspaceId, auth.userId);
+    if (!cohort) throw new ApiError('WORKSHOP_NOT_FOUND', 404);
+    if (!cohort.canManage) {
+      const sessions = await query(`select id, "weekNumber", "startsAt", "endsAt", timezone, status from eb_security.workspace_workshop_session_summary where "cohortId" = $1 order by "weekNumber"`, [cohortId]);
+      return Response.json({
+        workshop: {
+          id: cohort.id,
+          capacity: cohort.capacity,
+          startsOn: cohort.startsOn,
+          endsOn: cohort.endsOn,
+          timezone: cohort.timezone,
+          status: cohort.status,
+          projection: 'team_summary',
+        },
+        sessions: sessions.rows,
+        plans: [],
+      });
+    }
+    const [sessions, plans, students] = await Promise.all([
+      query(`select ws.id::text, ws.week_number as "weekNumber", ws.starts_at as "startsAt", ws.ends_at as "endsAt", ws.timezone, ws.status, ws.recording_consent_state as "recordingConsentState", ws.version, ce.recurrence_rule as "recurrenceRule", ce.recurrence_series_id::text as "recurrenceSeriesId" from workshop_session ws left join calendar_entry ce on ce.id = ws.calendar_entry_id where ws.cohort_id = $1::uuid order by ws.week_number`, [cohortId]),
+      query(`select wp.id::text, wp.week_number as "weekNumber", wp.objective, wp.status, wp.xmin::text as version, wp.closed_at as "closedAt" from weekly_plan wp where wp.cohort_id = $1::uuid order by wp.week_number`, [cohortId]),
+      query(`select count(*)::int as count from student_record where cohort_id = $1::uuid`, [cohortId]),
+    ]);
+    return Response.json({ workshop: { ...cohort, studentCount: students.rows[0]?.count ?? 0 }, sessions: sessions.rows, plans: plans.rows });
+  });
 }
 
 export async function PATCH(request: Request, context: Context) {
-  try {
-    const auth = await requireAuth(request);
-    const workspaceId = workspaceIdOf(auth);
-    const { cohortId } = await context.params;
+  return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    const cohortId = requireUuid((await context.params).cohortId, 'COHORT_ID_INVALID');
     const body = await parseJson(request);
-    const version = Number(body.version);
-    if (!Number.isInteger(version) || version < 1) return Response.json({ error: 'VERSION_REQUIRED' }, { status: 428 });
+    assertAllowedFields(body, ['title', 'ageBand', 'capacity', 'startsOn', 'endsOn', 'timezone', 'status', 'version']);
+    const version = requireVersion(body.version);
+    if (body.timezone !== undefined) requireIanaTimezone(body.timezone);
+    if (body.status !== undefined && !['planned', 'active', 'completed', 'archived'].includes(String(body.status))) throw new ApiError('WORKSHOP_STATUS_INVALID', 400);
+    const correlation = requestId(request);
     const result = await withTransaction(async (client) => {
-      const updated = await client.query(`update cohort set title = coalesce($1, title), description = coalesce($2, description), location = coalesce($3, location), capacity = coalesce($4::integer, capacity), status = coalesce($5, status), version = version + 1, updated_at = now() where id = $6::uuid and workspace_id = $7::uuid and owner_id = $8::uuid and version = $9 returning id::text, title, description, location, capacity, status, version`, [typeof body.title === 'string' ? body.title.trim() : null, typeof body.description === 'string' ? body.description : null, typeof body.location === 'string' ? body.location : null, Number.isInteger(Number(body.capacity)) ? Number(body.capacity) : null, typeof body.status === 'string' ? body.status : null, cohortId, workspaceId, auth.userId, version]);
-      if (updated.rowCount !== 1) throw new Error('VERSION_CONFLICT');
-      await client.query(`select eb_audit.append_event($1::uuid, $2::uuid, 'workshop.updated', 'cohort', $3::uuid, true, 'WORKSHOP_OWNER', $4::text[], $5, $6, $7)`, [workspaceId, auth.userId, cohortId, ['title', 'description', 'location', 'capacity', 'status'], request.headers.get('x-request-id') || crypto.randomUUID(), version, version + 1]);
+      const ownership = await client.query('select 1 from cohort where id = $1::uuid and workspace_id = $2::uuid and owner_id = $3::uuid', [cohortId, workspaceId, auth.userId]);
+      if (!ownership.rows[0]) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
+      const replay = await client.query(`select eb_audit.find_replay_resource($1::uuid, $2::uuid, $3, 'workshop.updated', $4::uuid)::text as resource_id`, [workspaceId, auth.userId, correlation, cohortId]);
+      if (replay.rows[0]?.resource_id) return loadCohort(cohortId, workspaceId, auth.userId);
+      const updated = await client.query(`update cohort set title = coalesce($1, title), age_band = coalesce($2, age_band), capacity = coalesce($3::integer, capacity), starts_on = coalesce($4::date, starts_on), ends_on = case when $5::boolean then $6::date else ends_on end, timezone = coalesce($7, timezone), status = coalesce($8, status) where id = $9::uuid and workspace_id = $10::uuid and owner_id = $11::uuid and xmin::text = $12 returning id::text`, [typeof body.title === 'string' && body.title.trim() ? body.title.trim() : null, typeof body.ageBand === 'string' ? body.ageBand : null, Number.isInteger(Number(body.capacity)) ? Number(body.capacity) : null, typeof body.startsOn === 'string' ? body.startsOn : null, Object.prototype.hasOwnProperty.call(body, 'endsOn'), typeof body.endsOn === 'string' && body.endsOn ? body.endsOn : null, typeof body.timezone === 'string' ? body.timezone : null, typeof body.status === 'string' ? body.status : null, cohortId, workspaceId, auth.userId, version]);
+      if (updated.rowCount !== 1) throw new ApiError('VERSION_CONFLICT', 409);
+      await client.query(`select eb_audit.append_event($1::uuid, $2::uuid, 'workshop.updated', 'cohort', $3::uuid, true, 'WORKSHOP_OWNER', $4::text[], $5)`, [workspaceId, auth.userId, cohortId, ['title', 'ageBand', 'capacity', 'startsOn', 'endsOn', 'timezone', 'status'], correlation]);
+      return loadCohort(cohortId, workspaceId, auth.userId);
+    });
+    return Response.json({ workshop: result });
+  });
+}
+
+export async function DELETE(request: Request, context: Context) {
+  return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    const cohortId = requireUuid((await context.params).cohortId, 'COHORT_ID_INVALID');
+    const version = requireVersion(new URL(request.url).searchParams.get('version') ?? request.headers.get('if-match')?.replace(/^W\/?"|"$/g, ''));
+    const correlation = requestId(request);
+    const result = await withTransaction(async (client) => {
+      const updated = await client.query(`update cohort set status = 'archived' where id = $1::uuid and workspace_id = $2::uuid and owner_id = $3::uuid and xmin::text = $4 returning id::text, status, xmin::text as version`, [cohortId, workspaceId, auth.userId, version]);
+      if (updated.rowCount !== 1) throw new ApiError('WORKSHOP_NOT_FOUND_OR_VERSION_CONFLICT', 409);
+      await client.query(`select eb_audit.append_event($1::uuid, $2::uuid, 'workshop.archived', 'cohort', $3::uuid, true, 'WORKSHOP_OWNER', $4::text[], $5)`, [workspaceId, auth.userId, cohortId, ['status'], correlation]);
       return updated.rows[0];
     });
     return Response.json({ workshop: result });
-  } catch (error) { return errorResponse(error); }
+  });
 }
-

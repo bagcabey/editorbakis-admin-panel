@@ -1,15 +1,60 @@
 import { randomUUID } from 'node:crypto';
 import { authenticateRequest, hasRole, type AuthContext } from './auth.js';
+import { enterRequestDbContext, runWithRequestDbContext } from './db.js';
 import type { WorkspaceRole } from './types.js';
 
+const selectedWorkspaceByContext = new WeakMap<AuthContext, string>();
+
 export async function requireAuth(request: Request): Promise<AuthContext> {
+  // Bind the request store before the authentication await. Mutating this
+  // request-local box after authentication keeps the caller continuation
+  // attached to the same store; enterWith after the await would not.
+  const pendingContext = {
+    userId: '00000000-0000-0000-0000-000000000000',
+    workspaceId: '00000000-0000-0000-0000-000000000000',
+  };
+  enterRequestDbContext(pendingContext);
   const context = await authenticateRequest(request);
   if (!context) throw new ApiError('UNAUTHENTICATED', 401);
+  const requestedWorkspace = request.headers.get('x-workspace-id')?.trim() || null;
+  const workspaceId = workspaceIdOf(context, requestedWorkspace);
+  selectedWorkspaceByContext.set(context, workspaceId);
+  pendingContext.userId = context.userId;
+  pendingContext.workspaceId = workspaceId;
   return context;
 }
 
-export function workspaceIdOf(context: AuthContext): string {
-  const workspaceId = context.memberships[0]?.workspaceId;
+/**
+ * Route handlers must use this scope.  Setting AsyncLocalStorage after an
+ * awaited authentication call does not retroactively bind the caller's
+ * continuation, so the callback is the security boundary for all DB work.
+ */
+export async function withAuthenticatedRequest<T>(
+  request: Request,
+  handler: (context: AuthContext, workspaceId: string) => Promise<T>,
+): Promise<T | Response> {
+  try {
+    const context = await authenticateRequest(request);
+    if (!context) throw new ApiError('UNAUTHENTICATED', 401);
+    const requestedWorkspace = request.headers.get('x-workspace-id')?.trim() || null;
+    const workspaceId = workspaceIdOf(context, requestedWorkspace);
+    selectedWorkspaceByContext.set(context, workspaceId);
+    return await runWithRequestDbContext(
+      { userId: context.userId, workspaceId },
+      () => handler(context, workspaceId),
+    );
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export function workspaceIdOf(context: AuthContext, requestedWorkspace?: string | null): string {
+  const selected = selectedWorkspaceByContext.get(context);
+  if (selected && !requestedWorkspace) return selected;
+  const memberships = context.memberships.filter((membership) => !requestedWorkspace || membership.workspaceId === requestedWorkspace);
+  if (requestedWorkspace && memberships.length !== 1) throw new ApiError('WORKSPACE_MEMBERSHIP_REQUIRED', 403);
+  if (!requestedWorkspace && memberships.length !== 1) throw new ApiError('WORKSPACE_SELECTION_REQUIRED', 400);
+  const workspaceId = memberships[0]?.workspaceId;
   if (!workspaceId) throw new ApiError('WORKSPACE_MEMBERSHIP_REQUIRED', 403);
   return workspaceId;
 }
@@ -32,6 +77,10 @@ export function errorResponse(error: unknown): Response {
   if (error instanceof ApiError) return Response.json({ error: error.code, details: error.details }, { status: error.status });
   if (error instanceof Error) {
     const code = error.message;
+    if (code.startsWith('DB_')) {
+      console.error(error);
+      return Response.json({ error: 'INTERNAL_ERROR' }, { status: 500 });
+    }
     const status = code === 'UNAUTHENTICATED' ? 401
       : code.includes('OWNER_REQUIRED') || code.includes('INSUFFICIENT') || code.includes('NOT_ALLOWED') ? 403
       : code.includes('NOT_FOUND') ? 404

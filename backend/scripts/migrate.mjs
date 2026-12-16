@@ -4,9 +4,32 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 
-const databaseUrl = process.env.EDITORBAKIS_DATABASE_URL ?? process.env.DATABASE_URL;
+if (process.env.VERCEL === '1' || process.env.VERCEL_ENV) {
+  throw new Error('MIGRATION_FORBIDDEN_IN_VERCEL_BUILD');
+}
+if (process.env.EDITORBAKIS_MIGRATION_APPROVED !== '1') {
+  throw new Error('MIGRATION_EXPLICIT_APPROVAL_REQUIRED');
+}
+if (process.env.EDITORBAKIS_MIGRATION_TARGET !== 'production') {
+  throw new Error('MIGRATION_TARGET_MUST_BE_PRODUCTION');
+}
+
+const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
-  throw new Error('EDITORBAKIS_DATABASE_URL_REQUIRED');
+  throw new Error('DATABASE_URL_REQUIRED_FOR_MIGRATION');
+}
+const expectedDatabaseHost = process.env.EDITORBAKIS_EXPECTED_DATABASE_HOST?.trim();
+if (!expectedDatabaseHost) {
+  throw new Error('EDITORBAKIS_EXPECTED_DATABASE_HOST_REQUIRED');
+}
+let databaseHost;
+try {
+  databaseHost = new URL(databaseUrl).hostname;
+} catch {
+  throw new Error('DATABASE_URL_INVALID');
+}
+if (databaseHost !== expectedDatabaseHost) {
+  throw new Error('MIGRATION_DATABASE_HOST_MISMATCH');
 }
 
 const here = fileURLToPath(new URL('.', import.meta.url));

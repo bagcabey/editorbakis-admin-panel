@@ -1,22 +1,26 @@
 import { hashPassword } from '../../../auth.js';
-import { errorResponse, parseJson, requireAuth, requireRole, workspaceIdOf } from '../../../api-utils.js';
+import { errorResponse, parseJson, requireRole, withAuthenticatedRequest } from '../../../api-utils.js';
 import { query, withTransaction } from '../../../db.js';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  try {
-    const context = await requireAuth(request);
-    const workspaceId = workspaceIdOf(context);
-    const result = await query(`select au.id::text, au.display_name as "displayName", au.email, wm.role::text as role, au.status, ep.headline, ep.timezone from app_user au join workspace_membership wm on wm.user_id = au.id and wm.workspace_id = $1::uuid left join editor_profile ep on ep.user_id = au.id and ep.workspace_id = $1::uuid where au.status <> 'deactivated' order by au.display_name`, [workspaceId]);
+  return withAuthenticatedRequest(request, async (_context, workspaceId) => {
+    try {
+    const result = await query(`
+      select "editorId" as id, "displayName", role, status, "profileStatus", "workCount", "workshopCount"
+      from eb_security.workspace_team_summary
+      where workspace_id = $1::uuid
+      order by "displayName"
+    `, [workspaceId]);
     return Response.json({ members: result.rows });
-  } catch (error) { return errorResponse(error); }
+    } catch (error) { return errorResponse(error); }
+  });
 }
 
 export async function POST(request: Request) {
-  try {
-    const context = await requireAuth(request);
-    const workspaceId = workspaceIdOf(context);
+  return withAuthenticatedRequest(request, async (context, workspaceId) => {
+    try {
     requireRole(context, workspaceId, ['admin', 'coordinator']);
     const body = await parseJson(request);
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
@@ -36,6 +40,7 @@ export async function POST(request: Request) {
       return { id: userId, email, displayName, role };
     });
     return Response.json({ member: result }, { status: 201 });
-  } catch (error) { return errorResponse(error); }
+    } catch (error) { return errorResponse(error); }
+  });
 }
 

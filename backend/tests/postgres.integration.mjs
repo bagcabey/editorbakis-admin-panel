@@ -129,6 +129,18 @@ test('PostgreSQL release gate proves RLS, trusted audit boundary, ownership, and
       { rolname: 'eb_retention', rolsuper: false, rolcreaterole: false, rolcreatedb: false, rolcanlogin: false, rolinherit: false, rolbypassrls: false },
     ]);
 
+    const runtimeRoleMemberships = await pool.query(
+      `select granted_role.rolname as role_name
+         from pg_auth_members m
+         join pg_roles member_role on member_role.oid = m.member
+         join pg_roles granted_role on granted_role.oid = m.roleid
+        where member_role.rolname = current_user
+          and granted_role.rolname = any($1::text[])
+        order by granted_role.rolname`,
+      [['eb_app', 'eb_owner']],
+    );
+    assert.deepEqual(runtimeRoleMemberships.rows.map((row) => row.role_name), ['eb_app', 'eb_owner']);
+
     const schemaPrivileges = await pool.query(
       `
         select exists (
@@ -215,7 +227,7 @@ test('PostgreSQL release gate proves RLS, trusted audit boundary, ownership, and
     );
     assert.deepEqual(functions.rows, [
       { schema_name: 'eb_audit', proname: 'append_event', prosecdef: true, app_execute: true },
-      { schema_name: 'eb_security', proname: 'set_request_context', prosecdef: true, app_execute: false },
+      { schema_name: 'eb_security', proname: 'set_request_context', prosecdef: true, app_execute: true },
     ]);
 
     const ownership = await pool.query(

@@ -1,81 +1,80 @@
-import { correlationId, errorResponse, parseJson, requireAuth, workspaceIdOf } from '../../../api-utils.js';
+import { ApiError, parseJson, withAuthenticatedRequest } from '../../../api-utils.js';
 import { query, withTransaction } from '../../../db.js';
+import { assertAllowedFields, busyCalendarKinds, optionalUuid, requestId, requireIanaTimezone, requireUuid, requireWindow } from './_shared.js';
 
 export const dynamic = 'force-dynamic';
 
-function idempotencyKey(request: Request): string | null {
-  const value = request.headers.get('idempotency-key')?.trim() || null;
-  if (value && (value.length < 1 || value.length > 200)) throw new Error('IDEMPOTENCY_KEY_INVALID');
-  return value;
+async function assertNoScheduleConflict(client: { query: Function }, workspaceId: string, ownerId: string, startsAt: string, endsAt: string) {
+  const result = await client.query(`select id::text from calendar_entry where workspace_id = $1::uuid and owner_id = $2::uuid and status <> 'cancelled' and event_kind = any($3::text[]) and starts_at < $4::timestamptz and ends_at > $5::timestamptz limit 1`, [workspaceId, ownerId, busyCalendarKinds, endsAt, startsAt]);
+  if (result.rows[0]) throw new ApiError('CALENDAR_CONFLICT', 409);
 }
 
-function replayHeaders(replayed: boolean): HeadersInit | undefined {
-  return replayed ? { 'idempotent-replay': 'true' } : undefined;
+async function loadCohortSummary(client: { query: Function }, cohortId: string, workspaceId: string, userId: string) {
+  const result = await client.query(`select c.id::text, c.title, c.age_band as "ageBand", c.capacity, c.starts_on as "startsOn", c.ends_on as "endsOn", c.timezone, c.status, c.xmin::text as version, c.owner_id::text as "ownerId", au.display_name as "ownerName", count(distinct ws.id)::int as "sessionCount", case when c.owner_id = $3::uuid then count(distinct sr.id)::int else null end as "studentCount", c.owner_id = $3::uuid as "canManage" from cohort c join app_user au on au.id = c.owner_id left join student_record sr on sr.cohort_id = c.id left join workshop_session ws on ws.cohort_id = c.id where c.id = $1::uuid and c.workspace_id = $2::uuid group by c.id, au.display_name`, [cohortId, workspaceId, userId]);
+  return result.rows[0] ?? null;
 }
 
 export async function GET(request: Request) {
-  try {
-    const context = await requireAuth(request);
-    const workspaceId = workspaceIdOf(context);
-    const result = await query(`select c.id::text, c.title, c.age_band as "ageBand", c.capacity, c.starts_on as "startsOn", c.ends_on as "endsOn", c.timezone, c.status,
-      case when c.owner_id = $2::uuid then c.location else null end as location,
-      case when c.owner_id = $2::uuid then c.description else null end as description,
-      case when c.owner_id = $2::uuid then c.version else null end as version,
-      c.owner_id::text as "ownerId", au.display_name as "ownerName",
-      count(distinct sr.id)::int as "studentCount", count(distinct ws.id)::int as "sessionCount"
-      from cohort c join app_user au on au.id = c.owner_id
-      left join student_record sr on sr.cohort_id = c.id
-      left join workshop_session ws on ws.cohort_id = c.id
-      where c.workspace_id = $1::uuid
-      group by c.id, au.display_name order by c.starts_on desc`, [workspaceId, context.userId]);
-    return Response.json({ workshops: result.rows });
-  } catch (error) { return errorResponse(error); }
+  return withAuthenticatedRequest(request, async (context, workspaceId) => {
+    const result = await query(`select c.id::text, c.title as "safeLabel", c.age_band as "programClass", c.capacity, c.starts_on as "startsOn", c.ends_on as "endsOn", c.timezone, c.status, c.xmin::text as version, c.owner_id::text as "ownerId", au.display_name as "ownerName", count(distinct ws.id)::int as "sessionCount", case when c.owner_id = $2::uuid then count(distinct sr.id)::int else null end as "studentCount", c.owner_id = $2::uuid as "canManage" from cohort c join app_user au on au.id = c.owner_id left join student_record sr on sr.cohort_id = c.id left join workshop_session ws on ws.cohort_id = c.id where c.workspace_id = $1::uuid group by c.id, au.display_name order by c.starts_on desc`, [workspaceId, context.userId]);
+    return Response.json({ workshops: result.rows.map((workshop) => workshop.canManage
+      ? { ...workshop, projection: 'owner_detail' }
+      : {
+          id: workshop.id,
+          capacity: workshop.capacity,
+          startsOn: workshop.startsOn,
+          endsOn: workshop.endsOn,
+          timezone: workshop.timezone,
+          status: workshop.status,
+          sessionCount: workshop.sessionCount,
+          projection: 'team_summary',
+        }) });
+  });
 }
 
 export async function POST(request: Request) {
-  try {
-    const context = await requireAuth(request);
-    const workspaceId = workspaceIdOf(context);
+  return withAuthenticatedRequest(request, async (context, workspaceId) => {
     const body = await parseJson(request);
+    assertAllowedFields(body, ['id', 'title', 'kind', 'ageBand', 'startsOn', 'endsOn', 'timezone', 'capacity', 'firstSessionAt', 'weeks', 'durationMinutes']);
     const title = typeof body.title === 'string' ? body.title.trim() : '';
     const kind = body.kind === 'child' || body.kind === 'adult' || body.kind === 'one_to_one' ? body.kind : 'adult';
     const startsOn = typeof body.startsOn === 'string' ? body.startsOn : '';
     const endsOn = typeof body.endsOn === 'string' && body.endsOn ? body.endsOn : null;
-    const timezone = typeof body.timezone === 'string' ? body.timezone : 'Europe/Istanbul';
+    const timezone = requireIanaTimezone(body.timezone ?? 'Europe/Istanbul');
     const capacity = Number(body.capacity);
-    if (!title || !startsOn || !Number.isInteger(capacity) || capacity < 1 || capacity > 100) return Response.json({ error: 'WORKSHOP_INPUT_INVALID' }, { status: 400 });
-    const scheduleFieldsProvided = Object.prototype.hasOwnProperty.call(body, 'firstSessionAt') || Object.prototype.hasOwnProperty.call(body, 'weeks') || Object.prototype.hasOwnProperty.call(body, 'durationMinutes');
-    const firstSessionAt = typeof body.firstSessionAt === 'string' ? new Date(body.firstSessionAt) : null;
-    const weeks = Number(body.weeks ?? 0);
-    const durationMinutes = Number(body.durationMinutes ?? 90);
-    if (scheduleFieldsProvided && (!firstSessionAt || !Number.isFinite(firstSessionAt.getTime()) || !Number.isInteger(weeks) || weeks < 1 || weeks > 52 || !Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 24 * 60)) return Response.json({ error: 'WORKSHOP_SCHEDULE_INVALID' }, { status: 400 });
-    const key = idempotencyKey(request);
+    if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(startsOn) || (endsOn && !/^\d{4}-\d{2}-\d{2}$/.test(endsOn)) || !Number.isInteger(capacity) || capacity < 1 || capacity > 100) throw new ApiError('WORKSHOP_INPUT_INVALID', 400);
+    const cohortId = body.id === undefined ? crypto.randomUUID() : requireUuid(body.id, 'COHORT_ID_INVALID');
+    const idempotency = request.headers.get('idempotency-key')?.trim() || null;
+    if (idempotency && idempotency.length > 200) throw new ApiError('IDEMPOTENCY_KEY_INVALID', 400);
+    const correlation = idempotency ?? requestId(request);
     const result = await withTransaction(async (client) => {
-      if (key) {
-        await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [key]);
-        const replay = await client.query<{ resource_id: string }>(`select resource_id::text from audit_event where workspace_id = $1::uuid and actor_id = $2::uuid and action = 'workshop.created' and resource_type = 'cohort' and correlation_id = $3 order by occurred_at desc limit 1`, [workspaceId, context.userId, key]);
-        if (replay.rows[0]?.resource_id) {
-          const existing = await client.query<{ id: string; title: string }>('select id::text, title from cohort where id = $1::uuid and workspace_id = $2::uuid and owner_id = $3::uuid', [replay.rows[0].resource_id, workspaceId, context.userId]);
-          if (existing.rows[0]) return { id: existing.rows[0].id, title: existing.rows[0].title, replayed: true };
-        }
-      }
-      let template = await client.query<{ id: string }>('select id::text from program_template where workspace_id = $1::uuid and kind = $2 and active = true order by created_at limit 1', [workspaceId, kind]);
-      if (template.rows.length === 0) template = await client.query<{ id: string }>('insert into program_template (workspace_id, title, kind, timezone) values ($1::uuid, $2, $3, $4) returning id::text', [workspaceId, title, kind, timezone]);
-      const cohort = await client.query<{ id: string }>('insert into cohort (workspace_id, program_template_id, owner_id, title, age_band, capacity, starts_on, ends_on, timezone, description, location) values ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7::date, $8::date, $9, $10, $11) returning id::text', [workspaceId, template.rows[0]!.id, context.userId, title, typeof body.ageBand === 'string' ? body.ageBand : null, capacity, startsOn, endsOn, timezone, typeof body.description === 'string' ? body.description : null, typeof body.location === 'string' ? body.location : null]);
-      const cohortId = cohort.rows[0]!.id;
-      if (scheduleFieldsProvided) {
+      if (idempotency) await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [idempotency]);
+      const replay = await client.query<{ resource_id: string | null }>(`select eb_audit.find_replay_resource($1::uuid, $2::uuid, $3, 'workshop.created')::text as resource_id`, [workspaceId, context.userId, correlation]);
+      if (replay.rows[0]?.resource_id) return { id: replay.rows[0].resource_id, title, replayed: true };
+      const existing = await client.query(`select id::text from cohort where id = $1::uuid and workspace_id = $2::uuid and owner_id = $3::uuid`, [cohortId, workspaceId, context.userId]);
+      if (existing.rows[0]) return { id: cohortId, title, replayed: true };
+      const template = await client.query<{ id: string }>('select id::text from program_template where workspace_id = $1::uuid and kind = $2 and active = true order by created_at limit 1', [workspaceId, kind]);
+      const templateId = template.rows[0]?.id ?? (await client.query<{ id: string }>('insert into program_template (workspace_id, title, kind, timezone) values ($1::uuid, $2, $3, $4) returning id::text', [workspaceId, title, kind, timezone])).rows[0]!.id;
+      await client.query('insert into cohort (id, workspace_id, program_template_id, owner_id, title, age_band, capacity, starts_on, ends_on, timezone) values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8::date, $9::date, $10)', [cohortId, workspaceId, templateId, context.userId, title, typeof body.ageBand === 'string' ? body.ageBand : null, capacity, startsOn, endsOn, timezone]);
+      const scheduleRequested = Object.prototype.hasOwnProperty.call(body, 'firstSessionAt') || Object.prototype.hasOwnProperty.call(body, 'weeks') || Object.prototype.hasOwnProperty.call(body, 'durationMinutes');
+      const first = typeof body.firstSessionAt === 'string' ? body.firstSessionAt : null;
+      const weeks = Number(body.weeks ?? 0);
+      const duration = Number(body.durationMinutes ?? 90);
+      if (scheduleRequested && (!first || !Number.isFinite(Date.parse(first)) || !Number.isInteger(weeks) || weeks < 1 || weeks > 52 || !Number.isInteger(duration) || duration < 1 || duration > 480)) throw new ApiError('WORKSHOP_SCHEDULE_INVALID', 400);
+      if (first && Number.isFinite(Date.parse(first)) && Number.isInteger(weeks) && weeks > 0 && weeks <= 52 && Number.isInteger(duration) && duration > 0 && duration <= 480) {
+        const seriesId = crypto.randomUUID();
         for (let index = 0; index < weeks; index += 1) {
-          const start = new Date(firstSessionAt.getTime() + index * 7 * 86_400_000);
-          const end = new Date(start.getTime() + durationMinutes * 60_000);
+          const start = new Date(Date.parse(first) + index * 7 * 86_400_000);
+          const end = new Date(start.getTime() + duration * 60_000);
+          await assertNoScheduleConflict(client, workspaceId, context.userId, start.toISOString(), end.toISOString());
           const session = await client.query<{ id: string }>('insert into workshop_session (cohort_id, week_number, starts_at, ends_at, timezone) values ($1::uuid, $2, $3::timestamptz, $4::timestamptz, $5) returning id::text', [cohortId, index + 1, start.toISOString(), end.toISOString(), timezone]);
-          const calendar = await client.query<{ id: string }>('insert into calendar_entry (workspace_id, owner_id, workshop_session_id, event_kind, visibility, title, starts_at, ends_at, timezone) values ($1::uuid, $2::uuid, $3::uuid, \'workshop\', \'team_summary\', $4, $5::timestamptz, $6::timestamptz, $7) returning id::text', [workspaceId, context.userId, session.rows[0]!.id, `${title} · Hafta ${index + 1}`, start.toISOString(), end.toISOString(), timezone]);
+          const calendar = await client.query<{ id: string }>('insert into calendar_entry (workspace_id, owner_id, workshop_session_id, event_kind, visibility, title, starts_at, ends_at, timezone, recurrence_series_id) values ($1::uuid, $2::uuid, $3::uuid, \'workshop\', \'team_summary\', $4, $5::timestamptz, $6::timestamptz, $7, $8::uuid) returning id::text', [workspaceId, context.userId, session.rows[0]!.id, `Atölye oturumu · Hafta ${index + 1}`, start.toISOString(), end.toISOString(), timezone, seriesId]);
           await client.query('update workshop_session set calendar_entry_id = $1::uuid where id = $2::uuid', [calendar.rows[0]!.id, session.rows[0]!.id]);
         }
       }
-      await client.query(`select eb_audit.append_event($1::uuid, $2::uuid, 'workshop.created', 'cohort', $3::uuid, true, 'WORKSHOP_OWNER', $4::text[], $5)`, [workspaceId, context.userId, cohortId, ['title', 'kind', 'startsOn', 'endsOn', 'capacity', 'schedule'], key ?? correlationId(request)]);
+      await client.query(`select eb_audit.append_event($1::uuid, $2::uuid, 'workshop.created', 'cohort', $3::uuid, true, 'WORKSHOP_OWNER', $4::text[], $5)`, [workspaceId, context.userId, cohortId, ['title', 'kind', 'startsOn', 'endsOn', 'capacity', 'schedule'], correlation]);
       return { id: cohortId, title, replayed: false };
     });
-    return Response.json({ workshop: { id: result.id, title: result.title } }, { status: result.replayed ? 200 : 201, headers: replayHeaders(result.replayed) });
-  } catch (error) { return errorResponse(error); }
+    return Response.json({ workshop: result }, { status: result.replayed ? 200 : 201, ...(result.replayed ? { headers: { 'idempotent-replay': 'true' } } : {}) });
+  });
 }
-
