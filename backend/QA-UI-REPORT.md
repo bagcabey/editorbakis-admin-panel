@@ -23,3 +23,5 @@ Bu acil crash fix kapsamında `workspace-app.tsx` içinde yalnızca `dayLabel` p
 - `frontend-day-label.test.mjs`: 2/2 geçti.
 - `production-ui.qa.mjs`: production SSR/favicon kontrolü geçti.
 - `npm run typecheck`, `npm run build` ve `npm run next:build`: geçti.
+- `d2baf14` bundle’ında `Tarih belirtilmedi` fallback’i canlı bulundu; canlı anonim DOM kontrolünde 2/2 form kontrolü `id`, `name`, `htmlFor` dolu ve `hasMissing=false`.
+- Canlı anonim console’da React #418 veya favicon 404 yok; yalnız beklenen `auth/me` 401 görülüyor.
