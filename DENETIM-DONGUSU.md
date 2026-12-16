@@ -271,3 +271,15 @@ veli, manuscript veya müşteri verisi hâlâ yüklenemez. Sıradaki yönetici h
 izole PostgreSQL fixture’ı ile RLS/trusted audit omurgasını uygulamak ve ilk kalıcı
 editoryal dikey dilimi gerçek Route Handler → policy → DB transaction → audit → refresh
 zincirinde kanıtlamaktır.
+
+## Döngü 9 — sürekli ürün yönetimi ve gerçek kullanıcı deneyci kurulu
+
+Kullanıcının “sistem tamamlanana kadar durma” talebiyle döngü yeniden aktif edildi.
+Yönetim protokolü ve güncel kanıt panosu [`agent_notes/cycle9-management.md`](agent_notes/cycle9-management.md)
+dosyasındadır. Dört mevcut ajan gerçek editör persona’larına yeniden atandı; bağımsız
+CEO/baş mimar denetçisi ayrıca çalışıyor. Her bulgu yeniden üretilecek, önemlendirilecek,
+sorumluya geri verilecek ve aynı persona tarafından tekrar test edilecek.
+
+Bu döngünün dürüst release kararı: **NO-GO**. Yerel kod/test kapısı geçmiştir; Neon
+Production MFA, `005_invitation_delivery.sql` migrasyonu, Vercel SMTP Secret’ı, gerçek
+posta teslimatı ve skip olmayan PostgreSQL tenant/RLS kanıtı henüz tamamlanmamıştır.
