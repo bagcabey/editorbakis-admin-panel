@@ -28,7 +28,10 @@ function originOf(value: string, code: string): string {
  * referer) matching the explicitly configured application origin.  Missing
  * configuration and missing provenance are deliberately rejected.
  */
-export function assertSameOrigin(request: Request, expectedOrigin = process.env.EDITORBAKIS_APP_ORIGIN): void {
+export function assertSameOrigin(
+  request: Request,
+  expectedOrigin = process.env.EDITORBAKIS_APP_ORIGIN ?? process.env.EDITORBAKIS_PUBLIC_URL,
+): void {
   if (SAFE_METHODS.has(request.method.toUpperCase())) return;
   if (!expectedOrigin?.trim()) throw new CsrfError('CSRF_ORIGIN_NOT_CONFIGURED');
 
