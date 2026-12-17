@@ -77,7 +77,7 @@ function parseScanAttestation(request: Request, workId: string, fileVersionId: s
 
 export async function POST(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
-    if (!hasRole(auth, workspaceId, ['lead_editor', 'admin'])) throw new ApiError('INSUFFICIENT_ROLE', 403);
+    if (!hasRole(auth, workspaceId, ['admin'])) throw new ApiError('INSUFFICIENT_ROLE', 403);
     const params = await context.params;
     const workId = requireUuid(params.workId, 'WORK_ID_INVALID');
     const fileVersionId = requireUuid(params.fileVersionId, 'FILE_ID_INVALID');

@@ -30,7 +30,7 @@ export async function GET(request: Request, context: Context) {
       const work = await query('select 1 from work where id = $1::uuid and workspace_id = $2::uuid', [workId, workspaceId]);
       if (!work.rows[0]) throw new ApiError('WORK_NOT_FOUND', 404);
     }
-    const elevated = hasRole(auth, workspaceId, ['lead_editor', 'admin']);
+    const elevated = hasRole(auth, workspaceId, ['admin']);
     const checks = result.rows.map((row) => {
       const record = row as { primaryEditorId: string | null; serviceOwnerId: string | null; assigneeId: string | null; decisionNote: string | null };
       const canManage = elevated || record.primaryEditorId === auth.userId || record.serviceOwnerId === auth.userId || record.assigneeId === auth.userId;
@@ -74,7 +74,7 @@ export async function PATCH(request: Request, context: Context) {
       );
       const operation = operationResult.rows[0];
       if (!operation) throw new ApiError('OPERATION_NOT_FOUND', 404);
-    const elevated = hasRole(auth, workspaceId, ['lead_editor', 'admin']);
+    const elevated = hasRole(auth, workspaceId, ['admin']);
       if (!elevated && ![operation.primaryEditorId, operation.serviceOwnerId, operation.assigneeId].includes(auth.userId)) throw new ApiError('QUALITY_OPERATOR_REQUIRED', 403);
 
       const checkResult = await client.query<{ id: string; version: number }>(

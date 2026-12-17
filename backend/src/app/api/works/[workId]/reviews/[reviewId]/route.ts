@@ -83,7 +83,7 @@ export async function GET(request: Request, context: Context) {
     const reviewId = requireUuid(params.reviewId, 'REVIEW_ID_INVALID');
     const review = await loadReview(reviewId, workId, workspaceId);
     if (!review) throw new ApiError('REVIEW_NOT_FOUND', 404);
-    const elevated = hasRole(auth, workspaceId, ['lead_editor', 'admin']);
+    const elevated = hasRole(auth, workspaceId, ['admin']);
     if (!canAccess(review, auth.userId, elevated)) throw new ApiError('REVIEW_NOT_FOUND', 404);
     const revisions = await loadRevisionRows(reviewId, workspaceId);
     return Response.json({ review: { ...review, decisionNote: canAccess(review, auth.userId, elevated) ? review.decisionNote : null }, revisions });
@@ -106,7 +106,7 @@ export async function PATCH(request: Request, context: Context) {
       ? requireIdempotencyKey(body.idempotencyKey, 'REVIEW_IDEMPOTENCY_KEY_REQUIRED')
       : null;
     const correlation = requestId(request);
-    const elevated = hasRole(auth, workspaceId, ['lead_editor', 'admin']);
+    const elevated = hasRole(auth, workspaceId, ['admin']);
 
     const result = await withTransaction(async (client) => {
       const currentResult = await client.query<ReviewDetail & { serviceId: string; snapshot: unknown; outputFileVersionId: string | null; scanStatus: string | null }>(

@@ -68,7 +68,7 @@ export async function GET(request: Request, context: Context) {
       const work = await query('select 1 from work where id = $1::uuid and workspace_id = $2::uuid', [workId, workspaceId]);
       if (!work.rows[0]) throw new ApiError('WORK_NOT_FOUND', 404);
     }
-    const elevated = hasRole(auth, workspaceId, ['lead_editor', 'admin']);
+    const elevated = hasRole(auth, workspaceId, ['admin']);
     const deliveries = result.rows.map((row) => safeDelivery(row, elevated || row.actorRelated || row.serviceOwnerId === auth.userId || row.primaryEditorId === auth.userId));
     return Response.json({ deliveries, mutation: { enabled: true, requiresCleanPrivateFile: true, externalTransport: 'caller_or_provider' } });
   });
@@ -107,7 +107,7 @@ export async function POST(request: Request, context: Context) {
       );
       const service = serviceResult.rows[0];
       if (!service) throw new ApiError('SERVICE_NOT_FOUND', 404);
-      const elevated = hasRole(auth, workspaceId, ['lead_editor', 'admin']);
+      const elevated = hasRole(auth, workspaceId, ['admin']);
       if (!elevated && !service.actorRelated && service.ownerId !== auth.userId && service.primaryEditorId !== auth.userId) throw new ApiError('DELIVERY_OPERATOR_REQUIRED', 403);
 
       const existing = await client.query<DeliveryRow & { idempotencyKey: string }>(

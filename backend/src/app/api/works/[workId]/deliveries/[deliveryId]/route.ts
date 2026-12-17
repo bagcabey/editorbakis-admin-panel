@@ -84,7 +84,7 @@ export async function GET(request: Request, context: Context) {
     const workId = requireUuid(params.workId, 'WORK_ID_INVALID');
     const deliveryId = requireUuid(params.deliveryId, 'DELIVERY_ID_INVALID');
     const row = await loadDelivery({ query }, workId, deliveryId, workspaceId, auth.userId);
-    const elevated = hasRole(auth, workspaceId, ['lead_editor', 'admin']);
+    const elevated = hasRole(auth, workspaceId, ['admin']);
     const canSeeRecipient = elevated || row.actorRelated || row.serviceOwnerId === auth.userId || row.primaryEditorId === auth.userId;
     return Response.json({ delivery: safeDelivery(row, canSeeRecipient), mutation: { enabled: canSeeRecipient } });
   });
@@ -104,7 +104,7 @@ export async function PATCH(request: Request, context: Context) {
 
     const updated = await withTransaction(async (client) => {
       const current = await loadDelivery(client, workId, deliveryId, workspaceId, auth.userId, true);
-      const elevated = hasRole(auth, workspaceId, ['lead_editor', 'admin']);
+      const elevated = hasRole(auth, workspaceId, ['admin']);
       if (!elevated && !current.actorRelated && current.serviceOwnerId !== auth.userId && current.primaryEditorId !== auth.userId) throw new ApiError('DELIVERY_OPERATOR_REQUIRED', 403);
       if (current.version !== version) throw new ApiError('VERSION_CONFLICT', 409);
       if (!transitions[current.status]?.includes(status)) throw new ApiError('DELIVERY_TRANSITION_INVALID', 409);

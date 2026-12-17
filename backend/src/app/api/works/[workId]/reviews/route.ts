@@ -96,7 +96,7 @@ export async function GET(request: Request, context: Context) {
     const workId = requireUuid((await context.params).workId, 'WORK_ID_INVALID');
     const work = await query('select 1 from work where id = $1::uuid and workspace_id = $2::uuid', [workId, workspaceId]);
     if (!work.rows[0]) throw new ApiError('WORK_NOT_FOUND', 404);
-    const elevated = hasRole(auth, workspaceId, ['lead_editor', 'admin']);
+    const elevated = hasRole(auth, workspaceId, ['admin']);
     const reviews = await loadReviews(workId, workspaceId);
     return Response.json({ reviews: reviews.map((row) => publicReview(row, auth.userId, elevated)) });
   });
@@ -110,7 +110,7 @@ export async function POST(request: Request, context: Context) {
     const operationId = requireUuid(body.operationId, 'OPERATION_ID_INVALID');
     const reviewerId = requireUuid(body.reviewerId, 'REVIEWER_ID_INVALID');
     const operationVersion = requireVersion(body.operationVersion);
-    const elevated = hasRole(auth, workspaceId, ['lead_editor', 'admin']);
+    const elevated = hasRole(auth, workspaceId, ['admin']);
     const correlation = requestId(request);
 
     const created = await withTransaction(async (client) => {

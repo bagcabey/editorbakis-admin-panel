@@ -60,3 +60,19 @@ test('revision and delivery mutations require optimistic locking, idempotency an
   assert.match(revisions, /String\(current\.version\) !== version/u);
   assert.match(revisions, /eb_audit\.append_event/u);
 });
+
+test('cross-owner editorial operations remain CEO/admin-only', async () => {
+  const routes = await Promise.all([
+    read('src/app/api/works/[workId]/quality/route.ts'),
+    read('src/app/api/works/[workId]/reviews/route.ts'),
+    read('src/app/api/works/[workId]/reviews/[reviewId]/route.ts'),
+    read('src/app/api/works/[workId]/reviews/[reviewId]/revisions/route.ts'),
+    read('src/app/api/works/[workId]/deliveries/route.ts'),
+    read('src/app/api/works/[workId]/deliveries/[deliveryId]/route.ts'),
+    read('src/app/api/works/[workId]/files/[fileVersionId]/scan/route.ts'),
+  ]);
+  for (const source of routes) {
+    assert.doesNotMatch(source, /\['lead_editor', 'admin'\]/u);
+    assert.match(source, /\['admin'\]/u);
+  }
+});

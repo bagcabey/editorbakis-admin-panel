@@ -33,14 +33,20 @@ test('authors routes expose a role-gated CRUD surface with optimistic versioning
     assert.match(source, /withAuthenticatedRequest/u);
     assert.match(source, /eb_security\.workspace_author_summary/u);
     assert.match(source, /assertAllowedFields/u);
+    assert.match(source, /email:\s*row\.email/u);
+    assert.match(source, /phone:\s*row\.phone/u);
+    assert.doesNotMatch(source, /privateNotes:\s*row\.private_notes/u);
+    assert.doesNotMatch(source, /select[^`]*private_notes/u);
   }
   assert.match(collection, /requireRole\(context, workspaceId, \['admin', 'lead_editor'\]\)/u);
   assert.match(collection, /author\.created/u);
+  assert.match(collection, /privateNotes/u);
   assert.match(detail, /UUID_PATTERN/u);
   assert.match(detail, /workspace_author_work_summary/u);
   assert.match(detail, /VERSION_REQUIRED/u);
   assert.match(detail, /VERSION_CONFLICT/u);
   assert.match(detail, /author\.updated/u);
+  assert.match(detail, /privateNotes/u);
 });
 
 test('my tasks is a disjoint assignee projection and reuses the guarded task mutation route', async () => {

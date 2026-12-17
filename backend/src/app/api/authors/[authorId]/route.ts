@@ -12,7 +12,6 @@ type AuthorRow = {
   version: number;
   email: string | null;
   phone: string | null;
-  private_notes: string | null;
   work_count: number;
   active_project_count: number;
   last_activity_at: string | null;
@@ -53,7 +52,6 @@ function projectAuthor(row: AuthorRow, works: AuthorWorkRow[]) {
     version: row.version,
     email: row.email,
     phone: row.phone,
-    privateNotes: row.private_notes,
     workCount: row.work_count,
     activeProjectCount: row.active_project_count,
     lastActivityAt: row.last_activity_at,
@@ -84,7 +82,7 @@ export async function GET(request: Request, routeContext: RouteContext) {
   return withAuthenticatedRequest(request, async () => {
     const [author, works] = await Promise.all([
       query<AuthorRow>(
-        `select id, display_name, status, version, email, phone, private_notes,
+        `select id, display_name, status, version, email, phone,
                 work_count, active_project_count, last_activity_at, can_manage
            from eb_security.workspace_author_summary
           where id = $1::text`,
@@ -176,7 +174,7 @@ export async function PATCH(request: Request, routeContext: RouteContext) {
     });
     const [author, works] = await Promise.all([
       query<AuthorRow>(
-        `select id, display_name, status, version, email, phone, private_notes,
+        `select id, display_name, status, version, email, phone,
                 work_count, active_project_count, last_activity_at, can_manage
            from eb_security.workspace_author_summary
           where id = $1::text`,

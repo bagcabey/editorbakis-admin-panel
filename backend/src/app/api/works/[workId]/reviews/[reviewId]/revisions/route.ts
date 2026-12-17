@@ -25,7 +25,7 @@ export async function GET(request: Request, context: Context) {
     );
     const row = result.rows[0] as { requestedBy: string; reviewerId: string; serviceOwnerId: string | null; primaryEditorId: string | null; assigneeId: string | null } | undefined;
     if (!row) throw new ApiError('REVIEW_NOT_FOUND', 404);
-    const elevated = hasRole(auth, workspaceId, ['lead_editor', 'admin']);
+    const elevated = hasRole(auth, workspaceId, ['admin']);
     if (!elevated && ![row.requestedBy, row.reviewerId, row.serviceOwnerId, row.primaryEditorId, row.assigneeId].includes(auth.userId)) throw new ApiError('REVIEW_NOT_FOUND', 404);
     const revisions = await query(
       `select rr.id::text as id, rr.round_number as "roundNumber", rr.status, rr.version,
@@ -90,7 +90,7 @@ export async function PATCH(request: Request, context: Context) {
       );
       const current = currentResult.rows[0];
       if (!current) throw new ApiError('REVISION_NOT_FOUND', 404);
-      const elevated = hasRole(auth, workspaceId, ['lead_editor', 'admin']);
+      const elevated = hasRole(auth, workspaceId, ['admin']);
       const related = [current.requestedBy, current.reviewerId, current.serviceOwnerId, current.primaryEditorId, current.assigneeId].includes(auth.userId);
       if (!elevated && !related) throw new ApiError('REVISION_OPERATOR_REQUIRED', 403);
       if (String(current.version) !== version) throw new ApiError('VERSION_CONFLICT', 409);
