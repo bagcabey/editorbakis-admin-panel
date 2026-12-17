@@ -395,6 +395,10 @@ select:disabled {
   .state-mark-loading { animation: none; }
 }
 
+@media (max-width: 800px) {
+  .drawer { width: 100%; }
+}
+
 /* Editör Bakış — desk system v2
    The workspace is a working room: a stable rail, a readable paper surface,
    and color reserved for ownership, action, and state. */
