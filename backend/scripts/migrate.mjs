@@ -14,9 +14,13 @@ if (process.env.EDITORBAKIS_MIGRATION_TARGET !== 'production') {
   throw new Error('MIGRATION_TARGET_MUST_BE_PRODUCTION');
 }
 
-const databaseUrl = process.env.DATABASE_URL;
+const databaseUrl = process.env.EDITORBAKIS_MIGRATOR_DATABASE_URL;
 if (!databaseUrl) {
-  throw new Error('DATABASE_URL_REQUIRED_FOR_MIGRATION');
+  throw new Error('EDITORBAKIS_MIGRATOR_DATABASE_URL_REQUIRED');
+}
+const runtimeDatabaseUrl = process.env.EDITORBAKIS_DATABASE_URL ?? process.env.DATABASE_URL;
+if (runtimeDatabaseUrl && databaseUrl.trim() === runtimeDatabaseUrl.trim()) {
+  throw new Error('MIGRATOR_DATABASE_URL_MUST_DIFFER');
 }
 const expectedDatabaseHost = process.env.EDITORBAKIS_EXPECTED_DATABASE_HOST?.trim();
 if (!expectedDatabaseHost) {
@@ -42,6 +46,16 @@ const migrationFiles = [
   '006_calendar_link_integrity.sql',
   '007_incidents.sql',
   '008_profile_avatar.sql',
+  '009_security_hardening.sql',
+  '010_editorial_chain.sql',
+  '011_workshop_lifecycle.sql',
+  '012_admin_operations.sql',
+  '013_security_followups.sql',
+  '014_editorial_storage.sql',
+  '015_workshop_followups.sql',
+  '016_catalog_admin_operations.sql',
+  '017_membership_privacy_hardening.sql',
+  '018_editorial_access_hardening.sql',
 ];
 // PostgreSQL'in belgelenmiş iki-int advisory lock imzası; hash fonksiyonuna bağlı değildir.
 const migrationLock = 'select pg_advisory_lock(1986325075, 1)';

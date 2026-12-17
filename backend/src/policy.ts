@@ -41,7 +41,7 @@ export function decideEditorTaskRead(session: Session, task: EditorTaskRecord): 
     };
   }
 
-  if (membership.role === 'lead_editor' || membership.role === 'coordinator' || membership.role === 'admin') {
+  if (membership.role === 'lead_editor' || membership.role === 'admin') {
     return {
       allowed: true,
       reasonCode: 'TEAM_SUMMARY',

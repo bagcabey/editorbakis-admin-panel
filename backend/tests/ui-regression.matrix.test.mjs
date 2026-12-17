@@ -23,9 +23,9 @@ function section(source, start, end) {
 test('UI regresyon matrisi: altı ana ekran form, hata ve boş durum sözleşmesini taşıyor', async () => {
   const frontend = await readFile(join(sourceDirectory, 'workspace-app.tsx'), 'utf8');
   const views = {
-    calendar: section(frontend, 'function Calendar', 'function Workshops'),
-    workshops: section(frontend, 'function Workshops', 'function Team'),
-    works: section(frontend, 'function Works', 'function Calendar'),
+    calendar: section(frontend, 'function EnhancedCalendar', 'function EnhancedWorkshops'),
+    workshops: section(frontend, 'function EnhancedWorkshops', 'export default function WorkspaceApp'),
+    works: section(frontend, 'function EnhancedWorks', 'function EnhancedCalendar'),
     team: section(frontend, 'function Team', 'function Profile'),
     profile: section(frontend, 'function Profile', 'function Settings'),
     settings: section(frontend, 'function Settings', 'export default function WorkspaceApp'),
@@ -33,8 +33,8 @@ test('UI regresyon matrisi: altı ana ekran form, hata ve boş durum sözleşmes
 
   const expectations = [
     ['Takvim formu', views.calendar, /\/api\/calendar/, /role="alert"/, /Kişisel takvim boş/, /Paylaşılan etkinlik yok/],
-    ['Atölyeler formu', views.workshops, /\/api\/workshops/, /WORKSHOP_OWNER_REQUIRED|ownerId !== data\.user\.id/, /Atölye kaydı yok/, /form-error/],
-    ['İşler formu', views.works, /\/api\/works/, /serviceCodes/, /Henüz eser yok\./, /form-error/],
+    ['Atölyeler formu', views.workshops, /\/api\/workshops/, /canManage|owner/, /Atölye kaydı yok/, /form-error/],
+    ['İşler formu', views.works, /\/api\/works/, /ServiceSelector|services/, /Henüz eser yok\./, /form-error/],
     ['Ekip formu', views.team, /\/api\/team\/invitations/, /type="email"/, /form-error/],
     ['Profil formu', views.profile, /\/api\/profile/, /Profil bulunamadı/, /Uygunluk tanımlanmadı\./, /form-success/],
     ['Ayarlar oturum akışı', views.settings, /onLogout/, /Güvenli çıkış/],

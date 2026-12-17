@@ -41,7 +41,7 @@ async function loadCatalog(client: { query: <T>(text: string, values?: unknown[]
     `select id::text, code, canonical_name, domain, item_kind, data_class::text,
             workflow_template_version
        from service_catalog_item
-      where active = true and code = any($1::text[])`,
+      where active = true and publicly_selectable = true and code = any($1::text[])`,
     [serviceCodes],
   );
   if (result.rows.length !== serviceCodes.length) throw new Error('SERVICE_NOT_FOUND');
@@ -77,6 +77,12 @@ async function createServiceChain(
      values ($1::uuid, $2, $3::uuid, 'planned')
      returning id::text`,
     [service.rows[0]!.id, item.code, ownerId],
+  );
+  await client.query(
+    `insert into deliverable_definition (project_service_id, code, label, required)
+     values ($1::uuid, $2, $3, true)
+     on conflict (project_service_id, code) do nothing`,
+    [service.rows[0]!.id, `${item.code}.final`, `${item.canonical_name} teslimi`],
   );
   await client.query(
     `insert into editor_task (project_operation_id, title, assignee_id, status)

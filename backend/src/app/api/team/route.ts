@@ -22,7 +22,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
     try {
-      requireRole(context, workspaceId, ['admin', 'coordinator']);
+      requireRole(context, workspaceId, ['admin']);
       // Compatibility alias: only the invitation payload is accepted; legacy
       // account fields must fail closed instead of being silently discarded.
       const body = await parseJson(request);

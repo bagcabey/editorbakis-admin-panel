@@ -40,12 +40,15 @@ test('workshop route contract keeps student-sensitive fields owner-only', async 
   assert.match(plan, /WORKSHOP_OWNER_REQUIRED', 403/);
   assert.match(plan, /xmin::text/);
   assert.match(plan, /VERSION_CONFLICT/);
-  assert.match(attendance, /ownerId !== auth\.userId/);
+  assert.match(attendance, /requireWorkshopSensitive\(query, cohortId, workspaceId, auth\.userId\)/);
+  assert.match(attendance, /requireWorkshopWrite\(query, cohortId, workspaceId, auth\.userId\)/);
   assert.match(attendance, /export async function GET/);
   assert.match(attendance, /sessionStatus === 'cancelled'/);
   assert.match(attendance, /studentStatus === 'withdrawn'/);
   assert.match(attendance, /sr\.status <> 'withdrawn'/);
-  assert.match(attendance, /xmin::text::bigint/);
+  assert.match(attendance, /a\.version/);
+  assert.match(attendance, /a\.updated_at/);
+  assert.doesNotMatch(attendance, /xmin::text/);
   assert.match(attendance, /on conflict \(session_id, student_id\) do nothing/);
   assert.match(planDetail, /requireVersion\(body\.version\)/);
   assert.match(planDetail, /xmin::text = \$6/);

@@ -13,6 +13,15 @@ const migrationFiles = [
   '006_calendar_link_integrity.sql',
   '007_incidents.sql',
   '008_profile_avatar.sql',
+  '009_security_hardening.sql',
+  '010_editorial_chain.sql',
+  '011_workshop_lifecycle.sql',
+  '012_admin_operations.sql',
+  '013_security_followups.sql',
+  '014_editorial_storage.sql',
+  '015_workshop_followups.sql',
+  '016_catalog_admin_operations.sql',
+  '017_membership_privacy_hardening.sql',
 ];
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -25,8 +34,17 @@ const requiredEnvironment = [
   ['EDITORBAKIS_OIDC_AUDIENCE', process.env.EDITORBAKIS_OIDC_AUDIENCE],
   ['EDITORBAKIS_OIDC_JWKS_URL', process.env.EDITORBAKIS_OIDC_JWKS_URL],
   ['EDITORBAKIS_DATA_ENCRYPTION_KEY', process.env.EDITORBAKIS_DATA_ENCRYPTION_KEY],
+  ['EDITORBAKIS_TRUSTED_DATABASE_URL', process.env.EDITORBAKIS_TRUSTED_DATABASE_URL],
+  ['EDITORBAKIS_MIGRATOR_DATABASE_URL', process.env.EDITORBAKIS_MIGRATOR_DATABASE_URL],
+  ['EDITORBAKIS_APP_ORIGIN', process.env.EDITORBAKIS_APP_ORIGIN],
   ['EDITORBAKIS_SMOKE_URL', process.env.EDITORBAKIS_SMOKE_URL],
   ['EDITORBAKIS_SMOKE_TASK_ID', process.env.EDITORBAKIS_SMOKE_TASK_ID],
+  ['EDITORBAKIS_SMTP_HOST', process.env.EDITORBAKIS_SMTP_HOST],
+  ['EDITORBAKIS_SMTP_PORT', process.env.EDITORBAKIS_SMTP_PORT],
+  ['EDITORBAKIS_SMTP_SECURE', process.env.EDITORBAKIS_SMTP_SECURE],
+  ['EDITORBAKIS_SMTP_USER', process.env.EDITORBAKIS_SMTP_USER],
+  ['EDITORBAKIS_SMTP_PASSWORD', process.env.EDITORBAKIS_SMTP_PASSWORD],
+  ['EDITORBAKIS_EMAIL_FROM', process.env.EDITORBAKIS_EMAIL_FROM],
 ];
 
 function fail(message) {
@@ -100,6 +118,20 @@ async function verifyMigrationSourceContracts() {
     if (!profileAvatar.includes(marker)) fail(`PROFILE_AVATAR_MIGRATION_CONTRACT_MISSING:${marker.replaceAll(' ', '_')}`);
   }
   if (profileAvatar.includes('image/svg')) fail('PROFILE_AVATAR_SVG_MUST_BE_REJECTED');
+
+  const security = (await readMigrationSource('009_security_hardening.sql')).replaceAll(/\s+/gu, ' ').toLowerCase();
+  for (const marker of [
+    'create policy project_service_app_owner',
+    'request_workspace_id()',
+    'revoke select on public.student_record from eb_app',
+    'student_owner_detail',
+    'deny_incident_append_only',
+    'incident_history_append_only',
+    'break_glass_grant_valid',
+    'consume_rate_limit',
+  ]) {
+    if (!security.includes(marker)) fail(`SECURITY_MIGRATION_CONTRACT_MISSING:${marker.replaceAll(' ', '_')}`);
+  }
 
   const identityProfiles = (await readMigrationSource('004_identity_profiles.sql')).replaceAll(/\s+/gu, ' ').toLowerCase();
   for (const marker of ['editor_profile', 'enable row level security', 'force row level security', 'create policy editor_profile']) {

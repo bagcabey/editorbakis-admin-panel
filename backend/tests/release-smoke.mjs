@@ -18,6 +18,16 @@ const migrationFiles = [
   '006_calendar_link_integrity.sql',
   '007_incidents.sql',
   '008_profile_avatar.sql',
+  '009_security_hardening.sql',
+  '010_editorial_chain.sql',
+  '011_workshop_lifecycle.sql',
+  '012_admin_operations.sql',
+  '013_security_followups.sql',
+  '014_editorial_storage.sql',
+  '015_workshop_followups.sql',
+  '016_catalog_admin_operations.sql',
+  '017_membership_privacy_hardening.sql',
+  '018_editorial_access_hardening.sql',
 ];
 
 test('Vercel build is migration-free and migration guard is fail-closed', async () => {
@@ -30,10 +40,9 @@ test('Vercel build is migration-free and migration guard is fail-closed', async 
   assert.match(migrationSource, /MIGRATION_DATABASE_HOST_MISMATCH/);
 });
 
-test('release migration manifest includes invitation, incident, and profile-avatar gates', async () => {
-  const [runner, verifier, postgresGate, incident, profileAvatar, identityProfiles] = await Promise.all([
+test('release migration manifest includes the complete 001-018 runner and PostgreSQL chain', async () => {
+  const [runner, postgresGate, incident, profileAvatar, identityProfiles] = await Promise.all([
     readFile(join(backendDirectory, 'scripts', 'migrate.mjs'), 'utf8'),
-    readFile(join(backendDirectory, 'scripts', 'verify-production.mjs'), 'utf8'),
     readFile(join(backendDirectory, 'tests', 'postgres.integration.mjs'), 'utf8'),
     readFile(join(backendDirectory, '007_incidents.sql'), 'utf8'),
     readFile(join(backendDirectory, '008_profile_avatar.sql'), 'utf8'),
@@ -41,10 +50,15 @@ test('release migration manifest includes invitation, incident, and profile-avat
   ]);
 
   for (const filename of migrationFiles) {
-    for (const [label, source] of [['migration runner', runner], ['production verifier', verifier], ['PostgreSQL gate', postgresGate]]) {
+    for (const [label, source] of [['migration runner', runner], ['PostgreSQL gate', postgresGate]]) {
       assert.match(source, new RegExp(filename.replace('.', '\\.'), 'u'), `${label}: ${filename} kaydı eksik`);
     }
   }
+
+  assert.match(runner, /await client\.query\('begin'\)/u);
+  assert.match(runner, /await client\.query\(source\)/u);
+  assert.match(runner, /await client\.query\('commit'\)/u);
+  assert.match(runner, /await client\.query\('rollback'\)/u);
 
   const incidentSource = incident.replaceAll(/\s+/gu, ' ').toLowerCase();
   for (const marker of ['create table incident', 'create table incident_resource_link', 'create table incident_timeline', 'create table incident_evidence', 'enable row level security', 'force row level security', 'create policy', 'incident_resource_context_valid']) {

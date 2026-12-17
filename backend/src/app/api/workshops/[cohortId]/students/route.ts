@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string }> };
 
 async function cohortOwner(cohortId: string, workspaceId: string) {
-  const result = await query<{ owner_id: string; title: string }>('select owner_id::text, title from cohort where id = $1::uuid and workspace_id = $2::uuid', [cohortId, workspaceId]);
+  const result = await query<{ owner_id: string; title: string; kind: string; age_band: string | null }>('select c.owner_id::text, c.title, pt.kind, c.age_band from cohort c join program_template pt on pt.id = c.program_template_id where c.id = $1::uuid and c.workspace_id = $2::uuid', [cohortId, workspaceId]);
   return result.rows[0] ?? null;
 }
 
@@ -36,6 +36,8 @@ export async function POST(request: Request, context: Context) {
     if (cohort.owner_id !== auth.userId) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
     const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : '';
     if (displayName.length < 2 || displayName.length > 160) throw new ApiError('STUDENT_NAME_INVALID', 400);
+    const guardianRef = typeof body.guardianRef === 'string' ? body.guardianRef.trim() : '';
+    if (cohort.kind === 'child' && guardianRef.length < 1) throw new ApiError('CHILD_STUDENT_GUARDIAN_REQUIRED', 400);
     const studentId = body.id === undefined ? randomUUID() : requireUuid(body.id, 'STUDENT_ID_INVALID');
     const idempotency = request.headers.get('idempotency-key')?.trim() || null;
     if (idempotency && idempotency.length > 200) throw new ApiError('IDEMPOTENCY_KEY_INVALID', 400);
@@ -52,7 +54,7 @@ export async function POST(request: Request, context: Context) {
       }
       const existing = await client.query('select id::text from student_record where id = $1::uuid and cohort_id = $2::uuid', [studentId, cohortId]);
       if (existing.rows[0]) return { id: studentId, replayed: true };
-      const student = await client.query<{ id: string; opaque_ref: string; status: string }>('insert into student_record (id, cohort_id, opaque_ref, display_name_ciphertext, guardian_ref) values ($1::uuid, $2::uuid, $3, $4, $5) returning id::text, opaque_ref, status', [studentId, cohortId, randomUUID(), encryptText(displayName), typeof body.guardianRef === 'string' ? body.guardianRef.trim() : null]);
+      const student = await client.query<{ id: string; opaque_ref: string; status: string }>('insert into student_record (id, cohort_id, opaque_ref, display_name_ciphertext, guardian_ref) values ($1::uuid, $2::uuid, $3, $4, $5) returning id::text, opaque_ref, status', [studentId, cohortId, randomUUID(), encryptText(displayName), guardianRef || null]);
       await client.query(`select eb_audit.append_event($1::uuid, $2::uuid, 'student.created', 'student_record', $3::uuid, true, 'WORKSHOP_OWNER', $4::text[], $5)`, [workspaceId, auth.userId, studentId, ['displayName', 'guardianRef'], correlation]);
       return { id: student.rows[0]!.id, opaqueRef: student.rows[0]!.opaque_ref, displayName, status: student.rows[0]!.status, replayed: false };
     });

@@ -6,6 +6,18 @@ export const planStatuses = new Set(['planned', 'in_progress', 'closed']);
 export const calendarKinds = new Set(['work', 'workshop', 'meeting', 'delivery', 'blocked']);
 export const busyCalendarKinds = ['work', 'workshop', 'meeting', 'delivery'];
 
+export function assertSessionStatusTransition(current: string, next: string): void {
+  if (current === next) return;
+  const allowed: Record<string, string[]> = {
+    planned: ['ready', 'cancelled'],
+    ready: ['in_progress', 'cancelled'],
+    in_progress: ['completed', 'cancelled'],
+    completed: [],
+    cancelled: [],
+  };
+  if (!allowed[current]?.includes(next)) throw new ApiError('SESSION_STATUS_TRANSITION_INVALID', 409);
+}
+
 export function requestId(request: Request): string {
   return correlationId(request);
 }

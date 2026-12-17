@@ -1,5 +1,5 @@
 {
-  "rewrites": [
-    { "source": "/(.*)", "destination": "/prototype/index.html" }
-  ]
+  "framework": "nextjs",
+  "installCommand": "npm --prefix backend install",
+  "buildCommand": "npm --prefix backend run vercel-build"
 }

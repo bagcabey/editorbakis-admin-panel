@@ -9,6 +9,36 @@ async function assertNoScheduleConflict(client: { query: Function }, workspaceId
   if (result.rows[0]) throw new ApiError('CALENDAR_CONFLICT', 409);
 }
 
+async function localWeekWindow(
+  client: { query: Function },
+  firstSessionAt: string,
+  timezone: string,
+  weekIndex: number,
+  durationMinutes: number,
+): Promise<{ startsAt: string; endsAt: string }> {
+  const result = await client.query(
+    `with local_start as (
+       select ($1::timestamptz at time zone $2) as value
+     )
+     select (
+       (date_trunc('day', value)
+        + ($3::int * 7) * interval '1 day'
+        + (value - date_trunc('day', value))) at time zone $2
+     ) as "startsAt",
+     (
+       (date_trunc('day', value)
+        + ($3::int * 7) * interval '1 day'
+        + (value - date_trunc('day', value))
+        + ($4::int * interval '1 minute')) at time zone $2
+     ) as "endsAt"
+       from local_start`,
+    [firstSessionAt, timezone, weekIndex, durationMinutes],
+  );
+  const row = result.rows[0];
+  if (!row?.startsAt || !row?.endsAt) throw new ApiError('WORKSHOP_SCHEDULE_INVALID', 400);
+  return { startsAt: new Date(row.startsAt).toISOString(), endsAt: new Date(row.endsAt).toISOString() };
+}
+
 function optionalTextField(value: unknown, field: 'location' | 'description', maxLength: number): string | null {
   if (value === undefined || value === null || value === '') return null;
   if (typeof value !== 'string' || value.trim().length > maxLength) throw new ApiError('WORKSHOP_INPUT_INVALID', 400, { field });
@@ -43,13 +73,17 @@ export async function POST(request: Request) {
     const body = await parseJson(request);
     assertAllowedFields(body, ['id', 'title', 'kind', 'ageBand', 'location', 'description', 'startsOn', 'endsOn', 'timezone', 'capacity', 'firstSessionAt', 'weeks', 'durationMinutes']);
     const title = typeof body.title === 'string' ? body.title.trim() : '';
-    const kind = body.kind === 'child' || body.kind === 'adult' || body.kind === 'one_to_one' ? body.kind : 'adult';
+    const kind = body.kind === undefined ? 'adult' : body.kind;
+    if (kind !== 'child' && kind !== 'adult' && kind !== 'one_to_one') throw new ApiError('WORKSHOP_KIND_INVALID', 400);
     const location = optionalTextField(body.location, 'location', 240);
     const description = optionalTextField(body.description, 'description', 5000);
     const startsOn = typeof body.startsOn === 'string' ? body.startsOn : '';
     const endsOn = typeof body.endsOn === 'string' && body.endsOn ? body.endsOn : null;
     const timezone = requireIanaTimezone(body.timezone ?? 'Europe/Istanbul');
     const capacity = Number(body.capacity);
+    const ageBand = typeof body.ageBand === 'string' ? body.ageBand.trim() : '';
+    if (kind === 'child' && (ageBand.length < 1 || ageBand.length > 80)) throw new ApiError('CHILD_WORKSHOP_AGE_BAND_REQUIRED', 400);
+    if (kind !== 'child' && ageBand.length > 80) throw new ApiError('WORKSHOP_INPUT_INVALID', 400);
     if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(startsOn) || (endsOn && !/^\d{4}-\d{2}-\d{2}$/.test(endsOn)) || !Number.isInteger(capacity) || capacity < 1 || capacity > 100) throw new ApiError('WORKSHOP_INPUT_INVALID', 400);
     const cohortId = body.id === undefined ? crypto.randomUUID() : requireUuid(body.id, 'COHORT_ID_INVALID');
     const idempotency = request.headers.get('idempotency-key')?.trim() || null;
@@ -66,7 +100,7 @@ export async function POST(request: Request) {
       if (existing.rows[0]) return { ...existing.rows[0], replayed: true };
       const template = await client.query<{ id: string }>('select id::text from program_template where workspace_id = $1::uuid and kind = $2 and active = true order by created_at limit 1', [workspaceId, kind]);
       const templateId = template.rows[0]?.id ?? (await client.query<{ id: string }>('insert into program_template (workspace_id, title, kind, timezone) values ($1::uuid, $2, $3, $4) returning id::text', [workspaceId, title, kind, timezone])).rows[0]!.id;
-      await client.query('insert into cohort (id, workspace_id, program_template_id, owner_id, title, age_band, location, description, capacity, starts_on, ends_on, timezone) values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, $9, $10::date, $11::date, $12)', [cohortId, workspaceId, templateId, context.userId, title, typeof body.ageBand === 'string' ? body.ageBand : null, location, description, capacity, startsOn, endsOn, timezone]);
+      await client.query('insert into cohort (id, workspace_id, program_template_id, owner_id, title, age_band, location, description, capacity, starts_on, ends_on, timezone) values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, $9, $10::date, $11::date, $12)', [cohortId, workspaceId, templateId, context.userId, title, ageBand || null, location, description, capacity, startsOn, endsOn, timezone]);
       const scheduleRequested = Object.prototype.hasOwnProperty.call(body, 'firstSessionAt') || Object.prototype.hasOwnProperty.call(body, 'weeks') || Object.prototype.hasOwnProperty.call(body, 'durationMinutes');
       const first = typeof body.firstSessionAt === 'string' ? body.firstSessionAt : null;
       const weeks = Number(body.weeks ?? 0);
@@ -75,11 +109,10 @@ export async function POST(request: Request) {
       if (first && Number.isFinite(Date.parse(first)) && Number.isInteger(weeks) && weeks > 0 && weeks <= 52 && Number.isInteger(duration) && duration > 0 && duration <= 480) {
         const seriesId = crypto.randomUUID();
         for (let index = 0; index < weeks; index += 1) {
-          const start = new Date(Date.parse(first) + index * 7 * 86_400_000);
-          const end = new Date(start.getTime() + duration * 60_000);
-          await assertNoScheduleConflict(client, workspaceId, context.userId, start.toISOString(), end.toISOString());
-          const session = await client.query<{ id: string }>('insert into workshop_session (cohort_id, week_number, starts_at, ends_at, timezone) values ($1::uuid, $2, $3::timestamptz, $4::timestamptz, $5) returning id::text', [cohortId, index + 1, start.toISOString(), end.toISOString(), timezone]);
-          const calendar = await client.query<{ id: string }>('insert into calendar_entry (workspace_id, owner_id, workshop_session_id, event_kind, visibility, title, starts_at, ends_at, timezone, recurrence_series_id) values ($1::uuid, $2::uuid, $3::uuid, \'workshop\', \'team_summary\', $4, $5::timestamptz, $6::timestamptz, $7, $8::uuid) returning id::text', [workspaceId, context.userId, session.rows[0]!.id, `Atölye oturumu · Hafta ${index + 1}`, start.toISOString(), end.toISOString(), timezone, seriesId]);
+          const window = await localWeekWindow(client, first, timezone, index, duration);
+          await assertNoScheduleConflict(client, workspaceId, context.userId, window.startsAt, window.endsAt);
+          const session = await client.query<{ id: string }>('insert into workshop_session (cohort_id, week_number, starts_at, ends_at, timezone) values ($1::uuid, $2, $3::timestamptz, $4::timestamptz, $5) returning id::text', [cohortId, index + 1, window.startsAt, window.endsAt, timezone]);
+          const calendar = await client.query<{ id: string }>('insert into calendar_entry (workspace_id, owner_id, workshop_session_id, event_kind, visibility, title, starts_at, ends_at, timezone, recurrence_series_id) values ($1::uuid, $2::uuid, $3::uuid, \'workshop\', \'team_summary\', $4, $5::timestamptz, $6::timestamptz, $7, $8::uuid) returning id::text', [workspaceId, context.userId, session.rows[0]!.id, `Atölye oturumu · Hafta ${index + 1}`, window.startsAt, window.endsAt, timezone, seriesId]);
           await client.query('update workshop_session set calendar_entry_id = $1::uuid where id = $2::uuid', [calendar.rows[0]!.id, session.rows[0]!.id]);
         }
       }

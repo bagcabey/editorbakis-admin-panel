@@ -1,5 +1,7 @@
 import { createHash, randomBytes, scrypt as nodeScrypt, timingSafeEqual } from 'node:crypto';
 import { trustedQuery, withTrustedTransaction } from './db.js';
+import { consumeLoginRateLimits } from './rate-limit.js';
+import { assertSameOrigin } from './security/csrf.js';
 import type { Membership, Session, WorkspaceRole } from './types.js';
 
 const SESSION_COOKIE = 'eb_session';
@@ -144,6 +146,9 @@ function buildContext(
 }
 
 export async function authenticateRequest(request: Request): Promise<AuthContext | null> {
+  // Every state-changing route enters through this shared authentication
+  // boundary. GET/HEAD/OPTIONS are intentionally no-ops in assertSameOrigin.
+  assertSameOrigin(request);
   const token = readCookie(request, SESSION_COOKIE);
   if (!token || token.length > MAX_INVITE_TOKEN_LENGTH) return null;
   const tokenDigest = hashOpaqueToken(token);
@@ -165,6 +170,7 @@ export async function authenticateRequest(request: Request): Promise<AuthContext
         and s.revoked_at is null
         and s.expires_at > now()
         and au.status = 'active'
+        and wm.membership_status = 'active'
       order by wm.created_at asc, wm.id asc
     `,
     [tokenDigest],
@@ -192,6 +198,15 @@ export async function login(emailInput: unknown, passwordInput: unknown, request
   const email = normalizeEmail(emailInput);
   const password = typeof passwordInput === 'string' ? passwordInput : '';
   if (!isValidEmail(email) || password.length > MAX_PASSWORD_LENGTH) throw authError('INVALID_CREDENTIALS');
+
+  let allowed: boolean;
+  try {
+    allowed = await consumeLoginRateLimits(request, email);
+  } catch {
+    // A missing/unavailable security table must never become a login bypass.
+    throw authError('LOGIN_RATE_LIMIT_UNAVAILABLE');
+  }
+  if (!allowed) throw authError('LOGIN_RATE_LIMITED');
 
   const outcome = await withTrustedTransaction<LoginOutcome>(async (client) => {
     await client.query('select pg_advisory_xact_lock(hashtext($1))', [`${EMAIL_LOCK_PREFIX}${email}`]);
@@ -245,7 +260,10 @@ export async function login(emailInput: unknown, passwordInput: unknown, request
       [user.id, hashOpaqueToken(token), SESSION_TTL_DAYS, clientIp ? hashOpaqueToken(clientIp) : null, userAgent ? hashOpaqueToken(userAgent) : null],
     );
     const membershipResult = await client.query<{ user_id: string; workspace_id: string; role: WorkspaceRole }>(
-      'select user_id::text, workspace_id::text, role::text from workspace_membership where user_id = $1::uuid order by created_at asc, id asc',
+      `select user_id::text, workspace_id::text, role::text
+         from workspace_membership
+        where user_id = $1::uuid and membership_status = 'active'
+        order by created_at asc, id asc`,
       [user.id],
     );
     const memberships = mapMemberships(membershipResult.rows);
@@ -393,6 +411,9 @@ export async function registerWithInvitation(input: {
 
 function authStatus(code: string): number {
   if (code === 'ACCOUNT_TEMPORARILY_LOCKED') return 423;
+  if (code === 'LOGIN_RATE_LIMITED') return 429;
+  if (code === 'LOGIN_RATE_LIMIT_UNAVAILABLE') return 503;
+  if (code.startsWith('CSRF_REQUEST_NOT_ALLOWED:')) return 403;
   if (code === 'BOOTSTRAP_NOT_ALLOWED' || code === 'UNAUTHENTICATED') return 403;
   if (code === 'BOOTSTRAP_ALREADY_COMPLETE' || code === 'EMAIL_ALREADY_EXISTS') return 409;
   if (code === 'INVITATION_INVALID_OR_EXPIRED') return 410;
@@ -408,7 +429,9 @@ export function authErrorResponse(error: unknown, fallback = 'AUTHENTICATION_FAI
   const status = candidateStatus >= 500 && candidate !== 'SESSION_TOKEN_INVALID' && candidate !== 'INTERNAL_ERROR'
     ? 500
     : candidateStatus;
-  const code = status >= 500 ? fallback : candidate;
+  const preserveCode = candidate === 'LOGIN_RATE_LIMIT_UNAVAILABLE'
+    || candidate.startsWith('CSRF_REQUEST_NOT_ALLOWED:');
+  const code = status >= 500 && !preserveCode ? fallback : candidate;
   if (status >= 500) console.error(error);
   return Response.json({ error: code }, { status });
 }

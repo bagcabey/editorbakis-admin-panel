@@ -19,6 +19,16 @@ const migrationFiles = [
   '006_calendar_link_integrity.sql',
   '007_incidents.sql',
   '008_profile_avatar.sql',
+  '009_security_hardening.sql',
+  '010_editorial_chain.sql',
+  '011_workshop_lifecycle.sql',
+  '012_admin_operations.sql',
+  '013_security_followups.sql',
+  '014_editorial_storage.sql',
+  '015_workshop_followups.sql',
+  '016_catalog_admin_operations.sql',
+  '017_membership_privacy_hardening.sql',
+  '018_editorial_access_hardening.sql',
 ];
 const securityTables = [
   'workspace_membership',
@@ -57,6 +67,7 @@ const securityTables = [
   'incident_resource_link',
   'incident_timeline',
   'incident_evidence',
+  'security_rate_limit_bucket',
 ];
 
 async function migrationChecksums() {
@@ -75,6 +86,23 @@ test('migration runner fails closed on unknown, reordered, or changed migrations
   assert.match(source, /MIGRATION_CHECKSUM_MISMATCH/);
   const normalizedSource = source.replaceAll('\\', '');
   assert.match(normalizedSource, /set_config\('lock_timeout'/);
+});
+
+test('registered migrations leave the transaction boundary to the migration runner', async () => {
+  const runner = await readFile(join(backendDirectory, 'scripts', 'migrate.mjs'), 'utf8');
+  assert.match(runner, /await client\.query\('begin'\)/u);
+  assert.match(runner, /await client\.query\(source\)/u);
+  assert.match(runner, /await client\.query\('commit'\)/u);
+  assert.match(runner, /await client\.query\('rollback'\)/u);
+
+  for (const filename of migrationFiles) {
+    const source = await readFile(join(backendDirectory, filename), 'utf8');
+    assert.doesNotMatch(
+      source,
+      /^\s*(?:begin|commit|rollback)\s*;\s*$/imu,
+      `${filename} migration runner'ın transaction wrapper'ını tekrarlamamalı`,
+    );
+  }
 });
 
 const integrationOptions = databaseUrl
@@ -155,6 +183,21 @@ test('PostgreSQL release gate proves RLS, trusted audit boundary, ownership, and
       `,
     );
     assert.equal(avatarConstraint.rowCount, 1, '008 profil avatar metadata check constraint eksik');
+
+    const guardianPrivilege = await pool.query(
+      `select has_column_privilege('eb_app', 'public.student_record', 'guardian_ref', 'SELECT') as guardian_select`,
+    );
+    assert.equal(guardianPrivilege.rows[0]?.guardian_select, false, 'guardian_ref eb_app için doğrudan okunabilir olmamalı');
+
+    const unsafeRoleMembership = await pool.query(
+      `select 1
+         from pg_auth_members m
+         join pg_roles member_role on member_role.oid = m.member
+         join pg_roles granted_role on granted_role.oid = m.roleid
+        where member_role.rolname = 'eb_app'
+          and granted_role.rolname in ('eb_owner', 'eb_migrator')`,
+    );
+    assert.equal(unsafeRoleMembership.rowCount, 0, 'eb_app trusted/migrator role üyesi olamaz');
 
     const columns = await pool.query(
       `
@@ -256,6 +299,20 @@ test('PostgreSQL release gate proves RLS, trusted audit boundary, ownership, and
     assert.deepEqual(triggers.rows.map((row) => row.tgname), [
       'audit_event_append_only',
       'audit_event_no_truncate',
+    ]);
+
+    const incidentTriggers = await pool.query(
+      `select tgrelid::regclass::text as table_name, tgname
+         from pg_trigger
+        where tgrelid in ('public.incident_timeline'::regclass, 'public.incident_evidence'::regclass)
+          and not tgisinternal
+        order by table_name, tgname`,
+    );
+    assert.deepEqual(incidentTriggers.rows, [
+      { table_name: 'incident_evidence', tgname: 'incident_evidence_append_only' },
+      { table_name: 'incident_evidence', tgname: 'incident_evidence_no_truncate' },
+      { table_name: 'incident_timeline', tgname: 'incident_timeline_append_only' },
+      { table_name: 'incident_timeline', tgname: 'incident_timeline_no_truncate' },
     ]);
 
     const privileges = await pool.query(

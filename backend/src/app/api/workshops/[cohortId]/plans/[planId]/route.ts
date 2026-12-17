@@ -104,6 +104,8 @@ export async function PATCH(request: Request, context: Context) {
       const current = await client.query<{ owner_id: string; week_number: number }>('select c.owner_id::text, wp.week_number from weekly_plan wp join cohort c on c.id = wp.cohort_id where wp.id = $1::uuid and wp.cohort_id = $2::uuid and c.workspace_id = $3::uuid', [planId, cohortId, workspaceId]);
       if (!current.rows[0]) throw new ApiError('PLAN_NOT_FOUND', 404);
       if (current.rows[0].owner_id !== auth.userId) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
+      const currentStatus = await client.query<{ status: string }>('select status from weekly_plan where id = $1::uuid and cohort_id = $2::uuid', [planId, cohortId]);
+      if (currentStatus.rows[0]?.status === 'closed' && body.status !== undefined && body.status !== 'closed') throw new ApiError('WEEKLY_PLAN_CLOSED', 409);
       if (body.status === 'closed') await assertWeeklyPlanCanClose(client, cohortId, planId, current.rows[0].week_number);
       const updated = await client.query(`update weekly_plan set objective = coalesce($1, objective), status = coalesce($2, status), closed_by = case when $2 = 'closed' then $3::uuid else closed_by end, closed_at = case when $2 = 'closed' then now() else closed_at end where id = $4::uuid and cohort_id = $5::uuid and xmin::text = $6 returning id::text, cohort_id::text as "cohortId", week_number as "weekNumber", objective, status, xmin::text as version, closed_at as "closedAt"`, [typeof body.objective === 'string' && body.objective.trim() ? body.objective.trim() : null, typeof body.status === 'string' ? body.status : null, auth.userId, planId, cohortId, version]);
       if (updated.rowCount !== 1) throw new ApiError('VERSION_CONFLICT', 409);

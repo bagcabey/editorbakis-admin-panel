@@ -1,5 +1,6 @@
 import { correlationId, parseJson, withAuthenticatedRequest } from '../../../../../../api-utils.js';
 import { withTransaction } from '../../../../../../db.js';
+import { assertSessionStatusTransition } from '../../../_shared.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string; sessionId: string }> };
@@ -35,6 +36,7 @@ export async function PATCH(request: Request, context: Context) {
       const effectiveStartsAt = startsAt ?? row.startsAt;
       const effectiveEndsAt = endsAt ?? row.endsAt;
       const effectiveTimezone = timezone ?? row.timezone;
+      if (status !== null) assertSessionStatusTransition(row.status, status);
       const updated = await client.query<{ id: string; weekNumber: number; startsAt: string; endsAt: string; timezone: string; status: string; recordingConsentState: string; version: number }>(`update workshop_session
         set starts_at = $1::timestamptz, ends_at = $2::timestamptz, timezone = $3, status = coalesce($4, status), recording_consent_state = coalesce($5, recording_consent_state), version = version + 1
         where id = $6::uuid and cohort_id = $7::uuid and version = $8

@@ -1,6 +1,7 @@
 import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../db.js';
 import { assertAllowedFields, busyCalendarKinds, optionalUuid, requestId, requireIanaTimezone, requireUuid, requireWindow } from '../../_shared.js';
+import { loadWorkshopAccess } from '../../_lifecycle.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string }> };
@@ -20,8 +21,10 @@ export async function GET(request: Request, context: Context) {
     const cohortId = requireUuid((await context.params).cohortId, 'COHORT_ID_INVALID');
     const cohort = await loadCohort({ query }, cohortId, workspaceId);
     if (!cohort) throw new ApiError('WORKSHOP_NOT_FOUND', 404);
+    const access = await loadWorkshopAccess(query, cohortId, workspaceId, auth.userId);
+    if (!access) throw new ApiError('WORKSHOP_NOT_FOUND', 404);
     const result = await query(`select ws.id::text, ws.week_number as "weekNumber", ws.starts_at as "startsAt", ws.ends_at as "endsAt", ws.timezone, ws.status, ws.version, ws.recording_consent_state as "recordingConsentState", ws.cohort_id::text as "cohortId", ce.recurrence_rule as "recurrenceRule", ce.recurrence_series_id::text as "recurrenceSeriesId" from workshop_session ws left join calendar_entry ce on ce.id = ws.calendar_entry_id where ws.cohort_id = $1::uuid and ws.status <> 'cancelled' order by ws.week_number`, [cohortId]);
-    if (cohort.ownerId !== auth.userId) return Response.json({ sessions: result.rows.map((row) => ({ id: row.id, weekNumber: row.weekNumber, startsAt: row.startsAt, endsAt: row.endsAt, timezone: row.timezone, status: row.status })) });
+    if (!access.isOwner) return Response.json({ sessions: result.rows.map((row) => ({ id: row.id, weekNumber: row.weekNumber, startsAt: row.startsAt, endsAt: row.endsAt, timezone: row.timezone, status: row.status, projection: 'team_summary' })) });
     return Response.json({ sessions: result.rows });
   });
 }

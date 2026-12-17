@@ -1,4 +1,4 @@
-export type WorkspaceRole = 'editor' | 'lead_editor' | 'coordinator' | 'admin';
+export type WorkspaceRole = 'editor' | 'lead_editor' | 'admin';
 
 export type TaskStatus =
   | 'backlog'

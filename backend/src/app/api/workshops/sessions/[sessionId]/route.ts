@@ -1,6 +1,7 @@
 import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../db.js';
-import { assertAllowedFields, busyCalendarKinds, requestId, requireIanaTimezone, requireUuid, requireVersion, requireWindow } from '../../_shared.js';
+import { assertAllowedFields, assertSessionStatusTransition, busyCalendarKinds, requestId, requireIanaTimezone, requireUuid, requireVersion, requireWindow } from '../../_shared.js';
+import { loadWorkshopAccess } from '../../_lifecycle.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ sessionId: string }> };
@@ -15,7 +16,9 @@ export async function GET(request: Request, context: Context) {
     const result = await query(`select ws.id::text, ws.cohort_id::text as "cohortId", c.title, c.owner_id::text as "ownerId", ws.week_number as "weekNumber", ws.starts_at as "startsAt", ws.ends_at as "endsAt", ws.timezone, ws.status, ws.version, ws.recording_consent_state as "recordingConsentState", ce.recurrence_rule as "recurrenceRule", ce.recurrence_series_id::text as "recurrenceSeriesId" from workshop_session ws join cohort c on c.id = ws.cohort_id left join calendar_entry ce on ce.id = ws.calendar_entry_id where ws.id = $1::uuid and c.workspace_id = $2::uuid`, [sessionId, workspaceId]);
     const row = result.rows[0];
     if (!row) throw new ApiError('SESSION_NOT_FOUND', 404);
-    if (row.ownerId !== auth.userId) return Response.json({ session: { id: row.id, cohortId: row.cohortId, weekNumber: row.weekNumber, startsAt: row.startsAt, endsAt: row.endsAt, timezone: row.timezone, status: row.status, projection: 'team_summary' } });
+    const access = await loadWorkshopAccess(query, row.cohortId, workspaceId, auth.userId);
+    if (!access) throw new ApiError('SESSION_NOT_FOUND', 404);
+    if (!access.isOwner) return Response.json({ session: { id: row.id, cohortId: row.cohortId, weekNumber: row.weekNumber, startsAt: row.startsAt, endsAt: row.endsAt, timezone: row.timezone, status: row.status, projection: 'team_summary' } });
     return Response.json({ session: row });
   });
 }
@@ -39,6 +42,7 @@ export async function PATCH(request: Request, context: Context) {
       if (target.ownerId !== auth.userId) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
       if (body.status !== undefined) {
         if (typeof body.status !== 'string' || !['planned', 'ready', 'in_progress', 'completed', 'cancelled'].includes(body.status)) throw new ApiError('SESSION_STATUS_INVALID', 400);
+        assertSessionStatusTransition(target.status, body.status);
         if (body.status === 'cancelled') {
           const updated = await client.query(`update workshop_session set status = 'cancelled', version = version + 1 where id = $1::uuid and version::text = $2 returning id::text, status, version`, [sessionId, version]);
           if (updated.rowCount !== 1) throw new ApiError('VERSION_CONFLICT', 409);

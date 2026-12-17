@@ -33,22 +33,30 @@ test('editorial review route enforces tenant, independent reviewer, operation ve
   assert.match(shared, /waived: \[\]/u);
 });
 
-test('revision and delivery mutations stay blocked until the existing schema can support optimistic locking and idempotency', async () => {
-  const [schema, deliveries, deliveryDetail, revisions] = await Promise.all([
+test('revision and delivery mutations require optimistic locking, idempotency and audit', async () => {
+  const [schema, editorialSchema, deliveries, deliveryDetail, revisions] = await Promise.all([
     read('002_calendar_workshop_delivery.sql'),
+    read('010_editorial_chain.sql'),
     read('src/app/api/works/[workId]/deliveries/route.ts'),
     read('src/app/api/works/[workId]/deliveries/[deliveryId]/route.ts'),
     read('src/app/api/works/[workId]/reviews/[reviewId]/revisions/route.ts'),
   ]);
   const revisionDefinition = schema.slice(schema.indexOf('create table revision_round'), schema.indexOf('create table deliverable_definition'));
   const deliveryDefinition = schema.slice(schema.indexOf('create table delivery_event'), schema.indexOf('alter table revision_round'));
-  assert.doesNotMatch(revisionDefinition, /version\s+integer/u, 'revision_round has no optimistic-lock version');
-  assert.doesNotMatch(deliveryDefinition, /idempotency/u, 'delivery_event has no idempotency key');
-  assert.doesNotMatch(deliveryDefinition, /version\s+integer/u, 'delivery_event has no optimistic-lock version');
-  assert.match(deliveries, /DELIVERY_SCHEMA_VERSION_AND_IDEMPOTENCY_REQUIRED/u);
-  assert.match(deliveryDetail, /DELIVERY_SCHEMA_VERSION_AND_IDEMPOTENCY_REQUIRED/u);
+  assert.doesNotMatch(revisionDefinition, /version\s+integer/u, 'base revision schema remains migration-free');
+  assert.doesNotMatch(deliveryDefinition, /idempotency/u, 'base delivery schema remains migration-free');
+  assert.match(editorialSchema, /alter table revision_round[\s\S]*add column if not exists version integer/u);
+  assert.match(editorialSchema, /alter table delivery_event[\s\S]*add column if not exists version integer/u);
+  assert.match(editorialSchema, /add column if not exists idempotency_key/u);
+  assert.match(editorialSchema, /delivery_event_idempotency_idx/u);
+  assert.match(deliveries, /export async function POST/u);
+  assert.match(deliveries, /requireIdempotencyKey/u);
+  assert.match(deliveries, /DELIVERY_QUALITY_GATE_FAILED/u);
+  assert.match(deliveryDetail, /export async function PATCH/u);
+  assert.match(deliveryDetail, /VERSION_CONFLICT/u);
+  assert.match(deliveryDetail, /eb_audit\.append_event/u);
   assert.match(revisions, /select rr\.id/u);
-  assert.doesNotMatch(deliveries, /export async function POST/u);
-  assert.doesNotMatch(deliveryDetail, /export async function PATCH/u);
-  assert.doesNotMatch(revisions, /export async function PATCH/u);
+  assert.match(revisions, /export async function PATCH/u);
+  assert.match(revisions, /String\(current\.version\) !== version/u);
+  assert.match(revisions, /eb_audit\.append_event/u);
 });

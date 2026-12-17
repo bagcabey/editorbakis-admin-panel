@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from 'pg';
 
 let pool: Pool | null = null;
+let trustedPool: Pool | null = null;
 
 export type RequestDbContext = {
   userId: string;
@@ -22,6 +23,18 @@ export function getPool(): Pool {
   if (!connectionString) throw new Error('EDITORBAKIS_DATABASE_URL_REQUIRED');
   pool = new Pool({ connectionString, max: 10, idleTimeoutMillis: 10_000 });
   return pool;
+}
+
+function getTrustedPool(): Pool {
+  if (trustedPool) return trustedPool;
+  const applicationUrl = process.env.EDITORBAKIS_DATABASE_URL ?? process.env.DATABASE_URL;
+  const trustedUrl = process.env.EDITORBAKIS_TRUSTED_DATABASE_URL?.trim();
+  if (!trustedUrl) throw new Error('EDITORBAKIS_TRUSTED_DATABASE_URL_REQUIRED');
+  if (applicationUrl && trustedUrl === applicationUrl.trim()) {
+    throw new Error('TRUSTED_DATABASE_URL_MUST_DIFFER');
+  }
+  trustedPool = new Pool({ connectionString: trustedUrl, max: 4, idleTimeoutMillis: 10_000 });
+  return trustedPool;
 }
 
 export function getRequestDbContext(): RequestDbContext | null {
@@ -46,7 +59,9 @@ async function configureApplicationTransaction(client: PoolClient, context: Requ
 }
 
 async function configureTrustedTransaction(client: PoolClient): Promise<void> {
-  await client.query('set local role eb_owner');
+  const role = process.env.EDITORBAKIS_TRUSTED_DB_ROLE?.trim() || 'eb_owner';
+  if (role !== 'eb_owner') throw new Error('TRUSTED_DB_ROLE_NOT_ALLOWED');
+  await client.query(`set local role "${role}"`);
 }
 
 async function runTransaction<T>(trusted: boolean, callback: (client: PoolClient) => Promise<T>): Promise<T> {
@@ -58,7 +73,7 @@ async function runTransaction<T>(trusted: boolean, callback: (client: PoolClient
 
   if (!trusted && !getRequestDbContext()) throw new Error('DB_REQUEST_CONTEXT_REQUIRED');
 
-  const client = await getPool().connect();
+  const client = await (trusted ? getTrustedPool() : getPool()).connect();
   try {
     await client.query('begin');
     if (trusted) await configureTrustedTransaction(client);

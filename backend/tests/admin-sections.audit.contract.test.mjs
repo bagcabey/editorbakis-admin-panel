@@ -58,7 +58,7 @@ test('İşler, Ekip, Profilim ve Ayarlar frontend sözleşmeleri route sınırla
   );
   assert.match(invitationsRoute, /body\.email/);
   assert.match(invitationsRoute, /body\.role/);
-  assert.match(invitationsRoute, /requireRole\(context, workspaceId, \['admin', 'coordinator'\]\)/);
+  assert.match(invitationsRoute, /requireRole\(context, workspaceId, \['admin'\]\)/);
   assert.match(team, /Detaylar gizli/);
   assert.match(team, /await refresh\(\)/, 'davet sonrası ekip state yenilenmiyor');
 

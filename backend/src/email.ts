@@ -13,7 +13,7 @@ export type InvitationEmailResult = {
 };
 
 export class InvitationEmailError extends Error {
-  constructor(public readonly code: 'EMAIL_PROVIDER_NOT_CONFIGURED' | 'INVITATION_EMAIL_SEND_FAILED') {
+  constructor(public readonly code: 'EMAIL_PROVIDER_NOT_CONFIGURED' | 'INVITATION_EMAIL_SEND_FAILED' | 'INVITATION_ROLE_INVALID') {
     super(code);
   }
 }
@@ -29,12 +29,22 @@ type InvitationTransport = {
   }): Promise<{ messageId?: string }>;
 };
 
-const roleLabels: Record<string, string> = {
+export type InvitationRole = 'editor' | 'lead_editor' | 'admin';
+
+const roleLabels: Record<InvitationRole, string> = {
   editor: 'Editör',
   lead_editor: 'Baş editör',
-  coordinator: 'Koordinatör',
-  admin: 'Yönetici',
+  admin: 'CEO',
 };
+
+export function isInvitationRole(value: unknown): value is InvitationRole {
+  return value === 'editor' || value === 'lead_editor' || value === 'admin';
+}
+
+function invitationRoleLabel(role: string): string {
+  if (!isInvitationRole(role)) throw new InvitationEmailError('INVITATION_ROLE_INVALID');
+  return roleLabels[role];
+}
 
 function escapeHtml(value: string): string {
   return value
@@ -46,7 +56,7 @@ function escapeHtml(value: string): string {
 }
 
 export function invitationEmailBody(input: InvitationEmailInput): { subject: string; html: string; text: string } {
-  const roleLabel = roleLabels[input.role] ?? 'Editör';
+  const roleLabel = invitationRoleLabel(input.role);
   const safeUrl = escapeHtml(input.inviteUrl);
   const safeRole = escapeHtml(roleLabel);
   return {
@@ -90,8 +100,8 @@ function createSmtpTransport(): InvitationTransport {
 }
 
 export async function sendInvitationEmail(input: InvitationEmailInput, transport?: InvitationTransport): Promise<InvitationEmailResult> {
-  const config = readSmtpConfig();
   const body = invitationEmailBody(input);
+  const config = readSmtpConfig();
   const idempotencyKey = createHash('sha256').update(input.token).digest('hex');
   try {
     const info = await (transport ?? createSmtpTransport()).sendMail({

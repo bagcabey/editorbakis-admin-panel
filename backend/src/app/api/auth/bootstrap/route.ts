@@ -1,9 +1,11 @@
+import { assertSameOrigin } from '../../../../security/csrf.js';
 import { authErrorResponse, bootstrapUser, login, setSessionCookie } from '../../../../auth.js';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
+    assertSameOrigin(request);
     let body: { setupKey?: unknown; email?: unknown; password?: unknown; displayName?: unknown };
     try {
       body = await request.json() as { setupKey?: unknown; email?: unknown; password?: unknown; displayName?: unknown };
