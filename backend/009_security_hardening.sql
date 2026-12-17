@@ -200,7 +200,7 @@ do $$
 declare
   table_name text;
 begin
-  foreach table_name in array['incident_timeline', 'incident_evidence'] loop
+  foreach table_name in array array['incident_timeline', 'incident_evidence'] loop
     execute format('drop trigger if exists %I on public.%I', table_name || '_append_only', table_name);
     execute format(
       'create trigger %I before update or delete on public.%I for each row execute function public.deny_incident_append_only()',

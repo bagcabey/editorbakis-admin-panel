@@ -100,6 +100,15 @@ try {
       applied_at timestamptz not null default now()
     )
   `);
+  // schema_migration was created by the initial runner before trusted-role
+  // switching existed.  Normalize its owner while still on the login role,
+  // then run all schema work as the intentional owner role.
+  await client.query('alter table public.schema_migration owner to eb_owner');
+  // The schema objects are intentionally owned by eb_owner.  The Neon
+  // unpooled connection is the trusted migration connection, but its login
+  // role is not itself the application owner.  Switch explicitly before any
+  // application DDL so migrations match trusted runtime transactions.
+  await client.query('set role "eb_owner"');
 
   const appliedRows = await client.query(
     'select filename, checksum from schema_migration order by applied_at asc, filename asc',

@@ -281,7 +281,21 @@ begin
   if current_user not in ('eb_owner', 'eb_migrator') then
     execute format('revoke eb_owner from %I', current_user);
   end if;
-  revoke eb_owner from eb_app;
+  -- Neon does not grant the trusted owner role ADMIN OPTION over itself.
+  -- Only issue the membership cleanup when the migration principal actually
+  -- has that authority; the role boundary is already enforced by the role
+  -- attributes and the trusted runtime transaction guard.
+  if exists (
+    select 1
+      from pg_auth_members m
+      join pg_roles granted_role on granted_role.oid = m.roleid
+      join pg_roles member_role on member_role.oid = m.member
+     where granted_role.rolname = 'eb_owner'
+       and member_role.rolname = current_user
+       and m.admin_option
+  ) then
+    revoke eb_owner from eb_app;
+  end if;
 end
 $$;
 
