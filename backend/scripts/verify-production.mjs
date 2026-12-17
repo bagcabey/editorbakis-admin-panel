@@ -22,11 +22,16 @@ const migrationFiles = [
   '015_workshop_followups.sql',
   '016_catalog_admin_operations.sql',
   '017_membership_privacy_hardening.sql',
+  '018_editorial_access_hardening.sql',
 ];
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const backendDirectory = join(here, '..');
-const databaseUrl = process.env.EDITORBAKIS_DATABASE_URL;
+const databaseUrl = process.env.EDITORBAKIS_DATABASE_URL ?? process.env.DATABASE_URL;
+const trustedDatabaseUrl = process.env.EDITORBAKIS_TRUSTED_DATABASE_URL
+  ?? process.env.DATABASE_URL_UNPOOLED
+  ?? process.env.POSTGRES_URL_NON_POOLING
+  ?? process.env.POSTGRES_URL_UNPOOLED;
 const requiredEnvironment = [
   ['DATABASE_URL', process.env.DATABASE_URL],
   ['EDITORBAKIS_DATABASE_URL', databaseUrl],
@@ -34,7 +39,7 @@ const requiredEnvironment = [
   ['EDITORBAKIS_OIDC_AUDIENCE', process.env.EDITORBAKIS_OIDC_AUDIENCE],
   ['EDITORBAKIS_OIDC_JWKS_URL', process.env.EDITORBAKIS_OIDC_JWKS_URL],
   ['EDITORBAKIS_DATA_ENCRYPTION_KEY', process.env.EDITORBAKIS_DATA_ENCRYPTION_KEY],
-  ['EDITORBAKIS_TRUSTED_DATABASE_URL', process.env.EDITORBAKIS_TRUSTED_DATABASE_URL],
+  ['trusted database URL (EDITORBAKIS_TRUSTED_DATABASE_URL or Neon unpooled URL)', trustedDatabaseUrl],
   ['EDITORBAKIS_MIGRATOR_DATABASE_URL', process.env.EDITORBAKIS_MIGRATOR_DATABASE_URL],
   ['EDITORBAKIS_APP_ORIGIN', process.env.EDITORBAKIS_APP_ORIGIN],
   ['EDITORBAKIS_SMOKE_URL', process.env.EDITORBAKIS_SMOKE_URL],

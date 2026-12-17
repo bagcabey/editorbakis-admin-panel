@@ -28,7 +28,15 @@ export function getPool(): Pool {
 function getTrustedPool(): Pool {
   if (trustedPool) return trustedPool;
   const applicationUrl = process.env.EDITORBAKIS_DATABASE_URL ?? process.env.DATABASE_URL;
-  const trustedUrl = process.env.EDITORBAKIS_TRUSTED_DATABASE_URL?.trim();
+  // Neon/Vercel exposes the non-pooled owner connection as DATABASE_URL_UNPOOLED.
+  // An explicit trusted URL still wins; the fallback keeps the deployed app
+  // usable without copying a database secret into a second Vercel variable.
+  const trustedUrl = (
+    process.env.EDITORBAKIS_TRUSTED_DATABASE_URL
+    ?? process.env.DATABASE_URL_UNPOOLED
+    ?? process.env.POSTGRES_URL_NON_POOLING
+    ?? process.env.POSTGRES_URL_UNPOOLED
+  )?.trim();
   if (!trustedUrl) throw new Error('EDITORBAKIS_TRUSTED_DATABASE_URL_REQUIRED');
   if (applicationUrl && trustedUrl === applicationUrl.trim()) {
     throw new Error('TRUSTED_DATABASE_URL_MUST_DIFFER');
