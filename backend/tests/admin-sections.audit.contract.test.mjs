@@ -28,10 +28,11 @@ function payloadKeys(source, pattern) {
 }
 
 test('İşler, Ekip, Profilim ve Ayarlar frontend sözleşmeleri route sınırlarıyla uyumlu', async () => {
-  const [frontend, worksRoute, teamRoute, invitationsRoute, profileRoute, authMeRoute, authLogoutRoute] = await Promise.all([
+  const [frontend, worksRoute, teamRoute, memberRoute, invitationsRoute, profileRoute, authMeRoute, authLogoutRoute] = await Promise.all([
     readFile(appPath, 'utf8'),
     readFile(apiPath('works', 'route.ts'), 'utf8'),
     readFile(apiPath('team', 'route.ts'), 'utf8'),
+    readFile(apiPath('team', 'members', '[memberId]', 'route.ts'), 'utf8'),
     readFile(apiPath('team', 'invitations', 'route.ts'), 'utf8'),
     readFile(apiPath('profile', 'route.ts'), 'utf8'),
     readFile(apiPath('auth', 'me', 'route.ts'), 'utf8'),
@@ -60,6 +61,16 @@ test('İşler, Ekip, Profilim ve Ayarlar frontend sözleşmeleri route sınırla
   assert.match(invitationsRoute, /body\.role/);
   assert.match(invitationsRoute, /requireRole\(context, workspaceId, \['admin'\]\)/);
   assert.match(team, /Detaylar gizli/);
+  assert.match(team, /ÜYELİK YÖNETİMİ/);
+  assert.match(team, /updateMember/);
+  assert.match(team, /removeMember/);
+  assert.match(team, /member\.id !== data\.user\.id/);
+  assert.match(memberRoute, /export async function PATCH/);
+  assert.match(memberRoute, /export async function DELETE/);
+  assert.match(memberRoute, /requireRole\(context, workspaceId, \['admin'\]\)/);
+  assert.match(memberRoute, /SELF_MEMBER_CHANGE_NOT_ALLOWED/);
+  assert.match(memberRoute, /SELF_MEMBER_REMOVE_NOT_ALLOWED/);
+  assert.match(memberRoute, /LAST_ADMIN_REQUIRED/);
   assert.match(team, /await refresh\(\)/, 'davet sonrası ekip state yenilenmiyor');
 
   const profilePayload = payloadKeys(profile, /JSON\.stringify\(\{([^}]*)\}\)/).sort();

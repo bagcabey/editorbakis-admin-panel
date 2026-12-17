@@ -183,3 +183,7 @@ select:disabled {
 .row-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
 .notification-error { color: #9d493e; font-size: .8rem; }
 @media (max-width: 720px) { .progress-row { grid-template-columns: 1fr; gap: 10px; } .row-actions { justify-content: flex-start; } }
+
+.member-foot .row-actions { width: 100%; margin-top: 10px; justify-content: flex-start; }
+.member-foot .row-actions select { min-width: 124px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; color: var(--ink); background: #fff; font-size: 10px; }
+.member-foot .row-actions select:focus { border-color: var(--plum); outline: 0; box-shadow: 0 0 0 3px var(--plum-soft); }
