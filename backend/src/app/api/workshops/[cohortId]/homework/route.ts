@@ -51,7 +51,7 @@ function selectHomework(): string {
                  ha.updated_at as "updatedAt"
             from homework_assignment ha
             join weekly_plan wp on wp.id = ha.weekly_plan_id
-            join student_record sr on sr.id = ha.student_id
+            join eb_security.student_workshop_safe sr on sr.id = ha.student_id
            where wp.cohort_id = $1::uuid
              and ($2::uuid is null or ha.weekly_plan_id = $2::uuid)
            order by wp.week_number, ha.created_at, ha.id`;
@@ -131,7 +131,7 @@ export async function POST(request: Request, context: Context) {
       if (plan.rows[0].status === 'closed') throw new ApiError('WEEKLY_PLAN_CLOSED', 409);
       const student = await client.query<{ id: string }>(
         `select sr.id::text
-           from student_record sr
+           from eb_security.student_workshop_safe sr
            join cohort c on c.id = sr.cohort_id
           where sr.id = $1::uuid and sr.cohort_id = $2::uuid
             and sr.status <> 'withdrawn' and c.workspace_id = $3::uuid and c.owner_id = $4::uuid`,

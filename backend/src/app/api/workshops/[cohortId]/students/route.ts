@@ -47,12 +47,12 @@ export async function POST(request: Request, context: Context) {
       const replay = await client.query<{ resource_id: string | null }>(`select eb_audit.find_replay_resource($1::uuid, $2::uuid, $3, 'student.created')::text as resource_id`, [workspaceId, auth.userId, correlation]);
       if (replay.rows[0]?.resource_id) {
         const sameCohortStudent = await client.query(
-          'select id::text from student_record where id = $1::uuid and cohort_id = $2::uuid',
+          'select id::text from eb_security.student_workshop_safe where id = $1::uuid and cohort_id = $2::uuid',
           [replay.rows[0].resource_id, cohortId],
         );
         if (sameCohortStudent.rows[0]) return { id: replay.rows[0].resource_id, replayed: true };
       }
-      const existing = await client.query('select id::text from student_record where id = $1::uuid and cohort_id = $2::uuid', [studentId, cohortId]);
+      const existing = await client.query('select id::text from eb_security.student_workshop_safe where id = $1::uuid and cohort_id = $2::uuid', [studentId, cohortId]);
       if (existing.rows[0]) return { id: studentId, replayed: true };
       const student = await client.query<{ id: string; opaque_ref: string; status: string }>('insert into student_record (id, cohort_id, opaque_ref, display_name_ciphertext, guardian_ref) values ($1::uuid, $2::uuid, $3, $4, $5) returning id::text, opaque_ref, status', [studentId, cohortId, randomUUID(), encryptText(displayName), guardianRef || null]);
       await client.query(`select eb_audit.append_event($1::uuid, $2::uuid, 'student.created', 'student_record', $3::uuid, true, 'WORKSHOP_OWNER', $4::text[], $5)`, [workspaceId, auth.userId, studentId, ['displayName', 'guardianRef'], correlation]);

@@ -62,7 +62,7 @@ function consentSelect(): string {
                  cr.revoked_at as "revokedAt", cr.revoked_by::text as "revokedBy",
                  cr.version::text as version, cr.updated_at as "updatedAt"
             from consent_record cr
-            join student_record sr on sr.id = cr.student_id
+            join eb_security.student_workshop_safe sr on sr.id = cr.student_id
             join cohort c on c.id = sr.cohort_id
            where c.id = $1::uuid and c.workspace_id = $2::uuid
              and ($3::uuid is null or sr.id = $3::uuid)
@@ -103,7 +103,7 @@ export async function POST(request: Request, context: Context) {
     const result = await withTransaction(async (client) => {
       const student = await client.query<{ id: string }>(
         `select sr.id::text
-           from student_record sr
+           from eb_security.student_workshop_safe sr
            join cohort c on c.id = sr.cohort_id
           where sr.id = $1::uuid and c.id = $2::uuid and c.workspace_id = $3::uuid
             and c.owner_id = $4::uuid and sr.status <> 'withdrawn'`,

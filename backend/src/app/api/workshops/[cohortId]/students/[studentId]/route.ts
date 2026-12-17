@@ -35,7 +35,7 @@ export async function PATCH(request: Request, context: Context) {
     const version = requireVersion(body.version);
     if (body.status !== undefined && !['active', 'paused', 'withdrawn', 'completed'].includes(String(body.status))) throw new ApiError('STUDENT_STATUS_INVALID', 400);
     const result = await withTransaction(async (client) => {
-      const owner = await client.query<{ owner_id: string }>('select c.owner_id::text from student_record sr join cohort c on c.id = sr.cohort_id where sr.id = $1::uuid and sr.cohort_id = $2::uuid and c.workspace_id = $3::uuid', [studentId, cohortId, workspaceId]);
+      const owner = await client.query<{ owner_id: string }>('select c.owner_id::text from eb_security.student_workshop_safe sr join cohort c on c.id = sr.cohort_id where sr.id = $1::uuid and sr.cohort_id = $2::uuid and c.workspace_id = $3::uuid', [studentId, cohortId, workspaceId]);
       if (!owner.rows[0]) throw new ApiError('STUDENT_NOT_FOUND', 404);
       if (owner.rows[0].owner_id !== auth.userId) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
       const displayName = typeof body.displayName === 'string' && body.displayName.trim() ? encryptText(body.displayName.trim()) : null;

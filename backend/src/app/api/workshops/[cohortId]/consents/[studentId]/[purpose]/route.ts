@@ -36,7 +36,7 @@ const selectConsent = `select cr.id::text, cr.student_id::text as "studentId", s
   cr.purpose, cr.state, cr.retain_until as "retainUntil", cr.policy_version as "policyVersion",
   cr.recorded_at as "recordedAt", cr.recorded_by::text as "recordedBy", cr.revoked_at as "revokedAt",
   cr.revoked_by::text as "revokedBy", cr.version::text as version, cr.updated_at as "updatedAt"
-from consent_record cr join student_record sr on sr.id = cr.student_id join cohort c on c.id = sr.cohort_id
+from consent_record cr join eb_security.student_workshop_safe sr on sr.id = cr.student_id join cohort c on c.id = sr.cohort_id
 where cr.student_id = $1::uuid and cr.purpose = $2 and c.id = $3::uuid and c.workspace_id = $4::uuid`;
 
 function project(row: ConsentRow, detailed: boolean) {

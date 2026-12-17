@@ -41,7 +41,7 @@ const assignmentSelect = `select ha.id::text,
   (select hs.status from homework_submission hs where hs.homework_assignment_id = ha.id order by hs.attempt_number desc, hs.created_at desc limit 1) as "latestSubmissionStatus",
   exists (select 1 from homework_submission hs join feedback_entry fe on fe.homework_submission_id = hs.id where hs.homework_assignment_id = ha.id and fe.visibility = 'student_visible') as "feedbackReady",
   ha.version::text as version, ha.created_at as "createdAt", ha.updated_at as "updatedAt"
-from homework_assignment ha join weekly_plan wp on wp.id = ha.weekly_plan_id join student_record sr on sr.id = ha.student_id
+from homework_assignment ha join weekly_plan wp on wp.id = ha.weekly_plan_id join eb_security.student_workshop_safe sr on sr.id = ha.student_id
 where ha.id = $1::uuid and wp.cohort_id = $2::uuid`;
 
 function project(row: AssignmentRow, detailed: boolean) {

@@ -29,6 +29,12 @@ const migrationFiles = [
   '017_membership_privacy_hardening.sql',
   '018_editorial_access_hardening.sql',
   '019_student_owner_detail_version.sql',
+  '020_student_workshop_safe.sql',
+  '021_admin_security_rbac.sql',
+  '022_authors_tasks.sql',
+  '023_approvals_reports.sql',
+  '024_self_service_finance_documents_leave.sql',
+  '025_collaboration_notifications.sql',
 ];
 
 test('Vercel build is migration-free and migration guard is fail-closed', async () => {

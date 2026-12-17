@@ -18,7 +18,7 @@ async function assertWeeklyPlanCanClose(client: WorkshopDbClient, cohortId: stri
   const result = await client.query<{ missing_attendance: boolean; missing_homework: boolean; missing_feedback: boolean }>(`
     with active_students as (
       select id
-        from student_record
+        from eb_security.student_workshop_safe
        where cohort_id = $1::uuid
          and status <> 'withdrawn'
     ), active_sessions as (

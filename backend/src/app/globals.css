@@ -169,3 +169,17 @@ select:disabled {
     animation-iteration-count: 1 !important;
   }
 }
+
+/* Operations modules */
+.toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 18px; }
+.toolbar input { flex: 1 1 260px; min-width: 220px; }
+.toolbar select { min-width: 180px; }
+.progress-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 220px); gap: 18px; align-items: center; min-width: 0; }
+.progress-row > div:first-child { min-width: 0; }
+.progress-row small, .notification-error { display: block; margin-top: 5px; }
+.progress-row .progress { display: grid; grid-template-columns: minmax(70px, 1fr) auto; gap: 8px; align-items: center; }
+.progress-row .progress > span { display: block; height: 8px; border-radius: 999px; background: var(--line, #ded6cc); overflow: hidden; }
+.progress-row .progress i { display: block; height: 100%; border-radius: inherit; background: var(--plum, #653c60); }
+.row-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.notification-error { color: #9d493e; font-size: .8rem; }
+@media (max-width: 720px) { .progress-row { grid-template-columns: 1fr; gap: 10px; } .row-actions { justify-content: flex-start; } }

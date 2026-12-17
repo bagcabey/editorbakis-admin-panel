@@ -27,7 +27,7 @@ export async function GET(request: Request, context: Context) {
       select a.id::text, a.session_id::text as "sessionId", a.student_id::text as "studentId",
              a.status, a.corrected_reason as "correctedReason", a.version, a.updated_at as "updatedAt"
         from attendance a
-        join student_record sr on sr.id = a.student_id
+        join eb_security.student_workshop_safe sr on sr.id = a.student_id
        where a.session_id = $1::uuid and sr.cohort_id = $2::uuid and sr.status <> 'withdrawn'
        order by a.student_id
     `, [sessionId, cohortId]);
@@ -58,7 +58,7 @@ export async function POST(request: Request, context: Context) {
                 , sr.status as "studentStatus"
          from cohort c
          join workshop_session ws on ws.cohort_id = c.id
-         join student_record sr on sr.cohort_id = c.id
+         join eb_security.student_workshop_safe sr on sr.cohort_id = c.id
          where c.id = $1::uuid and c.workspace_id = $2::uuid
            and ws.id = $3::uuid and sr.id = $4::uuid`,
         [cohortId, workspaceId, sessionId, studentId],
