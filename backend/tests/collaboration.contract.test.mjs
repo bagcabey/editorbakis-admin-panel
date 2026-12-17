@@ -31,3 +31,15 @@ test('collaboration API keeps thread members scoped and messages member-only', a
   assert.match(messages, /MESSAGE_BODY_INVALID/u);
   assert.match(messages, /enqueue_thread_message_notifications/u);
 });
+
+test('announcement acknowledgements are tenant-scoped, auditable, and admin-readable', async () => {
+  const migration = await read('026_announcement_reads.sql');
+  const route = await read('src/app/api/collaboration/announcements/[announcementId]/read/route.ts');
+  assert.match(migration, /create table public\.collaboration_announcement_read/u);
+  assert.match(migration, /force row level security/u);
+  assert.match(migration, /user_id = eb_security\.request_user_id/u);
+  assert.match(migration, /has_workspace_role/u);
+  assert.match(route, /withAuthenticatedRequest/u);
+  assert.match(route, /on conflict \(workspace_id, announcement_id, user_id\)/u);
+  assert.match(route, /announcement\.read/u);
+});

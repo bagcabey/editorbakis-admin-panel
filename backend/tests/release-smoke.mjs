@@ -35,6 +35,7 @@ const migrationFiles = [
   '023_approvals_reports.sql',
   '024_self_service_finance_documents_leave.sql',
   '025_collaboration_notifications.sql',
+  '026_announcement_reads.sql',
 ];
 
 test('Vercel build is migration-free and migration guard is fail-closed', async () => {
