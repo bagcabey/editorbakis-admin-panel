@@ -15,13 +15,12 @@ export async function GET(request: Request, context: Context) {
       `select id from eb_security.workspace_workshop_summary where id = $1::text`,
       [cohortId],
     );
-    const result = await query<{ id: string; opaque_ref: string; display_name_ciphertext: Buffer; guardian_ref: string | null; status: string; version: string; owner_id: string }>(`select sr.id::text, sr.opaque_ref, sr.display_name_ciphertext, sr.guardian_ref, sr.status, sr.xmin::text as version, c.owner_id::text from student_record sr join cohort c on c.id = sr.cohort_id where sr.id = $1::uuid and sr.cohort_id = $2::uuid and c.workspace_id = $3::uuid`, [studentId, cohortId, workspaceId]);
+    const result = await query<{ id: string; opaque_ref: string; display_name_ciphertext: Buffer; guardian_ref: string | null; status: string; version: string }>(`select id::text, opaque_ref, display_name_ciphertext, guardian_ref, status, version from eb_security.student_owner_detail where id = $1::uuid and cohort_id = $2::uuid`, [studentId, cohortId]);
     const student = result.rows[0];
     if (!student) {
       if (visibleCohort.rows[0]) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
       throw new ApiError('STUDENT_NOT_FOUND', 404);
     }
-    if (student.owner_id !== auth.userId) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
     return Response.json({ student: { id: student.id, opaqueRef: student.opaque_ref, displayName: decryptText(student.display_name_ciphertext), guardianRef: student.guardian_ref, status: student.status, version: student.version } });
   });
 }

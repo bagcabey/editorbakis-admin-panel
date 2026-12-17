@@ -56,6 +56,7 @@ const migrationFiles = [
   '016_catalog_admin_operations.sql',
   '017_membership_privacy_hardening.sql',
   '018_editorial_access_hardening.sql',
+  '019_student_owner_detail_version.sql',
 ];
 // PostgreSQL'in belgelenmiş iki-int advisory lock imzası; hash fonksiyonuna bağlı değildir.
 const migrationLock = 'select pg_advisory_lock(1986325075, 1)';

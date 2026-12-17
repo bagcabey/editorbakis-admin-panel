@@ -23,6 +23,7 @@ const migrationFiles = [
   '016_catalog_admin_operations.sql',
   '017_membership_privacy_hardening.sql',
   '018_editorial_access_hardening.sql',
+  '019_student_owner_detail_version.sql',
 ];
 
 const here = fileURLToPath(new URL('.', import.meta.url));

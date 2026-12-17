@@ -54,11 +54,13 @@ test('workshop route contract keeps student-sensitive fields owner-only', async 
   assert.match(planDetail, /xmin::text = \$6/);
   assert.match(students, /cohort\.owner_id !== auth\.userId\) throw new ApiError\('WORKSHOP_OWNER_REQUIRED', 403\)/);
   assert.match(students, /decryptText\(student\.display_name_ciphertext\)/);
-  assert.match(students, /from student_record where cohort_id = \$1::uuid order by created_at/);
+  assert.match(students, /from eb_security\.student_owner_detail where cohort_id = \$1::uuid order by created_at/);
+  assert.match(students, /version/);
   assert.doesNotMatch(students, /where cohort_id = \$1::uuid and status <> \\'withdrawn\\'/);
   assert.match(students, /count\(\*\) filter \(where status <> \\'withdrawn\\'\) over\s*\(\s*\)::int as student_count/);
   assert.match(students, /studentCount: result\.rows\[0\]\?\.student_count \?\? 0/);
-  assert.match(studentDetail, /student\.owner_id !== auth\.userId\) throw new ApiError\('WORKSHOP_OWNER_REQUIRED', 403\)/);
+  assert.match(studentDetail, /from eb_security\.student_owner_detail where id = \$1::uuid and cohort_id = \$2::uuid/);
+  assert.match(studentDetail, /if \(visibleCohort\.rows\[0\]\) throw new ApiError\('WORKSHOP_OWNER_REQUIRED', 403\)/);
   assert.match(planDetail, /plan\.ownerId !== auth\.userId\) throw new ApiError\('WORKSHOP_OWNER_REQUIRED', 403\)/);
   assert.match(sessions, /Atölye oturumu · Hafta/);
   assert.doesNotMatch(sessions, /\$\{cohort\.title\}/);

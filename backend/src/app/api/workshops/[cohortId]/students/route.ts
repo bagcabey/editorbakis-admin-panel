@@ -18,7 +18,7 @@ export async function GET(request: Request, context: Context) {
     const cohort = await cohortOwner(cohortId, workspaceId);
     if (!cohort) throw new ApiError('WORKSHOP_NOT_FOUND', 404);
     if (cohort.owner_id !== auth.userId) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
-    const result = await query<{ id: string; opaque_ref: string; display_name_ciphertext: Buffer; guardian_ref: string | null; status: string; version: string; student_count: number }>('select id::text, opaque_ref, display_name_ciphertext, guardian_ref, status, xmin::text as version, count(*) filter (where status <> \'withdrawn\') over ()::int as student_count from student_record where cohort_id = $1::uuid order by created_at', [cohortId]);
+    const result = await query<{ id: string; opaque_ref: string; display_name_ciphertext: Buffer; guardian_ref: string | null; status: string; version: string; student_count: number }>('select id::text, opaque_ref, display_name_ciphertext, guardian_ref, status, version, count(*) filter (where status <> \'withdrawn\') over ()::int as student_count from eb_security.student_owner_detail where cohort_id = $1::uuid order by created_at', [cohortId]);
     return Response.json({
       students: result.rows.map((student) => ({ id: student.id, opaqueRef: student.opaque_ref, displayName: decryptText(student.display_name_ciphertext), guardianRef: student.guardian_ref, status: student.status, version: student.version })),
       studentCount: result.rows[0]?.student_count ?? 0,

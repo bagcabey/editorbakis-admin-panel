@@ -182,6 +182,11 @@ test('calendar/workshop ownership, safe projections, conflict, timezone, version
     assert.equal(ownerStudents.body.students.length, 1);
     assert.equal(ownerStudents.body.students[0].id, student.body.student.id);
 
+    const peerStudents = await request(api.baseUrl, peerToken, `/api/workshops/${cohortId}/students`);
+    assert.equal(peerStudents.response.status, 403, JSON.stringify(peerStudents.body));
+    assert.equal(peerStudents.body.error, 'WORKSHOP_OWNER_REQUIRED');
+    assert.doesNotMatch(JSON.stringify(peerStudents.body), /Gizli Öğrenci|guardian-private-ref|opaqueRef|studentId/);
+
     const ownerWorkshopAfterStudent = await request(api.baseUrl, ownerToken, `/api/workshops/${cohortId}`);
     assert.equal(ownerWorkshopAfterStudent.response.status, 200, JSON.stringify(ownerWorkshopAfterStudent.body));
     assert.equal(ownerWorkshopAfterStudent.body.workshop.studentCount, 1);
