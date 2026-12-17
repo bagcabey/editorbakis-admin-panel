@@ -611,6 +611,12 @@ select:focus-visible,
 .tab-list button { flex: 0 0 auto; min-height: 34px; padding: 7px 10px; border: 0; border-radius: 6px; color: var(--soft); background: transparent; font-size: 11px; font-weight: 700; white-space: nowrap; }
 .tab-list button:hover, .tab-list button.active { color: var(--dark); background: var(--yellow); }
 .blocked-state { border: 1px dashed #c8a7bd; color: var(--plum); background: var(--plum-soft); }
+.resource-state-error { align-items: flex-start; padding: 14px 16px; }
+.resource-state-error > div { min-width: 0; display: grid; gap: 4px; }
+.resource-state-error b { color: #6d2926; font-size: 12px; }
+.resource-state-error span:not(.state-mark), .resource-state-error small { display: block; color: #7f4a47; font-size: 11px; line-height: 1.45; }
+.resource-state-error small { color: #96625f; }
+.resource-state-loading { border: 1px dashed var(--line); border-radius: 10px; background: rgba(255,253,249,.56); }
 
 .empty, .table-empty { min-height: 150px; justify-content: center; padding: 34px 24px; }
 .empty b, .table-empty b { font-size: 15px; }
