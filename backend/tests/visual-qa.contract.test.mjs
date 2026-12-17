@@ -33,7 +33,9 @@ test('görsel QA: iş ve atölye audit sekmeleri kullanıcıya sunulmalı', () =
 
 test('görsel QA: hata durumları sistem blokajı için bağlam ve aksiyon sözleşmesi taşımalı', () => {
   assert.match(resourceState, /if \(error\)[\s\S]*?className="[^"]*resource-state-error/s, 'ResourceState hata için özel blokaj görünümü kullanmıyor');
-  assert.match(resourceState, /Yeniden dene/s, 'ResourceState hata durumunda retry aksiyonu sunmuyor');
+  assert.match(resourceState, /<button[^>]+type="button"[^>]+className="[^"]*state-retry[^\"]*"/s, 'ResourceState hata durumunda retry düğmesi sunmuyor');
+  assert.match(resourceState, />Yeniden dene<\/button>/s, 'retry düğmesinin görünen etiketi eksik');
+  assert.match(resourceState, /state-retry[\s\S]*window\.location\.reload\(\)/s, 'retry düğmesi ekranı yeniden yüklemiyor');
 });
 
 test('görsel QA: dar ekran responsive kuralları yatay sayfa taşmasını engellemeli', () => {

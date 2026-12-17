@@ -620,6 +620,7 @@ select:focus-visible,
 .resource-state-error b { color: #6d2926; font-size: 12px; }
 .resource-state-error span:not(.state-mark), .resource-state-error small { display: block; color: #7f4a47; font-size: 11px; line-height: 1.45; }
 .resource-state-error small { color: #96625f; }
+.resource-state-error .state-retry { justify-self: start; min-height: 38px; margin-top: 5px; padding: 8px 12px; color: var(--ink); background: var(--surface); }
 .resource-state-loading { border: 1px dashed var(--line); border-radius: 10px; background: rgba(255,253,249,.56); }
 
 .empty, .table-empty { min-height: 150px; justify-content: center; padding: 34px 24px; }
