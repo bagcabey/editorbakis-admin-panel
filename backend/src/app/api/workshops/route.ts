@@ -4,6 +4,44 @@ import { assertAllowedFields, busyCalendarKinds, optionalUuid, requestId, requir
 
 export const dynamic = 'force-dynamic';
 
+type WorkshopCatalogRow = {
+  id: string;
+  code: string;
+  canonical_name: string;
+  domain: string;
+  item_kind: string;
+  data_class: string;
+};
+
+const defaultWorkshopServiceByKind: Record<string, string> = {
+  adult: 'education.group_five',
+  child: 'education.children_workshop',
+  one_to_one: 'education.one_to_one',
+};
+
+function normalizeWorkshopServiceCodes(value: unknown, kind: string): string[] {
+  if (value === undefined) return [defaultWorkshopServiceByKind[kind]!];
+  if (!Array.isArray(value) || value.length < 1 || value.length > 10) throw new ApiError('WORKSHOP_SERVICE_INVALID', 400);
+  const codes = value.map((item) => typeof item === 'string' ? item.trim() : '').filter(Boolean);
+  if (codes.length !== value.length || new Set(codes).size !== codes.length || codes.some((code) => !/^education\.[a-z0-9]+(?:[._-][a-z0-9]+)+$/.test(code))) {
+    throw new ApiError('WORKSHOP_SERVICE_INVALID', 400);
+  }
+  return codes;
+}
+
+async function loadWorkshopServices(client: { query: <T = unknown>(text: string, values?: unknown[]) => Promise<{ rows: T[] }> }, serviceCodes: string[]): Promise<WorkshopCatalogRow[]> {
+  const result = await client.query<WorkshopCatalogRow>(
+    `select id::text, code, canonical_name, domain, item_kind, data_class::text
+       from service_catalog_item
+      where active = true and publicly_selectable = true and code = any($1::text[])`,
+    [serviceCodes],
+  );
+  if (result.rows.length !== serviceCodes.length || result.rows.some((item) => item.domain !== 'education' || item.item_kind !== 'education_program')) {
+    throw new ApiError('WORKSHOP_SERVICE_INVALID', 400);
+  }
+  return serviceCodes.map((code) => result.rows.find((item) => item.code === code)!);
+}
+
 async function assertNoScheduleConflict(client: { query: Function }, workspaceId: string, ownerId: string, startsAt: string, endsAt: string) {
   const result = await client.query(`select id::text from calendar_entry where workspace_id = $1::uuid and owner_id = $2::uuid and status <> 'cancelled' and event_kind = any($3::text[]) and starts_at < $4::timestamptz and ends_at > $5::timestamptz limit 1`, [workspaceId, ownerId, busyCalendarKinds, endsAt, startsAt]);
   if (result.rows[0]) throw new ApiError('CALENDAR_CONFLICT', 409);
@@ -52,7 +90,7 @@ async function loadCohortSummary(client: { query: Function }, cohortId: string, 
 
 export async function GET(request: Request) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
-  const result = await query(`select c.id::text, c.title as "safeLabel", c.age_band as "programClass", c.capacity, to_char(c.starts_on, 'YYYY-MM-DD') as "startsOn", case when c.ends_on is null then null else to_char(c.ends_on, 'YYYY-MM-DD') end as "endsOn", c.timezone, c.status, c.location, c.description, c.xmin::text as version, c.owner_id::text as "ownerId", au.display_name as "ownerName", count(distinct ws.id) filter (where ws.status <> 'cancelled')::int as "sessionCount", case when c.owner_id = $2::uuid then count(distinct sr.id) filter (where sr.status <> 'withdrawn')::int else null end as "studentCount", c.owner_id = $2::uuid as "canManage" from cohort c join app_user au on au.id = c.owner_id left join eb_security.student_workshop_safe sr on sr.cohort_id = c.id left join workshop_session ws on ws.cohort_id = c.id where c.workspace_id = $1::uuid group by c.id, au.display_name order by c.starts_on desc`, [workspaceId, context.userId]);
+  const result = await query(`select c.id::text, c.title as "safeLabel", c.age_band as "programClass", c.capacity, to_char(c.starts_on, 'YYYY-MM-DD') as "startsOn", case when c.ends_on is null then null else to_char(c.ends_on, 'YYYY-MM-DD') end as "endsOn", c.timezone, c.status, c.location, c.description, c.xmin::text as version, c.owner_id::text as "ownerId", au.display_name as "ownerName", coalesce(jsonb_agg(distinct jsonb_build_object('code', sci.code, 'name', coalesce(cs.catalog_snapshot->>'name', sci.canonical_name))) filter (where cs.catalog_item_id is not null and cs.status = 'active'), '[]'::jsonb) as services, count(distinct ws.id) filter (where ws.status <> 'cancelled')::int as "sessionCount", case when c.owner_id = $2::uuid then count(distinct sr.id) filter (where sr.status <> 'withdrawn')::int else null end as "studentCount", c.owner_id = $2::uuid as "canManage" from cohort c join app_user au on au.id = c.owner_id left join cohort_service cs on cs.cohort_id = c.id left join service_catalog_item sci on sci.id = cs.catalog_item_id left join eb_security.student_workshop_safe sr on sr.cohort_id = c.id left join workshop_session ws on ws.cohort_id = c.id where c.workspace_id = $1::uuid group by c.id, au.display_name order by c.starts_on desc`, [workspaceId, context.userId]);
     return Response.json({ workshops: result.rows.map((workshop) => workshop.canManage
       ? { ...workshop, projection: 'owner_detail' }
       : {
@@ -62,6 +100,7 @@ export async function GET(request: Request) {
           endsOn: workshop.endsOn,
           timezone: workshop.timezone,
           status: workshop.status,
+          services: workshop.services,
           sessionCount: workshop.sessionCount,
           projection: 'team_summary',
         }) });
@@ -71,10 +110,11 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
     const body = await parseJson(request);
-    assertAllowedFields(body, ['id', 'title', 'kind', 'ageBand', 'location', 'description', 'startsOn', 'endsOn', 'timezone', 'capacity', 'firstSessionAt', 'weeks', 'durationMinutes']);
+    assertAllowedFields(body, ['id', 'title', 'kind', 'ageBand', 'location', 'description', 'startsOn', 'endsOn', 'timezone', 'capacity', 'firstSessionAt', 'weeks', 'durationMinutes', 'serviceCodes']);
     const title = typeof body.title === 'string' ? body.title.trim() : '';
     const kind = body.kind === undefined ? 'adult' : body.kind;
     if (kind !== 'child' && kind !== 'adult' && kind !== 'one_to_one') throw new ApiError('WORKSHOP_KIND_INVALID', 400);
+    const serviceCodes = normalizeWorkshopServiceCodes(body.serviceCodes, kind);
     const location = optionalTextField(body.location, 'location', 240);
     const description = optionalTextField(body.description, 'description', 5000);
     const startsOn = typeof body.startsOn === 'string' ? body.startsOn : '';
@@ -98,9 +138,17 @@ export async function POST(request: Request) {
       }
       const existing = await client.query<{ id: string; title: string; location: string | null; description: string | null }>(`select id::text, title, location, description from cohort where id = $1::uuid and workspace_id = $2::uuid and owner_id = $3::uuid`, [cohortId, workspaceId, context.userId]);
       if (existing.rows[0]) return { ...existing.rows[0], replayed: true };
+      const catalog = await loadWorkshopServices(client, serviceCodes);
       const template = await client.query<{ id: string }>('select id::text from program_template where workspace_id = $1::uuid and kind = $2 and active = true order by created_at limit 1', [workspaceId, kind]);
       const templateId = template.rows[0]?.id ?? (await client.query<{ id: string }>('insert into program_template (workspace_id, title, kind, timezone) values ($1::uuid, $2, $3, $4) returning id::text', [workspaceId, title, kind, timezone])).rows[0]!.id;
       await client.query('insert into cohort (id, workspace_id, program_template_id, owner_id, title, age_band, location, description, capacity, starts_on, ends_on, timezone) values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, $9, $10::date, $11::date, $12)', [cohortId, workspaceId, templateId, context.userId, title, ageBand || null, location, description, capacity, startsOn, endsOn, timezone]);
+      for (const item of catalog) {
+        await client.query(
+          `insert into cohort_service (cohort_id, catalog_item_id, catalog_snapshot)
+           values ($1::uuid, $2::uuid, $3::jsonb)`,
+          [cohortId, item.id, JSON.stringify({ code: item.code, name: item.canonical_name, domain: item.domain, kind: item.item_kind, dataClass: item.data_class })],
+        );
+      }
       const scheduleRequested = Object.prototype.hasOwnProperty.call(body, 'firstSessionAt') || Object.prototype.hasOwnProperty.call(body, 'weeks') || Object.prototype.hasOwnProperty.call(body, 'durationMinutes');
       const first = typeof body.firstSessionAt === 'string' ? body.firstSessionAt : null;
       const weeks = Number(body.weeks ?? 0);
@@ -116,7 +164,7 @@ export async function POST(request: Request) {
           await client.query('update workshop_session set calendar_entry_id = $1::uuid where id = $2::uuid', [calendar.rows[0]!.id, session.rows[0]!.id]);
         }
       }
-      await client.query(`select eb_audit.append_event($1::uuid, $2::uuid, 'workshop.created', 'cohort', $3::uuid, true, 'WORKSHOP_OWNER', $4::text[], $5)`, [workspaceId, context.userId, cohortId, ['title', 'kind', 'location', 'description', 'startsOn', 'endsOn', 'capacity', 'schedule'], correlation]);
+      await client.query(`select eb_audit.append_event($1::uuid, $2::uuid, 'workshop.created', 'cohort', $3::uuid, true, 'WORKSHOP_OWNER', $4::text[], $5)`, [workspaceId, context.userId, cohortId, ['title', 'kind', 'serviceCodes', 'location', 'description', 'startsOn', 'endsOn', 'capacity', 'schedule'], correlation]);
       return { id: cohortId, title, location, description, replayed: false };
     });
     return Response.json({ workshop: result }, { status: result.replayed ? 200 : 201, ...(result.replayed ? { headers: { 'idempotent-replay': 'true' } } : {}) });

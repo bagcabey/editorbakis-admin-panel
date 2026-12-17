@@ -73,7 +73,7 @@ export async function GET(request: Request) {
       query(`
         select id::text, code, canonical_name as "name", domain, item_kind as "kind", data_class as "dataClass"
         from service_catalog_item
-        where active = true and domain = 'editorial' and data_class in ('internal', 'manuscript')
+        where active = true
         order by domain, canonical_name
       `),
       query(`

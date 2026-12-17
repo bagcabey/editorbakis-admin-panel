@@ -64,6 +64,7 @@ const migrationFiles = [
   '024_self_service_finance_documents_leave.sql',
   '025_collaboration_notifications.sql',
   '026_announcement_reads.sql',
+  '027_workshop_service_catalog.sql',
 ];
 // PostgreSQL'in belgelenmiş iki-int advisory lock imzası; hash fonksiyonuna bağlı değildir.
 const migrationLock = 'select pg_advisory_lock(1986325075, 1)';

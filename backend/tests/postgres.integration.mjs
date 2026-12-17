@@ -37,6 +37,7 @@ const migrationFiles = [
   '024_self_service_finance_documents_leave.sql',
   '025_collaboration_notifications.sql',
   '026_announcement_reads.sql',
+  '027_workshop_service_catalog.sql',
 ];
 const securityTables = [
   'workspace_membership',
@@ -57,6 +58,7 @@ const securityTables = [
   'access_grant',
   'program_template',
   'cohort',
+  'cohort_service',
   'student_record',
   'workshop_session',
   'weekly_plan',
