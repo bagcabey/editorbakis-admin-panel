@@ -704,6 +704,23 @@ function OperationalModule({ title, eyebrow, description, data, navigate, action
 }
 
 function EnhancedShell({ view, navigate, data, onLogout, notificationsOpen, setNotificationsOpen, children }: { view: View; navigate: (next: View, id?: string) => void; data: Data; onLogout: () => void; notificationsOpen: boolean; setNotificationsOpen: (open: boolean) => void; children: React.ReactNode }) {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  useEffect(() => {
+    setSidebarOpen(false);
+  }, [view]);
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSidebarOpen(false);
+    };
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [sidebarOpen]);
   const admin = isWorkspaceAdmin(data.user, data.workspaceId);
   const groups: { label: string; items: [View, IconName, string][] }[] = [
     { label: 'Çalışma alanı', items: [['home', 'dashboard', 'Çalışma masası'], ['my-work', 'works', 'Bana ait işler'], ['works', 'works', 'Tüm işler'], ['authors', 'profile', 'Yazarlar'], ['tasks', 'check', 'Görevler']] },
@@ -713,7 +730,7 @@ function EnhancedShell({ view, navigate, data, onLogout, notificationsOpen, setN
     { label: 'Benim alanım', items: [['earnings', 'works', 'Kazançlarım'], ['leave', 'calendar', 'İzin & uygunluk'], ['documents', 'works', 'Belgelerim'], ['notifications', 'bell', 'Bildirimler'], ['profile', 'profile', 'Profilim'], ['settings', 'settings', 'Ayarlar']] },
   ];
   const avatarSrc = `/api/profile?asset=avatar&v=${data.profile?.version ?? 0}`;
-  return <div className="app-shell"><aside className="sidebar"><Logo /><div className="sidebar-groups">{groups.map((group) => <div className="sidebar-group" key={group.label}><div className="sidebar-caption">{group.label}</div><nav aria-label={group.label}>{group.items.map(([key, icon, label]) => <button key={key} className={view === key ? 'active' : ''} aria-current={view === key ? 'page' : undefined} onClick={() => navigate(key)}><Icon name={icon} size={17} />{label}{key === 'works' && <small>canlı</small>}</button>)}</nav></div>)}</div><div className="sidebar-bottom"><div className="security-note"><Icon name="lock" size={17} /><p><b>Sınırları belli</b><br />Her editör yalnızca kendi iş, takvim ve atölyesini değiştirir.</p></div><button className="user-chip" onClick={() => navigate('profile')}><AvatarDisplay displayName={data.user.displayName} src={avatarSrc} size="small" /><span><b>{data.user.displayName}</b><small>{data.user.email}</small></span><Icon name="chevron-right" size={16} /></button><button className="logout" onClick={onLogout}>Oturumu kapat</button></div></aside><main className="main-area"><header className="topbar"><div><span className="crumb">Editör Bakış <b>/</b> ortak çalışma alanı</span><span className="top-date">{zonedDateLabel(new Date(), data.profile?.timezone, false)}</span></div><div className="top-actions"><button className={`icon-button ${notificationsOpen ? 'active' : ''}`} aria-label="Bildirimleri aç" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(!notificationsOpen)}><Icon name="bell" size={17} /><span className="notification-dot" /></button><button className="button button-soft" onClick={() => navigate('profile')}>Profilim</button></div><NotificationCenter open={notificationsOpen} onClose={() => setNotificationsOpen(false)} /></header><div className="content">{children}</div></main></div>;
+  return <div className="app-shell">{sidebarOpen && <button className="sidebar-backdrop" aria-label="Menüyü kapat" onClick={() => setSidebarOpen(false)} />}<aside className={`sidebar ${sidebarOpen ? 'is-open' : ''}`}><Logo /><div className="sidebar-groups">{groups.map((group) => <div className="sidebar-group" key={group.label}><div className="sidebar-caption">{group.label}</div><nav aria-label={group.label}>{group.items.map(([key, icon, label]) => <button key={key} className={view === key ? 'active' : ''} aria-current={view === key ? 'page' : undefined} onClick={() => { navigate(key); setSidebarOpen(false); }}><Icon name={icon} size={17} />{label}{key === 'works' && <small>canlı</small>}</button>)}</nav></div>)}</div><div className="sidebar-bottom"><div className="security-note"><Icon name="lock" size={17} /><p><b>Sınırları belli</b><br />Her editör yalnızca kendi iş, takvim ve atölyesini değiştirir.</p></div><button className="user-chip" onClick={() => { navigate('profile'); setSidebarOpen(false); }}><AvatarDisplay displayName={data.user.displayName} src={avatarSrc} size="small" /><span><b>{data.user.displayName}</b><small>{data.user.email}</small></span><Icon name="chevron-right" size={16} /></button><button className="logout" onClick={onLogout}>Oturumu kapat</button></div></aside><main className="main-area"><header className="topbar"><button className="mobile-menu-button" aria-label="Menüyü aç" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><Icon name="dashboard" size={17} /><span>Menü</span></button><div><span className="crumb">Editör Bakış <b>/</b> ortak çalışma alanı</span><span className="top-date">{zonedDateLabel(new Date(), data.profile?.timezone, false)}</span></div><div className="top-actions"><button className={`icon-button ${notificationsOpen ? 'active' : ''}`} aria-label="Bildirimleri aç" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(!notificationsOpen)}><Icon name="bell" size={17} /><span className="notification-dot" /></button><button className="button button-soft" onClick={() => navigate('profile')}>Profilim</button></div><NotificationCenter open={notificationsOpen} onClose={() => setNotificationsOpen(false)} /></header><div className="content">{children}</div></main></div>;
 }
 
 function EnhancedHome({ data, navigate }: { data: Data; navigate: (next: View, id?: string) => void }) {
@@ -724,8 +741,8 @@ function EnhancedHome({ data, navigate }: { data: Data; navigate: (next: View, i
 }
 
 function ResourceState({ loading, error, children }: { loading: boolean; error?: string; children: React.ReactNode }) {
-  if (loading) return <div className="empty compact" role="status"><b>Veri yükleniyor…</b><span>Yetki ve güncel kayıt doğrulanıyor.</span></div>;
-  if (error) return <div className="form-error" role="alert">{error}</div>;
+  if (loading) return <div className="empty compact resource-state resource-state-loading" role="status" aria-busy="true"><span className="state-mark state-mark-loading" aria-hidden="true" /><b>Veri yükleniyor…</b><span>Yetki ve güncel kayıt doğrulanıyor.</span></div>;
+  if (error) return <div className="form-error resource-state resource-state-error" role="alert"><span className="state-mark" aria-hidden="true">!</span><span>{error}</span></div>;
   return <>{children}</>;
 }
 
