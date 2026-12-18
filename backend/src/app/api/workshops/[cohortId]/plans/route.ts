@@ -1,6 +1,6 @@
 import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../db.js';
-import { assertAllowedFields, requestId, requireUuid } from '../../_shared.js';
+import { assertAllowedFields, assertWorkshopNotArchived, requestId, requireUuid } from '../../_shared.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string }> };
@@ -31,9 +31,10 @@ export async function POST(request: Request, context: Context) {
     if (idempotency && idempotency.length > 200) throw new ApiError('IDEMPOTENCY_KEY_INVALID', 400);
     const correlation = idempotency ?? requestId(request);
     const result = await withTransaction(async (client) => {
-      const cohort = await client.query<{ owner_id: string }>('select owner_id::text from cohort where id = $1::uuid and workspace_id = $2::uuid', [cohortId, workspaceId]);
+      const cohort = await client.query<{ owner_id: string; status: string }>('select owner_id::text, status::text as status from cohort where id = $1::uuid and workspace_id = $2::uuid', [cohortId, workspaceId]);
       if (!cohort.rows[0]) throw new ApiError('WORKSHOP_NOT_FOUND', 404);
       if (cohort.rows[0].owner_id !== auth.userId) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
+      assertWorkshopNotArchived(cohort.rows[0].status);
       if (idempotency) await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [idempotency]);
       const replay = await client.query<{ resource_id: string | null }>(`select eb_audit.find_replay_resource($1::uuid, $2::uuid, $3, 'weekly_plan.created')::text as resource_id`, [workspaceId, auth.userId, correlation]);
       if (replay.rows[0]?.resource_id) return { kind: 'success' as const, id: replay.rows[0].resource_id, weekNumber, objective, replayed: true };

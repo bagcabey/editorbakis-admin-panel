@@ -41,6 +41,8 @@ test('Slice A migration is registered, tenant-bound, and append-only', async () 
   assert.match(runner, /MIGRATOR_DATABASE_URL_MUST_DIFFER/u);
   assert.match(verifier, /EDITORBAKIS_TRUSTED_DATABASE_URL/u);
   assert.match(verifier, /EDITORBAKIS_APP_ORIGIN/u);
+  assert.match(verifier, /applicationTables/u);
+  assert.match(verifier, /APPLICATION_RLS_OR_OWNER_INVALID/u);
 
   assert.match(db, /EDITORBAKIS_TRUSTED_DATABASE_URL/u);
   assert.match(db, /DATABASE_URL_UNPOOLED/u);

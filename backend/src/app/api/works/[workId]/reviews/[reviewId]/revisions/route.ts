@@ -2,6 +2,7 @@ import { ApiError, correlationId, parseJson, withAuthenticatedRequest } from '..
 import { query, withTransaction } from '../../../../../../../db.js';
 import { hasRole } from '../../../../../../../auth.js';
 import { assertAllowedFields, optionalDecisionNote, requireDecisionNote, requireUuid, requireVersion } from '../../_shared.js';
+import { assertWorkNotArchived } from '../../../../_editorial.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ workId: string; reviewId: string }> };
@@ -73,11 +74,12 @@ export async function PATCH(request: Request, context: Context) {
         serviceOwnerId: string | null;
         primaryEditorId: string | null;
         assigneeId: string | null;
+        projectStatus: string;
       }>(
         `select rr.id::text as id, rr.version, rr.status, ps.id::text as "serviceId",
                 r.requested_by::text as "requestedBy", r.reviewer_id::text as "reviewerId",
                 ps.owner_id::text as "serviceOwnerId", p.primary_editor_id::text as "primaryEditorId",
-                po.assignee_id::text as "assigneeId"
+                po.assignee_id::text as "assigneeId", p.status::text as "projectStatus"
            from revision_round rr
            join project_service ps on ps.id = rr.project_service_id
            join project_operation po on po.project_service_id = ps.id
@@ -93,6 +95,7 @@ export async function PATCH(request: Request, context: Context) {
       const elevated = hasRole(auth, workspaceId, ['admin']);
       const related = [current.requestedBy, current.reviewerId, current.serviceOwnerId, current.primaryEditorId, current.assigneeId].includes(auth.userId);
       if (!elevated && !related) throw new ApiError('REVISION_OPERATOR_REQUIRED', 403);
+      assertWorkNotArchived(current.projectStatus);
       if (String(current.version) !== version) throw new ApiError('VERSION_CONFLICT', 409);
       const allowed: Record<string, string[]> = {
         requested: ['in_progress', 'resolved'],

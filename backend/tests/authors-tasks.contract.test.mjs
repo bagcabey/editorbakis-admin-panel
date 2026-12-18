@@ -25,28 +25,42 @@ test('authors migration keeps relationship data tenant-scoped and contact data p
 });
 
 test('authors routes expose a role-gated CRUD surface with optimistic versioning', async () => {
-  const [collection, detail] = await Promise.all([
+  const [collection, detail, restore] = await Promise.all([
     read('src/app/api/authors/route.ts'),
     read('src/app/api/authors/[authorId]/route.ts'),
+    read('src/app/api/authors/[authorId]/restore/route.ts'),
   ]);
-  for (const source of [collection, detail]) {
+  for (const source of [collection, detail, restore]) {
     assert.match(source, /withAuthenticatedRequest/u);
-    assert.match(source, /eb_security\.workspace_author_summary/u);
     assert.match(source, /assertAllowedFields/u);
-    assert.match(source, /email:\s*row\.email/u);
-    assert.match(source, /phone:\s*row\.phone/u);
-    assert.doesNotMatch(source, /privateNotes:\s*row\.private_notes/u);
-    assert.doesNotMatch(source, /select[^`]*private_notes/u);
   }
+  assert.match(collection, /eb_security\.workspace_author_summary/u);
+  assert.match(collection, /email:\s*row\.email/u);
+  assert.match(collection, /phone:\s*row\.phone/u);
+  assert.doesNotMatch(collection, /privateNotes:\s*row\.private_notes/u);
+  assert.doesNotMatch(collection, /select[^`]*private_notes/u);
+  assert.match(detail, /email:\s*row\.email/u);
+  assert.match(detail, /phone:\s*row\.phone/u);
+  assert.doesNotMatch(detail, /privateNotes:\s*row\.private_notes/u);
+  assert.doesNotMatch(detail, /select[^`]*private_notes/u);
   assert.match(collection, /requireRole\(context, workspaceId, \['admin', 'lead_editor'\]\)/u);
   assert.match(collection, /author\.created/u);
   assert.match(collection, /privateNotes/u);
   assert.match(detail, /UUID_PATTERN/u);
   assert.match(detail, /workspace_author_work_summary/u);
-  assert.match(detail, /VERSION_REQUIRED/u);
+  assert.match(detail, /requireVersion\(body\.version\)/u);
   assert.match(detail, /VERSION_CONFLICT/u);
   assert.match(detail, /author\.updated/u);
   assert.match(detail, /privateNotes/u);
+  assert.match(detail, /export async function DELETE/u);
+  assert.match(detail, /author\.archived/u);
+  assert.match(detail, /AUTHOR_NOT_ACTIVE/u);
+  assert.doesNotMatch(detail, /delete from author/u);
+  assert.match(restore, /export async function POST/u);
+  assert.match(restore, /author\.restored/u);
+  assert.match(restore, /AUTHOR_NOT_ARCHIVED/u);
+  assert.match(detail, /AUTHOR_ARCHIVED/u);
+  assert.match(collection, /AUTHOR_ALREADY_EXISTS/u);
 });
 
 test('my tasks is a disjoint assignee projection and reuses the guarded task mutation route', async () => {

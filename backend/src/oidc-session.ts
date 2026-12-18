@@ -13,6 +13,7 @@ type MembershipRow = {
   user_id: string;
   workspace_id: string;
   role: WorkspaceRole;
+  custom_role_id: string | null;
 };
 
 export function parseBearerToken(request: Request): string | null {
@@ -63,7 +64,8 @@ export class OidcSessionAuthenticator {
         select
           au.id::text as user_id,
           wm.workspace_id::text as workspace_id,
-          wm.role::text as role
+          wm.role::text as role,
+          wm.custom_role_id::text as custom_role_id
         from app_user au
         join workspace_membership wm on wm.user_id = au.id
         where au.external_subject = $1
@@ -79,6 +81,7 @@ export class OidcSessionAuthenticator {
       userId: row.user_id,
       workspaceId: row.workspace_id,
       role: row.role,
+      customRoleId: row.custom_role_id,
     }));
     return { userId: firstRow.user_id, memberships };
   }

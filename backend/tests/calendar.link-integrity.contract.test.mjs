@@ -36,6 +36,7 @@ test('C9-RLS-01 contract is fail-closed across SQL, POST, PATCH, and the real-DB
   assert.match(migration, /ag\.expires_at > now\(\)/u);
   assert.match(migration, /ag\.data_class = p_data_class/u);
   assert.match(migration, /p\.workspace_id = p_workspace_id/u);
+  assert.doesNotMatch(migration, /^\s*(?:begin|commit|rollback)\s*;\s*$/imu);
 
   assert.match(calendarRoute, /projectOperationId/u);
   assert.match(calendarRoute, /workshopSessionId/u);
@@ -48,6 +49,10 @@ test('C9-RLS-01 contract is fail-closed across SQL, POST, PATCH, and the real-DB
   assert.match(linkIntegration, /EDITORBAKIS_REQUIRE_POSTGRES_INTEGRATION/u);
   assert.match(linkIntegration, /C9-RLS-01 gerçek PostgreSQL kanıtı üretilemedi/u);
   assert.match(linkIntegration, /skip: false/u);
+  assert.match(linkIntegration, /rollback to savepoint/u);
+  assert.match(linkIntegration, /row-level security policy/u);
+  assert.match(linkIntegration, /client\.query\('rollback'\)\.catch\(\(\) => undefined\)/u);
+  assert.match(linkIntegration, /values \(\$1::uuid, \$2::uuid, \$3::uuid, \$4::uuid, \$5::text, 'team_summary'::text, \$6::text, \$7::timestamptz, \$8::timestamptz, 'Europe\/Istanbul'::text\)/u);
   assert.doesNotMatch(linkIntegration, /test\.todo/u);
   for (const releaseSource of [migrationRunner, productionVerifier, postgresGate]) {
     assert.match(releaseSource, /'006_calendar_link_integrity\.sql'/u);

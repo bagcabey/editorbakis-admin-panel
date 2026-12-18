@@ -27,17 +27,19 @@ test('UI regresyon matrisi: altı ana ekran form, hata ve boş durum sözleşmes
     workshops: section(frontend, 'function EnhancedWorkshops', 'export default function WorkspaceApp'),
     works: section(frontend, 'function EnhancedWorks', 'function EnhancedCalendar'),
     team: section(frontend, 'function Team', 'function Profile'),
+    catalog: section(frontend, 'function CatalogModule', 'function Team'),
     profile: section(frontend, 'function Profile', 'function Settings'),
     settings: section(frontend, 'function Settings', 'export default function WorkspaceApp'),
   };
 
   const expectations = [
-    ['Takvim formu', views.calendar, /\/api\/calendar/, /role="alert"/, /Kişisel takvim boş/, /Paylaşılan etkinlik yok/],
+    ['Takvim formu', views.calendar, /\/api\/calendar/, /role="alert"/, /Bu görünümde etkinlik yok/, /Paylaşılan etkinlik yok/],
     ['Atölyeler formu', views.workshops, /\/api\/workshops/, /canManage|owner/, /Atölye kaydı yok/, /form-error/],
     ['İşler formu', views.works, /\/api\/works/, /ServiceSelector|services/, /Henüz eser yok\./, /form-error/],
     ['Ekip formu', views.team, /\/api\/team\/invitations/, /type="email"/, /form-error/],
     ['Profil formu', views.profile, /\/api\/profile/, /Profil bulunamadı/, /Uygunluk tanımlanmadı\./, /form-success/],
     ['Ayarlar oturum akışı', views.settings, /onLogout/, /Güvenli çıkış/],
+    ['Hizmet kataloğu yönetimi', views.catalog, /\/api\/admin\/catalog|\/api\/works\/catalog/, /Yeni katalog kalemi/, /Katalog kalemi yok/, /form-error/],
   ];
 
   for (const [label, view, ...patterns] of expectations) {
@@ -49,6 +51,19 @@ test('UI regresyon matrisi: kaynakta console/debugger riski yok', async () => {
   const frontend = await readFile(join(sourceDirectory, 'workspace-app.tsx'), 'utf8');
   assert.doesNotMatch(frontend, /\bconsole\s*\./, 'workspace UI console çağrısı içeriyor');
   assert.doesNotMatch(frontend, /\bdebugger\b/, 'workspace UI debugger içeriyor');
+});
+
+test('UI regresyon matrisi: iş ve atölye arşiv/kurtarma görünümü sahiplik ve sürüm kilidini taşır', async () => {
+  const frontend = await readFile(join(sourceDirectory, 'workspace-app.tsx'), 'utf8');
+  const works = section(frontend, 'function EnhancedWorks', 'function EnhancedCalendar');
+  const workshops = section(frontend, 'function EnhancedWorkshops', 'export default function WorkspaceApp');
+  for (const [label, view, actions] of [
+    ['İşler', works, ['filter === \'archived\'', 'archiveWork', 'restoreWork', 'Arşivden geri al']],
+    ['Atölyeler', workshops, ['filter === \'archived\'', 'archiveWorkshop', 'restoreWorkshop', 'Arşivden geri al']],
+  ]) {
+    for (const action of actions) assert.match(view, new RegExp(action.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), `${label}: ${action} bulunamadı`);
+    assert.match(view, /version: detail\.(work|workshop)\.version/, `${label}: sürüm kilidi görünür değil`);
+  }
 });
 
 test('route contract regresyonu: tüm UI mutasyon route\'ları bilinmeyen alanı reddetmeli', async () => {

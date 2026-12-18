@@ -41,6 +41,7 @@ export type InvitationRegistration = {
   userId: string;
   workspaceId: string;
   role: WorkspaceRole;
+  customRoleId: string | null;
 };
 
 function authError(code: string): Error {
@@ -124,8 +125,8 @@ function readCookie(request: Request, name: string): string | null {
   return null;
 }
 
-function mapMemberships(rows: Array<{ user_id: string; workspace_id: string; role: WorkspaceRole }>): Membership[] {
-  return rows.map((row) => ({ userId: row.user_id, workspaceId: row.workspace_id, role: row.role }));
+function mapMemberships(rows: Array<{ user_id: string; workspace_id: string; role: WorkspaceRole; custom_role_id: string | null }>): Membership[] {
+  return rows.map((row) => ({ userId: row.user_id, workspaceId: row.workspace_id, role: row.role, customRoleId: row.custom_role_id }));
 }
 
 function buildContext(
@@ -159,10 +160,12 @@ export async function authenticateRequest(request: Request): Promise<AuthContext
     user_status: string;
     workspace_id: string;
     role: WorkspaceRole;
+    custom_role_id: string | null;
   }>(
     `
       select au.id::text as user_id, au.email, au.display_name, au.status::text as user_status,
-             wm.workspace_id::text as workspace_id, wm.role::text as role
+             wm.workspace_id::text as workspace_id, wm.role::text as role,
+             wm.custom_role_id::text as custom_role_id
       from auth_session s
       join app_user au on au.id = s.user_id
       join workspace_membership wm on wm.user_id = au.id
@@ -259,8 +262,9 @@ export async function login(emailInput: unknown, passwordInput: unknown, request
        values ($1::uuid, $2, now() + ($3 * interval '1 day'), $4, $5)`,
       [user.id, hashOpaqueToken(token), SESSION_TTL_DAYS, clientIp ? hashOpaqueToken(clientIp) : null, userAgent ? hashOpaqueToken(userAgent) : null],
     );
-    const membershipResult = await client.query<{ user_id: string; workspace_id: string; role: WorkspaceRole }>(
-      `select user_id::text, workspace_id::text, role::text
+    const membershipResult = await client.query<{ user_id: string; workspace_id: string; role: WorkspaceRole; custom_role_id: string | null }>(
+      `select user_id::text, workspace_id::text, role::text,
+              custom_role_id::text as custom_role_id
          from workspace_membership
         where user_id = $1::uuid and membership_status = 'active'
         order by created_at asc, id asc`,
@@ -367,18 +371,34 @@ export async function registerWithInvitation(input: {
 
   return withTrustedTransaction(async (client) => {
     await client.query('select pg_advisory_xact_lock(hashtext($1))', [`${EMAIL_LOCK_PREFIX}${email}`]);
-    const invitation = await client.query<{ id: string; workspace_id: string; role: WorkspaceRole }>(
-      `select id::text, workspace_id::text, role::text
-       from workspace_invitation
-       where token_hash = $1
-         and lower(email) = $2
-         and accepted_at is null
-         and expires_at > now()
-       for update`,
+    const invitation = await client.query<{
+      id: string;
+      workspace_id: string;
+      role: WorkspaceRole;
+      custom_role_id: string | null;
+      custom_role_code: string | null;
+      custom_role_active: boolean | null;
+    }>(
+      `select wi.id::text, wi.workspace_id::text, wi.role::text,
+              wi.custom_role_id::text as custom_role_id,
+              cr.code as custom_role_code,
+              cr.active as custom_role_active
+       from workspace_invitation wi
+       left join workspace_custom_role cr
+         on cr.id = wi.custom_role_id
+        and cr.workspace_id = wi.workspace_id
+       where wi.token_hash = $1
+         and lower(wi.email) = $2
+         and wi.accepted_at is null
+         and wi.expires_at > now()
+       for update of wi`,
       [inviteDigest, email],
     );
     const invitationRow = invitation.rows[0];
     if (!invitationRow) throw authError('INVITATION_INVALID_OR_EXPIRED');
+    if (invitationRow.custom_role_id && (!invitationRow.custom_role_active || !invitationRow.custom_role_code)) {
+      throw authError('INVITATION_CUSTOM_ROLE_UNAVAILABLE');
+    }
 
     const existing = await client.query('select id from app_user where lower(email) = $1 limit 1', [email]);
     if (existing.rows[0]) throw authError('EMAIL_ALREADY_EXISTS');
@@ -390,8 +410,9 @@ export async function registerWithInvitation(input: {
     );
     const userId = user.rows[0]!.id;
     await client.query(
-      `insert into workspace_membership (workspace_id, user_id, role) values ($1::uuid, $2::uuid, $3::workspace_role)`,
-      [invitationRow.workspace_id, userId, invitationRow.role],
+      `insert into workspace_membership (workspace_id, user_id, role, custom_role_id)
+       values ($1::uuid, $2::uuid, $3::workspace_role, $4::uuid)`,
+      [invitationRow.workspace_id, userId, invitationRow.role, invitationRow.custom_role_id],
     );
     await client.query(
       `insert into editor_profile (workspace_id, user_id, display_name, timezone) values ($1::uuid, $2::uuid, $3, 'Europe/Istanbul')`,
@@ -405,7 +426,7 @@ export async function registerWithInvitation(input: {
       [invitationRow.id],
     );
     if (accepted.rowCount !== 1) throw authError('INVITATION_INVALID_OR_EXPIRED');
-    return { userId, workspaceId: invitationRow.workspace_id, role: invitationRow.role };
+    return { userId, workspaceId: invitationRow.workspace_id, role: invitationRow.role, customRoleId: invitationRow.custom_role_id };
   });
 }
 
@@ -417,6 +438,7 @@ function authStatus(code: string): number {
   if (code === 'BOOTSTRAP_NOT_ALLOWED' || code === 'UNAUTHENTICATED') return 403;
   if (code === 'BOOTSTRAP_ALREADY_COMPLETE' || code === 'EMAIL_ALREADY_EXISTS') return 409;
   if (code === 'INVITATION_INVALID_OR_EXPIRED') return 410;
+  if (code === 'INVITATION_CUSTOM_ROLE_UNAVAILABLE') return 410;
   if (code === 'INVALID_CREDENTIALS') return 401;
   if (code === 'INVALID_BOOTSTRAP_INPUT' || code === 'PASSWORD_POLICY_INVALID' || code === 'INVALID_DISPLAY_NAME' || code === 'REGISTRATION_INPUT_INVALID' || code === 'INVALID_REQUEST_BODY') return 400;
   if (code === 'SESSION_TOKEN_INVALID' || code === 'INTERNAL_ERROR') return 500;

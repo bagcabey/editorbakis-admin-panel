@@ -3,9 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc -p tsconfig.domain.json",
+    "build": "npm run domain:build",
+    "domain:build": "tsc -p tsconfig.domain.json",
     "typecheck": "tsc -p tsconfig.domain.json --noEmit",
-    "test": "npm run build && node --test tests/*.mjs",
+    "test": "npm run domain:build && node --test tests/*.mjs",
     "migrate": "node scripts/migrate.mjs",
     "migrate:production": "node scripts/migrate.mjs",
     "dev": "next dev -p 4174",

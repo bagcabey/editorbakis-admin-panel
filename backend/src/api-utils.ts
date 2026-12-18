@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { authenticateRequest, hasRole, type AuthContext } from './auth.js';
 import { enterRequestDbContext, runWithRequestDbContext } from './db.js';
 import type { WorkspaceRole } from './types.js';
+import { hasWorkspacePermission, type SafeWorkspacePermission } from './security/workspace-permissions.js';
 
 const selectedWorkspaceByContext = new WeakMap<AuthContext, string>();
 
@@ -61,6 +62,16 @@ export function workspaceIdOf(context: AuthContext, requestedWorkspace?: string 
 
 export function requireRole(context: AuthContext, workspaceId: string, roles: WorkspaceRole[]): void {
   if (!hasRole(context, workspaceId, roles)) throw new ApiError('INSUFFICIENT_ROLE', 403);
+}
+
+export async function requirePermission(
+  context: AuthContext,
+  workspaceId: string,
+  permission: SafeWorkspacePermission,
+): Promise<void> {
+  if (!await hasWorkspacePermission(context, workspaceId, permission)) {
+    throw new ApiError('INSUFFICIENT_PERMISSION', 403);
+  }
 }
 
 export function correlationId(request: Request): string {

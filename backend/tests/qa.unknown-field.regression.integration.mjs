@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
+import { sameOriginHeaders } from './helpers/csrf-test.mjs';
 
 const databaseUrl = process.env.EDITORBAKIS_DATABASE_URL ?? process.env.DATABASE_URL;
 const integrationOptions = databaseUrl
@@ -17,13 +18,13 @@ function tokenHash(token) {
 }
 
 function requestFor(token, body, idempotencyKey) {
-  return new Request('http://local/api/workshops', {
+  return new Request('http://local.test/api/workshops', {
     method: 'POST',
-    headers: {
+    headers: sameOriginHeaders({
       cookie: `eb_session=${token}`,
       'content-type': 'application/json',
       'idempotency-key': idempotencyKey,
-    },
+    }),
     body: JSON.stringify(body),
   });
 }

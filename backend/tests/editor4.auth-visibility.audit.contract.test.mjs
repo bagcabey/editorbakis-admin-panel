@@ -27,7 +27,7 @@ test('Editör 4 auth and visibility flow has owner and redacted-summary gates', 
   assert.match(auth, /HttpOnly; SameSite=Lax/u);
   assert.match(auth, /cache-control', 'no-store'/u);
   assert.match(auth, /token_hash = \$1/u);
-  assert.match(auth, /lower\(email\) = \$2/u);
+  assert.match(auth, /lower\(email\) = \$[12]/u);
   assert.match(apiUtils, /runWithRequestDbContext/u);
   assert.match(apiUtils, /WORKSPACE_SELECTION_REQUIRED/u);
 
@@ -60,12 +60,12 @@ test('Editör 4 invitation registration binds token to normalized invite email a
   const invitationRoute = await source('src/app/api/team/invitations/route.ts');
 
   assert.match(registerRoute, /registerWithInvitation\(/u);
-  assert.match(auth, /token_hash = \$1[\s\S]*lower\(email\) = \$2/u);
+  assert.match(auth, /token_hash = \$1[\s\S]*lower\(wi\.email\) = \$2/u);
   assert.match(auth, /accepted_at is null[\s\S]*expires_at > now\(\)/u);
   assert.match(auth, /set accepted_at = now\(\)/u);
-  assert.match(invitationRoute, /assertAllowedFields\(body, \['email', 'role'\]\)/u);
+  assert.match(invitationRoute, /assertAllowedFields\(body, \['email', 'role', 'customRoleId', 'customRoleCode'\]\)/u);
   assert.match(invitationRoute, /randomBytes\(32\)/u);
-  assert.match(invitationRoute, /encode\(digest\(\$5, 'sha256'\), 'hex'\)/u);
+  assert.match(invitationRoute, /encode\(digest\(\$[56], 'sha256'\), 'hex'\)/u);
 });
 
 test('negative contract: coordinator cannot assign admin and legacy POST delegates to invitation flow', async () => {
@@ -76,9 +76,9 @@ test('negative contract: coordinator cannot assign admin and legacy POST delegat
   assert.doesNotMatch(legacyRoute, /hashPassword|insert into app_user|insert into workspace_membership|insert into editor_profile/iu);
   assert.match(legacyRoute, /POST as createInvitation.*invitations\/route\.js/u);
   assert.match(legacyRoute, /account fields must fail closed instead of being silently discarded/u);
-  assert.match(legacyRoute, /assertAllowedFields\(body, \['email', 'role'\]\)/u);
+  assert.match(legacyRoute, /assertAllowedFields\(body, \['email', 'role', 'customRoleId', 'customRoleCode'\]\)/u);
   assert.throws(
-    () => assertAllowedFields({ email: 'editor@example.test', role: 'editor', displayName: 'Legacy', password: 'secret' }, ['email', 'role']),
+    () => assertAllowedFields({ email: 'editor@example.test', role: 'editor', customRoleId: null, customRoleCode: null, displayName: 'Legacy', password: 'secret' }, ['email', 'role', 'customRoleId', 'customRoleCode']),
     (error) => error?.message === 'UNKNOWN_FIELD'
       && error?.status === 400
       && error?.details?.fields?.includes('displayName')

@@ -48,7 +48,7 @@ function optionalTextField(value: unknown, field: 'location' | 'description', ma
 }
 
 async function loadCohort(cohortId: string, workspaceId: string, userId: string) {
-  const result = await query(`select c.id::text, c.title, c.age_band as "ageBand", c.location, c.description, c.capacity, to_char(c.starts_on, 'YYYY-MM-DD') as "startsOn", case when c.ends_on is null then null else to_char(c.ends_on, 'YYYY-MM-DD') end as "endsOn", c.timezone, c.status, c.xmin::text as version, c.owner_id::text as "ownerId", au.display_name as "ownerName", coalesce((select jsonb_agg(jsonb_build_object('code', sci.code, 'name', coalesce(cs.catalog_snapshot->>'name', sci.canonical_name)) order by sci.sort_order, sci.canonical_name) from cohort_service cs join service_catalog_item sci on sci.id = cs.catalog_item_id where cs.cohort_id = c.id and cs.status = 'active'), '[]'::jsonb) as services, c.owner_id = $3::uuid as "canManage" from cohort c join app_user au on au.id = c.owner_id where c.id = $1::uuid and c.workspace_id = $2::uuid`, [cohortId, workspaceId, userId]);
+  const result = await query(`select c.id::text, c.title, c.age_band as "ageBand", c.location, c.description, c.capacity, to_char(c.starts_on, 'YYYY-MM-DD') as "startsOn", case when c.ends_on is null then null else to_char(c.ends_on, 'YYYY-MM-DD') end as "endsOn", c.timezone, c.status, c.version, c.owner_id::text as "ownerId", au.display_name as "ownerName", coalesce((select jsonb_agg(jsonb_build_object('code', sci.code, 'name', coalesce(cs.catalog_snapshot->>'name', sci.canonical_name)) order by sci.sort_order, sci.canonical_name) from cohort_service cs join service_catalog_item sci on sci.id = cs.catalog_item_id where cs.cohort_id = c.id and cs.status = 'active'), '[]'::jsonb) as services, c.owner_id = $3::uuid as "canManage" from cohort c join app_user au on au.id = c.owner_id where c.id = $1::uuid and c.workspace_id = $2::uuid`, [cohortId, workspaceId, userId]);
   if (result.rows[0]) return result.rows[0];
   const safe = await query(`
     select id, title, "ageBand", capacity,
@@ -110,12 +110,14 @@ export async function PATCH(request: Request, context: Context) {
     if (body.status !== undefined && !['planned', 'active', 'completed', 'archived'].includes(String(body.status))) throw new ApiError('WORKSHOP_STATUS_INVALID', 400);
     const correlation = requestId(request);
     const result = await withTransaction(async (client) => {
-      const ownership = await client.query('select 1 from cohort where id = $1::uuid and workspace_id = $2::uuid and owner_id = $3::uuid', [cohortId, workspaceId, auth.userId]);
+      const ownership = await client.query<{ status: string; version: number }>('select status::text, version from cohort where id = $1::uuid and workspace_id = $2::uuid and owner_id = $3::uuid', [cohortId, workspaceId, auth.userId]);
       if (!ownership.rows[0]) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
+      if (ownership.rows[0].status === 'archived') throw new ApiError('WORKSHOP_ARCHIVED', 409);
+      if (body.status === 'archived') throw new ApiError('WORKSHOP_ARCHIVE_USE_ACTION', 409);
       const catalog = serviceCodes ? await loadWorkshopServices(client, serviceCodes) : null;
       const replay = await client.query(`select eb_audit.find_replay_resource($1::uuid, $2::uuid, $3, 'workshop.updated', $4::uuid)::text as resource_id`, [workspaceId, auth.userId, correlation, cohortId]);
       if (replay.rows[0]?.resource_id) return loadCohort(cohortId, workspaceId, auth.userId);
-      const updated = await client.query(`update cohort set title = coalesce($1, title), age_band = coalesce($2, age_band), location = case when $3::boolean then $4 else location end, description = case when $5::boolean then $6 else description end, capacity = coalesce($7::integer, capacity), starts_on = coalesce($8::date, starts_on), ends_on = case when $9::boolean then $10::date else ends_on end, timezone = coalesce($11, timezone), status = coalesce($12, status) where id = $13::uuid and workspace_id = $14::uuid and owner_id = $15::uuid and xmin::text = $16 returning id::text`, [typeof body.title === 'string' && body.title.trim() ? body.title.trim() : null, typeof body.ageBand === 'string' ? body.ageBand : null, hasLocation, location, hasDescription, description, Number.isInteger(Number(body.capacity)) ? Number(body.capacity) : null, typeof body.startsOn === 'string' ? body.startsOn : null, Object.prototype.hasOwnProperty.call(body, 'endsOn'), typeof body.endsOn === 'string' && body.endsOn ? body.endsOn : null, typeof body.timezone === 'string' ? body.timezone : null, typeof body.status === 'string' ? body.status : null, cohortId, workspaceId, auth.userId, version]);
+      const updated = await client.query<{ id: string; version: number }>(`update cohort set title = coalesce($1, title), age_band = coalesce($2, age_band), location = case when $3::boolean then $4 else location end, description = case when $5::boolean then $6 else description end, capacity = coalesce($7::integer, capacity), starts_on = coalesce($8::date, starts_on), ends_on = case when $9::boolean then $10::date else ends_on end, timezone = coalesce($11, timezone), status = coalesce($12, status), version = version + 1, updated_at = now() where id = $13::uuid and workspace_id = $14::uuid and owner_id = $15::uuid and status <> 'archived' and version = $16 returning id::text, version`, [typeof body.title === 'string' && body.title.trim() ? body.title.trim() : null, typeof body.ageBand === 'string' ? body.ageBand : null, hasLocation, location, hasDescription, description, Number.isInteger(Number(body.capacity)) ? Number(body.capacity) : null, typeof body.startsOn === 'string' ? body.startsOn : null, Object.prototype.hasOwnProperty.call(body, 'endsOn'), typeof body.endsOn === 'string' && body.endsOn ? body.endsOn : null, typeof body.timezone === 'string' ? body.timezone : null, typeof body.status === 'string' ? body.status : null, cohortId, workspaceId, auth.userId, version]);
       if (updated.rowCount !== 1) throw new ApiError('VERSION_CONFLICT', 409);
       if (catalog) {
         await client.query('delete from cohort_service where cohort_id = $1::uuid', [cohortId]);
@@ -127,7 +129,7 @@ export async function PATCH(request: Request, context: Context) {
           );
         }
       }
-      await client.query(`select eb_audit.append_event($1::uuid, $2::uuid, 'workshop.updated', 'cohort', $3::uuid, true, 'WORKSHOP_OWNER', $4::text[], $5)`, [workspaceId, auth.userId, cohortId, ['title', 'ageBand', 'location', 'description', 'capacity', 'startsOn', 'endsOn', 'timezone', 'status', ...(catalog ? ['serviceCodes'] : [])], correlation]);
+      await client.query(`select eb_audit.append_event($1::uuid, $2::uuid, 'workshop.updated', 'cohort', $3::uuid, true, 'WORKSHOP_OWNER', $4::text[], $5, $6, $7)`, [workspaceId, auth.userId, cohortId, ['title', 'ageBand', 'location', 'description', 'capacity', 'startsOn', 'endsOn', 'timezone', 'status', ...(catalog ? ['serviceCodes'] : [])], correlation, version, updated.rows[0]!.version]);
       return loadCohort(cohortId, workspaceId, auth.userId);
     });
     return Response.json({ workshop: result });
@@ -140,9 +142,9 @@ export async function DELETE(request: Request, context: Context) {
     const version = requireVersion(new URL(request.url).searchParams.get('version') ?? request.headers.get('if-match')?.replace(/^W\/?"|"$/g, ''));
     const correlation = requestId(request);
     const result = await withTransaction(async (client) => {
-      const updated = await client.query(`update cohort set status = 'archived' where id = $1::uuid and workspace_id = $2::uuid and owner_id = $3::uuid and xmin::text = $4 returning id::text, status, xmin::text as version`, [cohortId, workspaceId, auth.userId, version]);
+      const updated = await client.query(`update cohort set archived_from_status = status, status = 'archived', version = version + 1, updated_at = now() where id = $1::uuid and workspace_id = $2::uuid and owner_id = $3::uuid and status <> 'archived' and version = $4 returning id::text, status, version`, [cohortId, workspaceId, auth.userId, version]);
       if (updated.rowCount !== 1) throw new ApiError('WORKSHOP_NOT_FOUND_OR_VERSION_CONFLICT', 409);
-      await client.query(`select eb_audit.append_event($1::uuid, $2::uuid, 'workshop.archived', 'cohort', $3::uuid, true, 'WORKSHOP_OWNER', $4::text[], $5)`, [workspaceId, auth.userId, cohortId, ['status'], correlation]);
+      await client.query(`select eb_audit.append_event($1::uuid, $2::uuid, 'workshop.archived', 'cohort', $3::uuid, true, 'WORKSHOP_OWNER', $4::text[], $5, $6, $7)`, [workspaceId, auth.userId, cohortId, ['status', 'archivedFromStatus'], correlation, Number(version), updated.rows[0]!.version]);
       return updated.rows[0];
     });
     return Response.json({ workshop: result });

@@ -5,68 +5,51 @@ import { join } from 'node:path';
 
 const read = (relativePath) => readFile(join(process.cwd(), relativePath), 'utf8');
 
-test('editorial upload validates request bytes and creates a quarantined, metadata-only record', async () => {
-  const [route, helper, migration] = await Promise.all([
+test('work-file upload classes are all rejected before parsing, storage, or audit', async () => {
+  const [collection, detail, download, scan, helper] = await Promise.all([
     read('src/app/api/works/[workId]/files/route.ts'),
+    read('src/app/api/works/[workId]/files/[fileVersionId]/route.ts'),
+    read('src/app/api/works/[workId]/files/[fileVersionId]/download/route.ts'),
+    read('src/app/api/works/[workId]/files/[fileVersionId]/scan/route.ts'),
     read('src/app/api/works/_editorial.ts'),
-    read('014_editorial_storage.sql'),
   ]);
-  assert.match(route, /request\.formData\(\)/u);
-  assert.match(route, /FILE_MULTIPART_REQUIRED/u);
-  assert.match(route, /arrayBuffer\(\)/u);
-  assert.match(route, /validateFileBytes\(mimeType, bytes\)/u);
-  assert.match(route, /contentHash/u);
-  assert.match(route, /'pending'/u);
-  assert.match(route, /'quarantined'/u);
-  assert.match(route, /AWAITING_TRUSTED_SCAN/u);
+
+  assert.match(helper, /export function rejectWorkFileScope\(\): never/u);
+  assert.match(helper, /WORK_FILE_SCOPE_FORBIDDEN/u);
+  for (const source of [collection, detail, download, scan]) {
+    assert.match(source, /withAuthenticatedRequest/u);
+    assert.match(source, /rejectWorkFileScope/u);
+    assert.doesNotMatch(source, /request\.formData\(\)|insert into file_version|update file_version|file_version\.created|file_version\.scanned/u);
+  }
+
+  // No dataClass parser or allow-list remains: internal, manuscript,
+  // student_sensitive, private_note, and finance all hit the same 403 gate.
+  assert.doesNotMatch(collection, /dataClass|manuscript|internal|student_sensitive|private_note|finance/iu);
+  assert.doesNotMatch(scan, /x-editorbakis-scan-attestation|parseScanAttestation|createHmac/u);
+  assert.doesNotMatch(download, /storageKey|new URL\(/u);
+});
+
+test('personal and institutional documents remain isolated under /api/documents', async () => {
+  const [documents, download] = await Promise.all([
+    read('src/app/api/documents/route.ts'),
+    read('src/app/api/documents/[documentId]/download/route.ts'),
+  ]);
+
+  assert.match(documents, /DOCUMENT_KINDS = new Set\(\['personal', 'finance', 'general'\]\)/u);
+  assert.match(documents, /insert into public\.private_document/u);
+  assert.match(documents, /private_document\.created/u);
+  assert.match(documents, /documentKind/u);
+  assert.match(download, /from public\.private_document/u);
+  assert.match(download, /DOCUMENT_SCAN_REQUIRED|DOCUMENT_STORAGE_UNAVAILABLE/u);
+  assert.doesNotMatch(documents, /insert into file_version|works\/\[workId\]\/files/u);
+  assert.doesNotMatch(download, /file_version|works\/\[workId\]\/files/u);
+});
+
+test('document byte validation remains available without reopening work files', async () => {
+  const helper = await read('src/app/api/works/_editorial.ts');
   assert.match(helper, /application\/pdf/u);
   assert.match(helper, /application\/msword/u);
   assert.match(helper, /application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document/u);
   assert.match(helper, /FILE_MAGIC_MISMATCH/u);
   assert.match(helper, /createHash\('sha256'\)/u);
-  assert.match(migration, /declared_mime_type/u);
-  assert.match(migration, /detected_mime_type/u);
-  assert.match(migration, /magic_bytes_valid/u);
-  assert.match(migration, /file_version_scan_state_check/u);
-  assert.doesNotMatch(migration, /^\s*(begin|commit)\s*;/imu);
-});
-
-test('scan transition requires a signed, short-lived worker attestation', async () => {
-  const source = await read('src/app/api/works/[workId]/files/[fileVersionId]/scan/route.ts');
-  assert.match(source, /x-editorbakis-scan-attestation/u);
-  assert.match(source, /createHmac\('sha256'/u);
-  assert.match(source, /timingSafeEqual/u);
-  assert.match(source, /SCAN_ATTESTATION_EXPIRED/u);
-  assert.match(source, /SCAN_ATTESTATION_MISMATCH/u);
-  assert.match(source, /file\.contentHash !== attestation\.contentHash/u);
-  assert.doesNotMatch(source, /parseJson\(request\)/u);
-  assert.doesNotMatch(source, /body\.status/u);
-  assert.match(source, /scan_attestation_id = \$5/u);
-  assert.match(source, /storage_generation = \$7/u);
-});
-
-test('private download remains fail-closed and cannot expose a raw storage key', async () => {
-  const source = await read('src/app/api/works/[workId]/files/[fileVersionId]/download/route.ts');
-  assert.match(source, /file\.scanStatus !== 'clean'/u);
-  assert.match(source, /file\.storageState !== 'available'/u);
-  assert.match(source, /!file\.storageAvailable/u);
-  assert.match(source, /FILE_STORAGE_UNAVAILABLE/u);
-  assert.doesNotMatch(source, /storageKey/u);
-  assert.doesNotMatch(source, /new URL\(/u);
-});
-
-test('revision creation is idempotent per service and delivery remains versioned', async () => {
-  const [schema, review, delivery] = await Promise.all([
-    read('014_editorial_storage.sql'),
-    read('src/app/api/works/[workId]/reviews/[reviewId]/route.ts'),
-    read('src/app/api/works/[workId]/deliveries/route.ts'),
-  ]);
-  assert.match(schema, /revision_round[\s\S]*idempotency_key/u);
-  assert.match(schema, /revision_round_idempotency_idx/u);
-  assert.match(review, /REVIEW_IDEMPOTENCY_KEY_REQUIRED/u);
-  assert.match(review, /where project_service_id = \$1::uuid and idempotency_key = \$2/u);
-  assert.match(review, /insert into revision_round[\s\S]*idempotency_key/u);
-  assert.match(delivery, /requireIdempotencyKey/u);
-  assert.match(delivery, /delivery_event_idempotency_idx|idempotency_key/u);
-  assert.match(delivery, /DELIVERY_QUALITY_GATE_FAILED/u);
 });

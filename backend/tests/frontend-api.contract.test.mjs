@@ -53,7 +53,7 @@ test('workspace form payloads stay inside their API field contracts', async () =
   const calendar = section(frontend, 'function Calendar', 'function Workshops');
   const works = section(frontend, 'function Works', 'function Calendar');
   const profile = section(frontend, 'function Profile', 'function Settings');
-  const team = section(frontend, 'function Team', 'function Profile');
+  const team = section(frontend, 'function TeamBase', 'function Profile');
 
   const workshopAllowed = quotedFields(workshopsRoute, /assertAllowedFields\(body, \[([^\]]+)\]\)/);
   const workshopPayload = objectKeys(workshops, /const payload: Record<string, unknown> = \{([^}]*)\}/);
@@ -96,11 +96,10 @@ test('workspace form payloads stay inside their API field contracts', async () =
   assert.match(worksRoute, /body\.authorDisplayName/);
   assert.match(worksRoute, /body\.serviceCodes/);
 
-  const teamPayload = objectKeys(team, /JSON\.stringify\(\{([^}]*)\}\)/);
   const teamAllowed = quotedFields(invitationsRoute, /assertAllowedFields\(body, \[([^\]]+)\]\)/);
-  assert.deepEqual(teamAllowed.sort(), ['email', 'role']);
-  assertSubset(teamPayload, ['email', 'role'], 'ekip daveti');
-  assert.deepEqual(teamPayload.sort(), ['email', 'role']);
+  assert.deepEqual(teamAllowed.sort(), ['customRoleCode', 'customRoleId', 'email', 'role']);
+  assert.match(team, /JSON\.stringify\(\{ email, role, \.\.\.\(customRoleId/u);
+  assert.match(team, /customRoleId/);
   assert.match(invitationsRoute, /body\.email/);
   assert.match(invitationsRoute, /body\.role/);
 });

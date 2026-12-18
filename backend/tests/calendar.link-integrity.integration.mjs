@@ -13,14 +13,23 @@ const integrationOptions = databaseUrl
 
 async function expectRlsDenied(client, text, values, label) {
   const savepoint = `c9_${label}`;
-  await client.query(`savepoint ${savepoint}`);
-  await assert.rejects(
-    client.query(text, values),
-    (error) => error?.code === '42501',
-    `${label}: linked-resource insert eb_app RLS tarafından reddedilmeli`,
-  );
-  await client.query(`rollback to savepoint ${savepoint}`);
-  await client.query(`release savepoint ${savepoint}`);
+  await client.query(`savepoint "${savepoint}"`);
+  let queryError;
+  try {
+    await client.query(text, values);
+  } catch (error) {
+    queryError = error;
+  } finally {
+    // A failed statement aborts the transaction until it is rolled back to a
+    // savepoint.  Always recover before asserting the exact denial reason so
+    // an unexpected database error cannot poison the pooled client.
+    await client.query(`rollback to savepoint "${savepoint}"`);
+    await client.query(`release savepoint "${savepoint}"`);
+  }
+
+  assert.ok(queryError, `${label}: linked-resource insert eb_app RLS tarafından reddedilmeli`);
+  assert.equal(queryError.code, '42501', `${label}: beklenmeyen PostgreSQL hata kodu: ${queryError.code ?? 'yok'}`);
+  assert.match(queryError.message, /row-level security policy/u, `${label}: hata RLS politikası kaynaklı olmalı`);
 }
 
 async function insertCalendar(client, values) {
@@ -99,14 +108,16 @@ test('C9-RLS-01 rejects same-workspace cross-editor project, operation, and work
     )).rows[0].id;
 
     const client = await pool.connect();
+    let transactionStarted = false;
     try {
       await client.query('begin');
+      transactionStarted = true;
       await client.query('set local role eb_app');
       await client.query('select eb_security.set_request_context($1::uuid, $2::uuid)', [peerId, fixture.workspaceId]);
       await expectRlsDenied(client, `insert into calendar_entry
         (id, workspace_id, owner_id, project_id, event_kind, visibility, title, starts_at, ends_at, timezone)
-        values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $7, 'team_summary', $8, $9::timestamptz, $10::timestamptz, 'Europe/Istanbul')`,
-      [randomUUID(), fixture.workspaceId, peerId, fixture.projectId, null, null, 'work', 'C9 project denied', '2027-01-21T10:00:00+03:00', '2027-01-21T11:00:00+03:00'], 'project');
+        values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::text, 'team_summary'::text, $6::text, $7::timestamptz, $8::timestamptz, 'Europe/Istanbul'::text)`,
+      [randomUUID(), fixture.workspaceId, peerId, fixture.projectId, 'work', 'C9 project denied', '2027-01-21T10:00:00+03:00', '2027-01-21T11:00:00+03:00'], 'project');
       await expectRlsDenied(client, `insert into calendar_entry
         (id, workspace_id, owner_id, project_operation_id, event_kind, visibility, title, starts_at, ends_at, timezone)
         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'work', 'team_summary', $5, $6::timestamptz, $7::timestamptz, 'Europe/Istanbul')`,
@@ -116,7 +127,9 @@ test('C9-RLS-01 rejects same-workspace cross-editor project, operation, and work
         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'workshop', 'team_summary', $5, $6::timestamptz, $7::timestamptz, 'Europe/Istanbul')`,
       [randomUUID(), fixture.workspaceId, peerId, fixture.sessionId, 'C9 workshop denied', '2027-01-21T14:00:00+03:00', '2027-01-21T15:00:00+03:00'], 'workshop');
       await client.query('rollback');
+      transactionStarted = false;
     } finally {
+      if (transactionStarted) await client.query('rollback').catch(() => undefined);
       client.release();
     }
 
@@ -126,13 +139,17 @@ test('C9-RLS-01 rejects same-workspace cross-editor project, operation, and work
       [fixture.workspaceId, peerId, fixture.operationId, ownerId],
     );
     const grantedClient = await pool.connect();
+    let grantedTransactionStarted = false;
     try {
       await grantedClient.query('begin');
+      grantedTransactionStarted = true;
       await grantedClient.query('set local role eb_app');
       await grantedClient.query('select eb_security.set_request_context($1::uuid, $2::uuid)', [peerId, fixture.workspaceId]);
       await insertCalendar(grantedClient, [randomUUID(), fixture.workspaceId, peerId, null, fixture.operationId, null, 'work', 'C9 granted operation', '2027-01-21T16:00:00+03:00', '2027-01-21T17:00:00+03:00']);
       await grantedClient.query('rollback');
+      grantedTransactionStarted = false;
     } finally {
+      if (grantedTransactionStarted) await grantedClient.query('rollback').catch(() => undefined);
       grantedClient.release();
     }
   } finally {

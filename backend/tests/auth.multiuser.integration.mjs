@@ -16,8 +16,13 @@ import * as loginRoute from '../dist/app/api/auth/login/route.js';
 import * as logoutRoute from '../dist/app/api/auth/logout/route.js';
 import * as meRoute from '../dist/app/api/auth/me/route.js';
 import * as registerRoute from '../dist/app/api/auth/register/route.js';
+import { sameOriginHeaders } from './helpers/csrf-test.mjs';
+import { resolveTestTrustedDatabaseUrl } from './helpers/test-api-env.mjs';
 
 const databaseUrl = process.env.EDITORBAKIS_DATABASE_URL ?? process.env.DATABASE_URL;
+if (databaseUrl) {
+  process.env.EDITORBAKIS_TRUSTED_DATABASE_URL = resolveTestTrustedDatabaseUrl(databaseUrl);
+}
 const integrationOptions = databaseUrl
   ? {}
   : { skip: 'EDITORBAKIS_DATABASE_URL yok; gerçek PostgreSQL auth kanıtı üretilemedi' };
@@ -25,7 +30,7 @@ const integrationOptions = databaseUrl
 function jsonRequest(url, body, headers = {}) {
   return new Request(url, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...headers },
+    headers: { ...sameOriginHeaders(), 'content-type': 'application/json', ...headers },
     body: JSON.stringify(body),
   });
 }
@@ -178,7 +183,10 @@ test('PostgreSQL multi-user auth proves normalization, lockout, invite single-us
     assert.ok(sessionToken);
     const meBeforeLogout = await meRoute.GET(new Request('http://local/api/auth/me', { headers: { cookie: `eb_session=${sessionToken}` } }));
     assert.equal(meBeforeLogout.status, 200);
-    const logoutResponse = await logoutRoute.POST(new Request('http://local/api/auth/logout', { method: 'POST', headers: { cookie: `eb_session=${sessionToken}` } }));
+    const logoutResponse = await logoutRoute.POST(new Request('http://local/api/auth/logout', {
+      method: 'POST',
+      headers: sameOriginHeaders({ cookie: `eb_session=${sessionToken}` }),
+    }));
     assert.equal(logoutResponse.status, 200);
     assert.match(logoutResponse.headers.get('set-cookie') ?? '', /Max-Age=0/);
     const meAfterLogout = await meRoute.GET(new Request('http://local/api/auth/me', { headers: { cookie: `eb_session=${sessionToken}` } }));

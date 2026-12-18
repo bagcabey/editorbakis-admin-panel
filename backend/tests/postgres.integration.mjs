@@ -38,6 +38,24 @@ const migrationFiles = [
   '025_collaboration_notifications.sql',
   '026_announcement_reads.sql',
   '027_workshop_service_catalog.sql',
+  '028_safe_audit_projections.sql',
+  '029_audit_context_hardening.sql',
+  '030_catalog_management.sql',
+  '031_archive_recovery.sql',
+  '032_role_authority_concurrency.sql',
+  '033_team_member_detail_access.sql',
+  '034_team_member_visibility.sql',
+  '035_team_member_reactivation_visibility.sql',
+  '036_custom_roles_permissions.sql',
+  '037_calendar_series_updates.sql',
+  '038_custom_role_assignments.sql',
+  '039_calendar_series_projection.sql',
+  '040_custom_role_team_projection.sql',
+  '041_custom_role_assignment_policy.sql',
+  '042_custom_role_permission_policies.sql',
+  '043_custom_role_permission_rls_helper.sql',
+  '044_custom_role_announcement_creator_read.sql',
+  '045_membership_admin_read_policy.sql',
 ];
 const securityTables = [
   'workspace_membership',
@@ -94,6 +112,10 @@ test('migration runner fails closed on unknown, reordered, or changed migrations
   assert.match(source, /MIGRATION_UNKNOWN_FILENAME/);
   assert.match(source, /MIGRATION_ORDER_GAP/);
   assert.match(source, /MIGRATION_CHECKSUM_MISMATCH/);
+  assert.match(source, /create extension if not exists pgcrypto/);
+  assert.match(source, /bootstrapMigrations/);
+  assert.match(source, /set role \"eb_owner\"/);
+  assert.match(source, /set role \"eb_migrator\"/);
   const normalizedSource = source.replaceAll('\\', '');
   assert.match(normalizedSource, /set_config\('lock_timeout'/);
 });
@@ -364,6 +386,39 @@ test('PostgreSQL release gate proves RLS, trusted audit boundary, ownership, and
       { schema_name: 'eb_audit', proname: 'append_event', prosecdef: true, app_execute: true },
       { schema_name: 'eb_security', proname: 'set_request_context', prosecdef: true, app_execute: true },
     ]);
+
+    const appendSignature = await pool.query(
+      `select to_regprocedure('eb_audit.append_event(uuid,uuid,text,text,uuid,boolean,text,text[],text,integer,integer,jsonb,jsonb)')::text as signature`,
+    );
+    assert.equal(
+      appendSignature.rows[0]?.signature,
+      'eb_audit.append_event(uuid,uuid,text,text,uuid,boolean,text,text[],text,integer,integer,jsonb,jsonb)',
+      'append_event imzası mevcut route çağrılarıyla uyumlu kalmalı',
+    );
+
+    const auditFunctionSources = await pool.query(
+      `select p.proname,
+              position('select ae.*' in pg_get_functiondef(p.oid))::int as legacy_star,
+              position('select ae.id' in pg_get_functiondef(p.oid))::int as explicit_columns,
+              position('stored_before := null' in pg_get_functiondef(p.oid))::int as payload_redaction,
+              position('wm.membership_status = ''active''' in pg_get_functiondef(p.oid))::int as active_membership_guard
+         from pg_proc p
+         join pg_namespace n on n.oid = p.pronamespace
+        where (n.nspname, p.proname) in (
+          ('eb_security', 'work_audit_summary'),
+          ('eb_security', 'workshop_audit_summary'),
+          ('eb_security', 'set_request_context'),
+          ('eb_audit', 'append_event')
+        )
+        order by n.nspname, p.proname`,
+    );
+    const sourceByName = new Map(auditFunctionSources.rows.map((row) => [row.proname, row]));
+    for (const name of ['work_audit_summary', 'workshop_audit_summary']) {
+      assert.equal(sourceByName.get(name)?.legacy_star, 0, `${name} ae.* kullanmamalı`);
+      assert.ok(sourceByName.get(name)?.explicit_columns > 0, `${name} explicit kolon projeksiyonu taşımıyor`);
+    }
+    assert.ok(sourceByName.get('append_event')?.payload_redaction > 0, 'append_event uygulama payload redaction sınırı eksik');
+    assert.ok(sourceByName.get('set_request_context')?.active_membership_guard > 0, 'set_request_context aktif üyelik kontrolü eksik');
 
     const ownership = await pool.query(
       `

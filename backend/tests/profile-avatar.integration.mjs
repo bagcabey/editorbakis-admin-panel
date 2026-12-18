@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { test } from 'node:test';
+import { sameOriginHeaders } from './helpers/csrf-test.mjs';
 
 const databaseUrl = process.env.EDITORBAKIS_DATABASE_URL ?? process.env.DATABASE_URL;
 const requireDatabase = process.env.EDITORBAKIS_REQUIRE_POSTGRES_INTEGRATION === '1';
@@ -15,15 +16,19 @@ function tokenHash(token) {
   return createHash('sha256').update(token).digest('hex');
 }
 
-function requestFor(token, method = 'GET', body, requestId = randomUUID(), headers = {}) {
+function requestFor(token, method = 'GET', body, requestId = randomUUID(), headers = {}, path = '/api/profile') {
   const requestHeaders = {
     cookie: `eb_session=${token}`,
     'x-request-id': requestId,
-    ...headers,
+    ...sameOriginHeaders(headers),
   };
   const init = { method, headers: requestHeaders };
   if (body !== undefined) init.body = body;
-  return new Request('http://local.test/api/profile', init);
+  return new Request(`http://local.test${path}`, init);
+}
+
+function avatarRequestFor(token, requestId) {
+  return requestFor(token, 'GET', undefined, requestId, {}, '/api/profile?asset=avatar');
 }
 
 function pngHeader(width, height) {
@@ -87,13 +92,13 @@ test('avatar yükleme, okuma, sahiplik, sürüm ve audit sınırlarını korur',
     assert.equal(uploadBody.profile.avatar.contentType, 'image/png');
     assert.equal(Object.hasOwn(uploadBody.profile.avatar, 'data'), false);
 
-    const asset = await GET(requestFor(fixture.firstToken, 'GET', undefined, 'avatar-read'));
+    const asset = await GET(avatarRequestFor(fixture.firstToken, 'avatar-read'));
     assert.equal(asset.status, 200);
     assert.equal(asset.headers.get('content-type'), 'image/png');
     assert.equal(asset.headers.get('x-content-type-options'), 'nosniff');
     assert.deepEqual(new Uint8Array(await asset.arrayBuffer()), pngHeader(256, 256));
 
-    const otherAsset = await GET(requestFor(fixture.secondToken, 'GET', undefined, 'avatar-other'));
+    const otherAsset = await GET(avatarRequestFor(fixture.secondToken, 'avatar-other'));
     assert.equal(otherAsset.status, 404);
     assert.deepEqual(await otherAsset.json(), { error: 'AVATAR_NOT_FOUND' });
 

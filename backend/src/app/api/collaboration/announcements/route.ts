@@ -1,6 +1,6 @@
-import { correlationId, parseJson, withAuthenticatedRequest } from '../../../../api-utils.js';
+import { correlationId, parseJson, requirePermission, withAuthenticatedRequest } from '../../../../api-utils.js';
 import { query, withTransaction } from '../../../../db.js';
-import { assertAllowedFields, audit, isManager, managerOnly, notifyMembers, optionalTimestamp, requireArticleStatus, requiredBody, requiredText } from '../_shared.js';
+import { assertAllowedFields, audit, isManager, notifyMembers, optionalTimestamp, requireArticleStatus, requiredBody, requiredText } from '../_shared.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,7 +44,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
-    managerOnly(context, workspaceId);
+    await requirePermission(context, workspaceId, 'announcement.create');
     const body = await parseJson(request);
     assertAllowedFields(body, ['title', 'body', 'status', 'expiresAt']);
     const title = requiredText(body.title, 'ANNOUNCEMENT_TITLE_INVALID', 240);

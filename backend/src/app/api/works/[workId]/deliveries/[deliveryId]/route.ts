@@ -2,7 +2,7 @@ import { ApiError, correlationId, parseJson, withAuthenticatedRequest } from '..
 import { query, withTransaction } from '../../../../../../db.js';
 import { hasRole } from '../../../../../../auth.js';
 import { assertAllowedFields } from '../../../../workshops/_shared.js';
-import { requireBoundedText, requireUuid, requireVersion } from '../../../_editorial.js';
+import { assertWorkNotArchived, requireBoundedText, requireUuid, requireVersion } from '../../../_editorial.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ workId: string; deliveryId: string }> };
@@ -26,6 +26,7 @@ type DeliveryDetail = {
   scanStatus: string | null;
   storageState: string | null;
   storageAvailable: boolean | null;
+  projectStatus: string;
 };
 
 const transitions: Record<string, string[]> = {
@@ -61,6 +62,7 @@ async function loadDelivery(client: { query: <T extends Record<string, unknown>>
             de.recipient_ref as "recipientRef", de.channel, de.status, de.version,
             de.sent_at as "sentAt", de.acknowledged_at as "acknowledgedAt", de.created_at as "createdAt",
             ps.owner_id::text as "serviceOwnerId", p.primary_editor_id::text as "primaryEditorId",
+            p.status::text as "projectStatus",
             exists (select 1 from project_operation po where po.project_service_id = ps.id
                     and (po.assignee_id = $4::uuid or po.reviewer_id = $4::uuid)) as "actorRelated",
             fv.scan_status as "scanStatus", fv.storage_state as "storageState", fv.storage_available as "storageAvailable"
@@ -106,12 +108,23 @@ export async function PATCH(request: Request, context: Context) {
       const current = await loadDelivery(client, workId, deliveryId, workspaceId, auth.userId, true);
       const elevated = hasRole(auth, workspaceId, ['admin']);
       if (!elevated && !current.actorRelated && current.serviceOwnerId !== auth.userId && current.primaryEditorId !== auth.userId) throw new ApiError('DELIVERY_OPERATOR_REQUIRED', 403);
+      assertWorkNotArchived(current.projectStatus);
       if (current.version !== version) throw new ApiError('VERSION_CONFLICT', 409);
       if (!transitions[current.status]?.includes(status)) throw new ApiError('DELIVERY_TRANSITION_INVALID', 409);
       if (status === 'changes_requested' && !revisionRoundId) throw new ApiError('REVISION_ID_REQUIRED', 400);
       if (revisionRoundId) {
         const revision = await client.query('select 1 from revision_round where id = $1::uuid and project_service_id = $2::uuid', [revisionRoundId, current.serviceId]);
         if (!revision.rows[0]) throw new ApiError('REVISION_NOT_FOUND', 404);
+      }
+      if (['sent', 'acknowledged', 'accepted'].includes(status)) {
+        const approval = await client.query<{ status: string }>(
+          `select status
+             from delivery_approval
+            where delivery_event_id = $1::uuid and workspace_id = $2::uuid
+            for update`,
+          [deliveryId, workspaceId],
+        );
+        if (approval.rows[0]?.status !== 'approved') throw new ApiError('DELIVERY_APPROVAL_REQUIRED', 409);
       }
       if (['sent', 'acknowledged', 'accepted'].includes(status) && (current.scanStatus !== 'clean' || current.storageState !== 'available' || current.storageAvailable !== true)) throw new ApiError('DELIVERY_FILE_NOT_READY', 409);
 

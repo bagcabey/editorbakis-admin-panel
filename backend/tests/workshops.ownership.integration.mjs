@@ -18,6 +18,8 @@ function cookieFrom(response) {
 async function api(path, { cookie, ...init } = {}) {
   const headers = new Headers(init.headers);
   headers.set('content-type', 'application/json');
+  headers.set('origin', new URL(baseUrl).origin);
+  headers.set('referer', `${new URL(baseUrl).origin}/`);
   if (cookie) headers.set('cookie', cookie);
   const response = await fetch(`${baseUrl}${path}`, { ...init, headers });
   const text = await response.text();

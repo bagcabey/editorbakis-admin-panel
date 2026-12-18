@@ -184,7 +184,7 @@ async function runTaskRequest(
   taskId: string,
   handler: (request: Request, taskId: string, dependencies: {
     repository: EditorTaskRepository;
-    authenticate: () => Promise<{ userId: string; memberships: Array<{ userId: string; workspaceId: string; role: 'editor' | 'lead_editor' | 'admin' }> }>;
+    authenticate: () => Promise<{ userId: string; memberships: Array<{ userId: string; workspaceId: string; role: 'editor' | 'lead_editor' | 'admin'; customRoleId: string | null }> }>;
   }) => Promise<Response>,
 ): Promise<Response> {
   const invalid = invalidTaskId(taskId);

@@ -9,6 +9,13 @@ const taskId = process.env.EDITORBAKIS_SMOKE_TASK_ID?.trim();
 const bearerToken = process.env.EDITORBAKIS_SMOKE_BEARER_TOKEN;
 const requireAuthenticatedSmoke = process.env.EDITORBAKIS_REQUIRE_AUTH_SMOKE === '1';
 const backendDirectory = join(fileURLToPath(new URL('.', import.meta.url)), '..');
+const sensitiveResponseKeys = [
+  'workspaceId',
+  'assigneeId',
+  'finance',
+  'private_note',
+  'student_sensitive',
+];
 const migrationFiles = [
   '001_core.sql',
   '002_calendar_workshop_delivery.sql',
@@ -37,7 +44,42 @@ const migrationFiles = [
   '025_collaboration_notifications.sql',
   '026_announcement_reads.sql',
   '027_workshop_service_catalog.sql',
+  '028_safe_audit_projections.sql',
+  '029_audit_context_hardening.sql',
+  '030_catalog_management.sql',
+  '031_archive_recovery.sql',
+  '032_role_authority_concurrency.sql',
+  '033_team_member_detail_access.sql',
+  '034_team_member_visibility.sql',
+  '035_team_member_reactivation_visibility.sql',
+  '036_custom_roles_permissions.sql',
+  '037_calendar_series_updates.sql',
+  '038_custom_role_assignments.sql',
+  '039_calendar_series_projection.sql',
+  '040_custom_role_team_projection.sql',
+  '041_custom_role_assignment_policy.sql',
+  '042_custom_role_permission_policies.sql',
+  '043_custom_role_permission_rls_helper.sql',
+  '044_custom_role_announcement_creator_read.sql',
+  '045_membership_admin_read_policy.sql',
 ];
+
+function assertSafeAuthenticatedBody(body) {
+  assert.ok(body && typeof body === 'object' && !Array.isArray(body) && 'data' in body, 'AUTHENTICATED_SMOKE_RESPONSE_INVALID');
+  assert.ok(body.data && typeof body.data === 'object' && !Array.isArray(body.data), 'AUTHENTICATED_SMOKE_DATA_INVALID');
+  for (const key of sensitiveResponseKeys) {
+    assert.equal(Object.hasOwn(body, key), false, `AUTHENTICATED_SMOKE_SENSITIVE_FIELD_${key}`);
+    assert.equal(Object.hasOwn(body.data, key), false, `AUTHENTICATED_SMOKE_SENSITIVE_FIELD_${key}`);
+  }
+}
+
+test('authenticated smoke contract rejects sensitive response fields', () => {
+  assert.doesNotThrow(() => assertSafeAuthenticatedBody({ data: { id: 'synthetic-task' } }));
+  for (const key of sensitiveResponseKeys) {
+    assert.throws(() => assertSafeAuthenticatedBody({ [key]: 'leak', data: {} }), /AUTHENTICATED_SMOKE_SENSITIVE_FIELD/u);
+    assert.throws(() => assertSafeAuthenticatedBody({ data: { [key]: 'leak' } }), /AUTHENTICATED_SMOKE_SENSITIVE_FIELD/u);
+  }
+});
 
 test('Vercel build is migration-free and migration guard is fail-closed', async () => {
   const packageJson = JSON.parse(await readFile(join(backendDirectory, 'package.json'), 'utf8'));
@@ -49,7 +91,7 @@ test('Vercel build is migration-free and migration guard is fail-closed', async 
   assert.match(migrationSource, /MIGRATION_DATABASE_HOST_MISMATCH/);
 });
 
-test('release migration manifest includes the complete 001-018 runner and PostgreSQL chain', async () => {
+test('release migration manifest includes the complete 001-045 runner and PostgreSQL chain', async () => {
   const [runner, postgresGate, incident, profileAvatar, identityProfiles] = await Promise.all([
     readFile(join(backendDirectory, 'scripts', 'migrate.mjs'), 'utf8'),
     readFile(join(backendDirectory, 'tests', 'postgres.integration.mjs'), 'utf8'),
@@ -122,7 +164,5 @@ test('deployed route returns a safe authenticated projection', {
   const response = await call(getSmokeUrl(), bearerToken);
   assert.equal(response.status, 200);
   const body = await response.json();
-  assert.ok(body && typeof body === 'object' && body.data);
-  assert.equal(Object.hasOwn(body.data, 'workspaceId'), false);
-  assert.equal(Object.hasOwn(body.data, 'assigneeId'), false);
+  assertSafeAuthenticatedBody(body);
 });

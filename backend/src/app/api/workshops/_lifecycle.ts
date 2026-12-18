@@ -14,6 +14,7 @@ function runQuery<T extends QueryResultRow = QueryResultRow>(db: WorkshopDb, tex
 export type WorkshopAccess = {
   cohortId: string;
   ownerId: string;
+  status: string;
   isOwner: boolean;
   grantRead: boolean;
   grantSensitive: boolean;
@@ -23,6 +24,7 @@ export type WorkshopAccess = {
 type AccessRow = {
   cohortId: string;
   ownerId: string;
+  status: string;
   isOwner: boolean;
   grantRead: boolean;
   grantSensitive: boolean;
@@ -38,6 +40,7 @@ export async function loadWorkshopAccess(
   const result = await runQuery<AccessRow>(db,
     `select c.id::text as "cohortId",
             c.owner_id::text as "ownerId",
+            c.status::text as status,
             c.owner_id = $3::uuid as "isOwner",
             eb_security.workshop_access_valid($2::uuid, c.id, 'read_workshop') as "grantRead",
             eb_security.workshop_access_valid($2::uuid, c.id, 'read_student_sensitive') as "grantSensitive",
@@ -52,6 +55,7 @@ export async function loadWorkshopAccess(
     ? {
         cohortId: row.cohortId,
         ownerId: row.ownerId,
+        status: row.status,
         isOwner: Boolean(row.isOwner),
         grantRead: Boolean(row.grantRead),
         grantSensitive: Boolean(row.grantSensitive),
@@ -81,6 +85,7 @@ export async function requireWorkshopOwner(
   const access = await loadWorkshopAccess(db, cohortId, workspaceId, userId);
   if (!access) throw new ApiError('WORKSHOP_NOT_FOUND', 404);
   if (!access.isOwner) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
+  if (access.status === 'archived') throw new ApiError('WORKSHOP_ARCHIVED', 409);
   return access;
 }
 
@@ -105,6 +110,7 @@ export async function requireWorkshopWrite(
   const access = await loadWorkshopAccess(db, cohortId, workspaceId, userId);
   if (!access) throw new ApiError('WORKSHOP_NOT_FOUND', 404);
   if (!access.isOwner && !access.grantWrite) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
+  if (access.status === 'archived') throw new ApiError('WORKSHOP_ARCHIVED', 409);
   return access;
 }
 

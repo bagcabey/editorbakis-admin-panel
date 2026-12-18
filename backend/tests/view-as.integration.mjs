@@ -5,8 +5,13 @@ import { Pool } from 'pg';
 import { hashPassword, login } from '../dist/auth.js';
 import * as viewAsCollection from '../dist/app/api/admin/view-as/route.js';
 import * as viewAsDetail from '../dist/app/api/admin/view-as/[grantId]/route.js';
+import { sameOriginHeaders } from './helpers/csrf-test.mjs';
+import { resolveTestTrustedDatabaseUrl } from './helpers/test-api-env.mjs';
 
 const databaseUrl = process.env.EDITORBAKIS_DATABASE_URL ?? process.env.DATABASE_URL;
+if (databaseUrl) {
+  process.env.EDITORBAKIS_TRUSTED_DATABASE_URL = resolveTestTrustedDatabaseUrl(databaseUrl);
+}
 const integrationOptions = databaseUrl
   ? {}
   : { skip: 'EDITORBAKIS_DATABASE_URL yok; gerçek PostgreSQL view-as kanıtı üretilemedi' };
@@ -14,13 +19,13 @@ const integrationOptions = databaseUrl
 function jsonRequest(url, body, cookie) {
   return new Request(url, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', cookie: `eb_session=${cookie}` },
+    headers: { ...sameOriginHeaders(), 'content-type': 'application/json', cookie: `eb_session=${cookie}` },
     body: JSON.stringify(body),
   });
 }
 
 function cookieRequest(url, method, cookie) {
-  return new Request(url, { method, headers: { cookie: `eb_session=${cookie}` } });
+  return new Request(url, { method, headers: sameOriginHeaders({ cookie: `eb_session=${cookie}` }) });
 }
 
 async function createUser(pool, workspaceId, email, displayName, role) {
@@ -63,6 +68,7 @@ test('PostgreSQL view-as admin projection is read-only, scoped, expiring, and re
     }, adminToken));
     assert.equal(created.status, 201);
     assert.equal(created.headers.get('set-cookie'), null);
+    assert.equal(created.headers.get('cache-control'), 'no-store');
     const createdBody = await created.json();
     grantId = createdBody.viewAs.grantId;
     assert.equal(createdBody.viewAs.readOnly, true);
@@ -77,9 +83,42 @@ test('PostgreSQL view-as admin projection is read-only, scoped, expiring, and re
       params: Promise.resolve({ grantId }),
     });
     assert.equal(read.status, 200);
+    assert.equal(read.headers.get('cache-control'), 'no-store');
     const readBody = await read.json();
     assert.equal(readBody.projection.subject.id, editorId);
     assert.equal(readBody.projection.privacy.pii, false);
+
+    await pool.query(`update app_user set status = 'suspended' where id = $1::uuid`, [editorId]);
+    const inactiveUser = await viewAsDetail.GET(cookieRequest(`http://local/api/admin/view-as/${grantId}`, 'GET', adminToken), {
+      params: Promise.resolve({ grantId }),
+    });
+    assert.equal(inactiveUser.status, 410);
+    assert.equal((await inactiveUser.json()).error, 'VIEW_AS_SUBJECT_INACTIVE');
+    await pool.query(`update app_user set status = 'active' where id = $1::uuid`, [editorId]);
+
+    await pool.query(`update workspace_membership set membership_status = 'suspended' where workspace_id = $1::uuid and user_id = $2::uuid`, [workspaceId, editorId]);
+    const inactiveMembership = await viewAsDetail.GET(cookieRequest(`http://local/api/admin/view-as/${grantId}`, 'GET', adminToken), {
+      params: Promise.resolve({ grantId }),
+    });
+    assert.equal(inactiveMembership.status, 410);
+    assert.equal((await inactiveMembership.json()).error, 'VIEW_AS_SUBJECT_INACTIVE');
+    await pool.query(`update workspace_membership set membership_status = 'active' where workspace_id = $1::uuid and user_id = $2::uuid`, [workspaceId, editorId]);
+
+    await pool.query(`update workspace_membership set role = 'admin' where workspace_id = $1::uuid and user_id = $2::uuid`, [workspaceId, editorId]);
+    const changedRole = await viewAsDetail.GET(cookieRequest(`http://local/api/admin/view-as/${grantId}`, 'GET', adminToken), {
+      params: Promise.resolve({ grantId }),
+    });
+    assert.equal(changedRole.status, 410);
+    assert.equal((await changedRole.json()).error, 'VIEW_AS_SUBJECT_ROLE_CHANGED');
+    await pool.query(`update workspace_membership set role = 'editor' where workspace_id = $1::uuid and user_id = $2::uuid`, [workspaceId, editorId]);
+
+    await pool.query(`update access_grant set resource_id = $2::uuid where id = $1::uuid`, [grantId, randomUUID()]);
+    const changedScope = await viewAsDetail.GET(cookieRequest(`http://local/api/admin/view-as/${grantId}`, 'GET', adminToken), {
+      params: Promise.resolve({ grantId }),
+    });
+    assert.equal(changedScope.status, 404);
+    assert.equal((await changedScope.json()).error, 'VIEW_AS_GRANT_NOT_FOUND');
+    await pool.query(`update access_grant set resource_id = subject_user_id where id = $1::uuid`, [grantId]);
 
     const revoked = await viewAsDetail.DELETE(cookieRequest(`http://local/api/admin/view-as/${grantId}`, 'DELETE', adminToken), {
       params: Promise.resolve({ grantId }),

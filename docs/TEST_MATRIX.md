@@ -1,0 +1,25 @@
+# Test matrisi
+
+| Alan | Test | Son durum |
+|---|---|---|
+| Domain/route/frontend kontratları | `npm test` | TESTED: 185 test, 181 başarılı, 0 başarısız, 4 bilinçli skip; work-file, arşiv/kurtarma, özel rol, UI bakım ve concurrency kontratları dahil |
+| TypeScript/domain build | `npm run build` | TESTED |
+| Next.js production build | `npm run next:build` | TESTED |
+| UI visual contracts | `tests/visual-qa.contract.test.mjs` | TESTED |
+| İş/atölye audit geçmişi | güvenli migration + route + UI kontratları | TESTED; 001–045 yerel migration ve audit güvenlik testleri geçti |
+| RBAC ve sahiplik | kaynak + route kontratları | TESTED; yerel PostgreSQL ve RLS senaryoları geçti |
+| PostgreSQL RLS/optimistic concurrency | gerçek PostgreSQL senaryoları | TESTED local: 001–045 migration zinciri, RLS, trusted audit, auth, sahiplik, özel rol ve concurrency geçti; production DB UNVERIFIED |
+| SMTP davet teslimi | hosting SMTP entegrasyonu | UNVERIFIED: SMTP env yok |
+| Canlı deploy unauth/auth smoke | `EDITORBAKIS_SMOKE_URL` | UNVERIFIED: URL yok |
+| Responsive gerçek tarayıcı | browser-client screenshot | UNVERIFIED: runtime import engeli |
+| Native dialog, release projection ve iletişim durumları | `visual-qa.contract.test.mjs`, `release-smoke.mjs` | TESTED: Action/Prompt dialog, hassas response reddi, bildirim focus/dış tıklama/retry, mesaj ve yardım bağımsız durumları |
+| İletişim formu yarışları | `visual-qa.contract.test.mjs` | TESTED: mesaj/yardım/duyuru/kütüphane oluşturma busy kilitleri ve bildirim/duyuru okundu kilitleri |
+| Profil uygunluk ve responsive shell | `visual-qa.contract.test.mjs`, PostgreSQL profile testleri | TESTED: etiket/aktif-pasif/24:00/versiyon hata sözleşmesi ve 820 px drawer sınırı |
+| Hizmet kataloğu yönetimi | `catalog-management.contract.test.mjs`, `catalog-management.integration.mjs` | TESTED local: route/RLS/migration/UI ve yönetici CRUD/editör salt-okur senaryosu geçti; production DB UNVERIFIED |
+| Arşiv/kurtarma | `archive-recovery.contract.test.mjs`, `archive-recovery.integration.mjs`, `ui-regression.matrix.test.mjs` | TESTED local: action route, owner/admin, optimistic version, idempotency, audit, migration, nested guard ve iş/atölye filtre-drawer UI sözleşmeleri geçti; production DB/browser UNVERIFIED |
+| Özel rol ve yetki ataması | `custom-roles.contract.test.mjs`, `custom-role-assignment.integration.mjs`, `role-authority.contract.test.mjs` | TESTED local: CRUD, izin allow-list'i, davet/üyelik bağlama, arşiv, tenant sınırı, RLS duyuru yazımı ve stale-version geçti |
+| Üyelik admin yarışları | `team-membership.authority.integration.mjs` | TESTED local: beş ardışık koşuda eşzamanlı karar sonucu `[200, 409]`; deactivation sonrası yanlış 404 kapatıldı |
+| UI SSR/legacy route sınırı | `ui-maintenance.contract.test.mjs` | TESTED: URL state sabit SSR başlangıcından hydration sonrası senkronlanıyor; legacy ekranlar aktif route ağacında çağrılmıyor |
+
+Skip sayısı başarı olarak sayılmaz. 4 skip; production UI/deploy smoke ve workshop HTTP
+smoke için gerçek hosting SMTP/kimlik bilgileri verilmediği için bilinçli atlandı.

@@ -6,6 +6,7 @@ import { assertAllowedFields } from '../../workshops/_shared.js';
 import { isValidEmail, normalizeEmail } from '../../../../auth.js';
 import type { AuthContext } from '../../../../auth.js';
 import { appendAudit, safeInvitation, safeLimit } from '../_shared.js';
+import { parseCustomRoleReference, resolveActiveCustomRole } from '../../../../security/custom-role-assignment.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,7 +40,8 @@ export async function POST(request: Request) {
     try {
     requireRole(context, workspaceId, ['admin']);
     const body = await parseJson(request);
-    assertAllowedFields(body, ['email', 'role']);
+    assertAllowedFields(body, ['email', 'role', 'customRoleId', 'customRoleCode']);
+    const customRoleReference = parseCustomRoleReference(body);
     const email = normalizeEmail(body.email);
     if (!isInvitationRole(body.role)) return Response.json({ error: 'INVITATION_ROLE_INVALID' }, { status: 400 });
     const role = body.role;
@@ -49,12 +51,13 @@ export async function POST(request: Request) {
     const invitationId = randomUUID();
     const publicOrigin = (process.env.EDITORBAKIS_PUBLIC_URL?.trim() || new URL(request.url).origin).replace(/\/+$/u, '');
     const inviteUrl = `${publicOrigin}/?invite=${encodeURIComponent(token)}`;
-    await withTransaction(async (client) => {
+    const assignedCustomRole = await withTransaction(async (client) => {
       await client.query(`update workspace_invitation set expires_at = now() where workspace_id = $1::uuid and lower(email) = $2 and accepted_at is null and expires_at > now()`, [workspaceId, email]);
+      const customRole = await resolveActiveCustomRole(client, workspaceId, customRoleReference);
       await client.query(
-        `insert into workspace_invitation (id, workspace_id, email, role, token_hash, invited_by, expires_at)
-         values ($1::uuid, $2::uuid, $3, $4::workspace_role, encode(digest($5, 'sha256'), 'hex'), $6::uuid, now() + interval '7 days')`,
-        [invitationId, workspaceId, email, role, token, context.userId],
+        `insert into workspace_invitation (id, workspace_id, email, role, custom_role_id, token_hash, invited_by, expires_at)
+         values ($1::uuid, $2::uuid, $3, $4::workspace_role, $5::uuid, encode(digest($6, 'sha256'), 'hex'), $7::uuid, now() + interval '7 days')`,
+        [invitationId, workspaceId, email, role, customRole?.id ?? null, token, context.userId],
       );
       await appendAudit(client, {
         workspaceId,
@@ -63,10 +66,11 @@ export async function POST(request: Request) {
         resourceType: 'workspace_invitation',
         resourceId: invitationId,
         reason: 'INVITATION_CREATED',
-        changedFields: ['email', 'role', 'expires_at'],
+        changedFields: ['email', 'role', ...(customRole ? ['custom_role_id'] : []), 'expires_at'],
         correlationId: correlationId(request),
-        afterData: { email, role },
+        afterData: { email, role, customRoleId: customRole?.id ?? null, customRoleCode: customRole?.code ?? null },
       });
+      return customRole ? { id: customRole.id, code: customRole.code } : null;
     });
 
     let delivery: { id: string };
@@ -111,7 +115,7 @@ export async function POST(request: Request) {
         correlationId: correlationId(request),
       });
     });
-    return Response.json({ email, role, emailSent: true, deliveryStatus: 'sent' }, { status: 201 });
+    return Response.json({ email, role, customRoleId: assignedCustomRole?.id ?? null, customRoleCode: assignedCustomRole?.code ?? null, emailSent: true, deliveryStatus: 'sent' }, { status: 201 });
     } catch (error) { return invitationErrorResponse(error); }
   });
 }
@@ -127,6 +131,7 @@ export async function GET(request: Request) {
       if (status && !allowedStatuses.has(status)) return Response.json({ error: 'INVITATION_STATUS_INVALID' }, { status: 400 });
       const result = await query<Record<string, unknown>>(
         `select wi.id::text as id, wi.email, wi.role::text as role,
+                wi.custom_role_id::text as "customRoleId", cr.code as "customRoleCode", cr.label as "customRoleLabel",
                 wi.invited_by::text as "invitedBy", inviter.display_name as "inviterName",
                 wi.created_at as "createdAt", wi.expires_at as "expiresAt", wi.accepted_at as "acceptedAt",
                 wi.cancelled_at as "cancelledAt", wi.delivery_status as "deliveryStatus",
@@ -134,6 +139,8 @@ export async function GET(request: Request) {
                 wi.last_delivery_error as "lastDeliveryError", wi.sent_at as "sentAt", wi.resend_count as "resendCount"
            from workspace_invitation wi
            join app_user inviter on inviter.id = wi.invited_by
+           left join workspace_custom_role cr
+             on cr.id = wi.custom_role_id and cr.workspace_id = wi.workspace_id
           where wi.workspace_id = $1::uuid
             and ($2::text is null
               or ($2 = 'accepted' and wi.accepted_at is not null)

@@ -220,7 +220,7 @@ test('session and consent projections keep sensitive fields behind owner/grant p
 
   const deniedConsent = projectConsentSummary(ali, state, 'cohort-child-1');
   assert.deepEqual(deniedConsent, { kind: 'denied', code: 'WORKSHOP_GRANT_REQUIRED' });
-  state.grants.push({ id: 'consent-grant', workspaceId, subjectUserId: 'ali', cohortId: 'cohort-child-1', actions: ['read_student_sensitive'], expiresAt: '2026-12-18T00:00:00.000Z' });
+  state.grants.push({ id: 'consent-grant', workspaceId, subjectUserId: 'ali', cohortId: 'cohort-child-1', actions: ['read_student_sensitive'], expiresAt: '2027-01-18T00:00:00.000Z' });
   const grantedConsent = projectConsentSummary(ali, state, 'cohort-child-1');
   assert.equal(grantedConsent.kind, 'owner_detail');
   assert.equal(grantedConsent.data[0].studentOpaqueRef, 'student-demo-01');

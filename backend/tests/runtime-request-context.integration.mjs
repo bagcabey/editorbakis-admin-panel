@@ -102,8 +102,8 @@ test('request runtime context isolates work/calendar/profile/workshop data acros
     );
     await pool.query(
       `insert into student_record (id, cohort_id, opaque_ref, display_name_ciphertext, guardian_ref)
-       values ($1::uuid, $2::uuid, 'runtime-student-secret', decode('426f62', 'hex'), 'runtime-guardian-secret')`,
-      [fixture.studentB, fixture.cohortB],
+       values ($1::uuid, $2::uuid, $3, decode('426f62', 'hex'), $4)`,
+      [fixture.studentB, fixture.cohortB, `runtime-student-secret-${fixture.studentB}`, `runtime-guardian-secret-${fixture.studentB}`],
     );
     await pool.query(
       `insert into calendar_entry (id, workspace_id, owner_id, event_kind, visibility, title, description, starts_at, ends_at, timezone)

@@ -39,6 +39,14 @@ test('admin view-as güvenli, süreli, salt-okunur ve PII kapalıdır', async ()
   assert.match(shared, /'admin\.view_as\.revoked'/u);
   assert.match(shared, /withTrustedTransaction/u);
   assert.match(shared, /query</u);
+  assert.match(shared, /wm\.membership_status = 'active'/u);
+  assert.match(shared, /au\.status = 'active'/u);
+  assert.match(shared, /subjectMembershipStatus/u);
+  assert.match(shared, /VIEW_AS_SUBJECT_INACTIVE/u);
+  assert.match(shared, /VIEW_AS_SUBJECT_ROLE_CHANGED/u);
+  assert.match(shared, /ag\.resource_id = ag\.subject_user_id/u);
+  assert.match(shared, /ag\.data_class = 'internal'::data_class/u);
+  assert.match(shared, /ag\.actions = array\[\$5::text\]::text\[\]/u);
   assert.match(shared, /readOnly:\s*true/u);
   assert.match(shared, /pii:\s*false/u);
   for (const privateField of ['email', 'privateBio', 'availabilityTimes', 'studentIdentity', 'guardianDetails', 'privateNotes']) {

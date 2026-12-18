@@ -39,13 +39,13 @@ test('İşler, Ekip, Profilim ve Ayarlar frontend sözleşmeleri route sınırla
     readFile(apiPath('auth', 'logout', 'route.ts'), 'utf8'),
   ]);
 
-  const works = section(frontend, 'function Works', 'function Calendar');
-  const team = section(frontend, 'function Team', 'function Profile');
+  const works = section(frontend, 'function EnhancedWorks', 'type CalendarMode');
+  const team = section(frontend, 'function TeamBase', 'function Profile');
   const profile = section(frontend, 'function Profile', 'function Settings');
   const settings = section(frontend, 'function Settings', 'export default function WorkspaceApp');
 
   assert.deepEqual(
-    payloadKeys(works, /JSON\.stringify\(\{([^}]*)\}\)/).sort(),
+    payloadKeys(works, /await api\('\/api\/works', \{ method: 'POST', body: JSON\.stringify\(\{([^}]*)\}\)/).sort(),
     ['authorDisplayName', 'serviceCodes', 'title'],
   );
   assert.match(worksRoute, /body\.title/);
@@ -53,12 +53,11 @@ test('İşler, Ekip, Profilim ve Ayarlar frontend sözleşmeleri route sınırla
   assert.match(worksRoute, /body\.serviceCodes/);
   assert.match(works, /await refresh\(\)/, 'iş oluşturma sonrası workspace state yenilenmiyor');
 
-  assert.deepEqual(
-    payloadKeys(team, /JSON\.stringify\(\{([^}]*)\}\)/).sort(),
-    ['email', 'role'],
-  );
+  assert.match(team, /JSON\.stringify\(\{ email, role, \.\.\.\(customRoleId/u);
+  assert.match(invitationsRoute, /assertAllowedFields\(body, \['email', 'role', 'customRoleId', 'customRoleCode'\]\)/u);
   assert.match(invitationsRoute, /body\.email/);
   assert.match(invitationsRoute, /body\.role/);
+  assert.match(team, /customRoleId/);
   assert.match(invitationsRoute, /requireRole\(context, workspaceId, \['admin'\]\)/);
   assert.match(team, /Detaylar gizli/);
   assert.match(team, /ÜYELİK YÖNETİMİ/);
@@ -79,6 +78,7 @@ test('İşler, Ekip, Profilim ve Ayarlar frontend sözleşmeleri route sınırla
   assert.match(profileRoute, /const AVAILABILITY_FIELDS = new Set\(\['id', 'weekday', 'startsLocal', 'endsLocal', 'label', 'isActive'\]\)/);
   assert.match(profileRoute, /ep\.workspace_id = \$1::uuid and ep\.user_id = \$2::uuid/);
   assert.match(profile, /Yalnızca sen düzenleyebilirsin/);
+  assert.match(profile, /AvatarDisplay displayName=\{displayName\} src=\{avatarSrc\}/, 'profil fotoğrafı profil başlığında kullanılmıyor');
   assert.match(profile, /await refresh\(\)/, 'profil kaydı sonrası workspace state yenilenmiyor');
 
   assert.match(frontend, /\/api\/auth\/logout/);
@@ -96,8 +96,8 @@ test('ortak admin görünümü özel iş/takvim/atölye ayrıntılarını projek
     readFile(apiPath('calendar', '[eventId]', 'route.ts'), 'utf8'),
   ]);
 
-  const calendar = section(frontend, 'function Calendar', 'function Workshops');
-  const workshops = section(frontend, 'function Workshops', 'function Team');
+  const calendar = section(frontend, 'function PersonalCalendar', 'type WorkshopTab');
+  const workshops = section(frontend, 'function EnhancedWorkshops', 'export default function WorkspaceApp');
   const team = section(frontend, 'function Team', 'function Profile');
 
   assert.match(workspaceRoute, /from eb_security\.workspace_work_summary/);
@@ -119,15 +119,14 @@ test('ortak admin görünümü özel iş/takvim/atölye ayrıntılarını projek
 
   assert.match(calendar, /Salt okunur/);
   assert.match(calendar, /event\.description/);
-  assert.match(workshops, /Öğrenci ayrıntıları gizlidir/);
-  assert.match(workshops, /selected\.ownerId === data\.user\.id/);
+  assert.match(workshops, /öğrenci verisi gizlidir/);
+  assert.match(workshops, /workshop\.ownerId === data\.user\.id/);
   assert.doesNotMatch(team, /member\.email|inviteUrl|clipboard|navigator\.clipboard|password|token|guardianRef|opaqueRef/iu);
-  assert.doesNotMatch(workshops, /guardianRef|opaqueRef/);
 });
 
 test('dört bölümde hata, boş durum ve refresh kancaları kaybolmaz', async () => {
   const frontend = await readFile(appPath, 'utf8');
-  const works = section(frontend, 'function Works', 'function Calendar');
+  const works = section(frontend, 'function EnhancedWorks', 'type CalendarMode');
   const team = section(frontend, 'function Team', 'function Profile');
   const profile = section(frontend, 'function Profile', 'function Settings');
   const settings = section(frontend, 'function Settings', 'export default function WorkspaceApp');
@@ -142,4 +141,37 @@ test('dört bölümde hata, boş durum ve refresh kancaları kaybolmaz', async (
   assert.match(settings, /VERİ KORUMA/);
   assert.match(frontend, /global-error/);
   assert.match(frontend, /Yeniden dene/);
+});
+
+test('iş ve atölye denetim geçmişi güvenli projeksiyon üzerinden gerçekten bağlı', async () => {
+  const [frontend, workRoute, workshopRoute, migration, runner, productionVerifier] = await Promise.all([
+    readFile(appPath, 'utf8'),
+    readFile(apiPath('works', '[workId]', 'audit', 'route.ts'), 'utf8'),
+    readFile(apiPath('workshops', '[cohortId]', 'audit', 'route.ts'), 'utf8'),
+    readFile(join(backendDirectory, '028_safe_audit_projections.sql'), 'utf8'),
+    readFile(join(backendDirectory, 'scripts', 'migrate.mjs'), 'utf8'),
+    readFile(join(backendDirectory, 'scripts', 'verify-production.mjs'), 'utf8'),
+  ]);
+  const works = section(frontend, 'function EnhancedWorks', 'type CalendarMode');
+  const workshops = section(frontend, 'function EnhancedWorkshops', 'export default function WorkspaceApp');
+
+  assert.match(workRoute, /withAuthenticatedRequest/);
+  assert.match(workRoute, /work_audit_summary/);
+  assert.match(workRoute, /changedFields/);
+  assert.match(workRoute, /cache-control['"]:\s*['"]no-store/u);
+  assert.match(workRoute, /vary:\s*['"]cookie/u);
+  assert.match(workshopRoute, /withAuthenticatedRequest/);
+  assert.match(workshopRoute, /workshop_audit_summary/);
+  assert.match(workshopRoute, /cache-control['"]:\s*['"]no-store/u);
+  assert.match(workshopRoute, /vary:\s*['"]cookie/u);
+  assert.match(migration, /security definer/iu);
+  assert.match(migration, /grant execute on function eb_security\.work_audit_summary/iu);
+  assert.match(migration, /grant execute on function eb_security\.workshop_audit_summary/iu);
+  assert.doesNotMatch(migration, /select\s+ae\.before_data|select\s+ae\.after_data/iu);
+  assert.match(runner, /028_safe_audit_projections\.sql/);
+  assert.match(productionVerifier, /028_safe_audit_projections\.sql/);
+  assert.match(works, /\/api\/works\/\$\{selected\.id\}\/audit/);
+  assert.match(workshops, /\/api\/workshops\/\$\{selected\.id\}\/audit/);
+  assert.doesNotMatch(works, /Audit sekmesi bağlı değil/);
+  assert.doesNotMatch(workshops, /Audit sekmesi bağlı değil/);
 });

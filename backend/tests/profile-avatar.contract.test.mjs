@@ -34,6 +34,7 @@ test('avatar route ham data URL, kullanıcı dosya adı veya SVG çalıştırma 
   assert.match(route, /version !== version|row\.version !== version/);
   assert.match(route, /profile\.avatar\.updated/);
   assert.match(route, /profile\.avatar\.deleted/);
+  assert.match(route, /searchParams\.get\('asset'\) === 'avatar'/);
   assert.match(route, /Cache-Control.*private, no-store/s);
   assert.match(route, /X-Content-Type-Options.*nosniff/s);
   assert.match(migration, /image\/jpeg.*image\/png.*image\/webp/s);

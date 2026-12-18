@@ -1,7 +1,7 @@
 import { hasRole } from '../../../../../../auth.js';
 import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../../db.js';
-import { requireIdempotencyKey } from '../../../_editorial.js';
+import { assertWorkNotArchived, requireIdempotencyKey } from '../../../_editorial.js';
 import {
   assertAllowedFields,
   optionalDecisionNote,
@@ -32,6 +32,7 @@ type ReviewDetail = {
   version: number;
   createdAt: string;
   updatedAt: string;
+  projectStatus: string;
 };
 
 async function loadReview(reviewId: string, workId: string, workspaceId: string): Promise<ReviewDetail | null> {
@@ -42,6 +43,7 @@ async function loadReview(reviewId: string, workId: string, workspaceId: string)
             r.requested_by::text as "requestedBy", r.reviewer_id::text as "reviewerId",
             ps.owner_id::text as "serviceOwnerId", p.primary_editor_id::text as "primaryEditorId",
             po.assignee_id::text as "assigneeId", r.status::text as "status",
+            p.status::text as "projectStatus",
             r.decision_note as "decisionNote", r.version,
             r.created_at as "createdAt", r.updated_at as "updatedAt"
        from review r
@@ -119,6 +121,7 @@ export async function PATCH(request: Request, context: Context) {
                 r.created_at as "createdAt", r.updated_at as "updatedAt",
                 ps.id::text as "serviceId", ps.catalog_snapshot as snapshot,
                 po.output_file_version_id::text as "outputFileVersionId", fv.scan_status
+                , p.status::text as "projectStatus"
            from review r
            join project_operation po on po.id = r.project_operation_id
            join project_service ps on ps.id = po.project_service_id
@@ -132,6 +135,7 @@ export async function PATCH(request: Request, context: Context) {
       const current = currentResult.rows[0];
       if (!current) throw new ApiError('REVIEW_NOT_FOUND', 404);
       if (!canAccess(current, auth.userId, elevated)) throw new ApiError('REVIEW_NOT_FOUND', 404);
+      assertWorkNotArchived(current.projectStatus);
       if (status === 'changes_requested' && idempotencyKey) {
         const replay = await client.query<{ id: string; sourceReviewId: string | null }>(
           `select id::text as id, scope_snapshot->>'sourceReviewId' as "sourceReviewId"

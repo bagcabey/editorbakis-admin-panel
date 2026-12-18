@@ -47,6 +47,23 @@ export type FileAccess = {
   actorRelated: boolean;
 };
 
+/**
+ * Work files are outside the product boundary. Keep this as one explicit
+ * server-side gate so a new file class, scanner path, or storage adapter
+ * cannot accidentally reopen the work-file surface.
+ */
+export function rejectWorkFileScope(): never {
+  throw new ApiError('WORK_FILE_SCOPE_FORBIDDEN', 403);
+}
+
+/**
+ * Nested work writes must fail closed once the owning project is archived.
+ * Read projections deliberately do not call this helper.
+ */
+export function assertWorkNotArchived(status: unknown): void {
+  if (status === 'archived') throw new ApiError('WORK_ARCHIVED', 409);
+}
+
 export function isUuid(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }

@@ -40,6 +40,8 @@ export async function appendAudit(
     reason: string;
     changedFields?: string[];
     correlationId?: string;
+    expectedVersion?: number | null;
+    currentVersion?: number | null;
     beforeData?: unknown;
     afterData?: unknown;
   },
@@ -47,7 +49,7 @@ export async function appendAudit(
   await client.query(
     `select eb_audit.append_event(
        $1::uuid, $2::uuid, $3, $4, $5::uuid, $6, $7, $8::text[], $9,
-       null, null, $10::jsonb, $11::jsonb
+       $10::integer, $11::integer, $12::jsonb, $13::jsonb
      )`,
     [
       input.workspaceId,
@@ -59,6 +61,8 @@ export async function appendAudit(
       input.reason,
       input.changedFields ?? [],
       input.correlationId ?? randomUUID(),
+      input.expectedVersion ?? null,
+      input.currentVersion ?? null,
       input.beforeData === undefined ? null : JSON.stringify(input.beforeData),
       input.afterData === undefined ? null : JSON.stringify(input.afterData),
     ],
@@ -89,6 +93,9 @@ export function safeInvitation(row: Record<string, unknown>): Record<string, unk
     id: row.id,
     email: row.email,
     role: row.role,
+    customRoleId: row.customRoleId ?? null,
+    customRoleCode: row.customRoleCode ?? null,
+    customRoleLabel: row.customRoleLabel ?? null,
     invitedBy: row.invitedBy,
     inviterName: row.inviterName,
     createdAt: row.createdAt,

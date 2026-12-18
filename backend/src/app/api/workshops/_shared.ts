@@ -71,6 +71,14 @@ export function parseRequestBodyVersion(body: Record<string, unknown>): string {
   return requireVersion(body.version);
 }
 
+/**
+ * Nested workshop writes must not be able to mutate records after the parent
+ * cohort has been archived. Reads intentionally do not use this guard.
+ */
+export function assertWorkshopNotArchived(status: unknown): void {
+  if (status === 'archived') throw new ApiError('WORKSHOP_ARCHIVED', 409);
+}
+
 export function safeOwnerId(ownerId: string, userId: string): string | null {
   return ownerId === userId ? ownerId : null;
 }

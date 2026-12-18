@@ -3,10 +3,11 @@ import { query, withTransaction } from '../../../../../db.js';
 import { assertAllowedFields } from '../../../workshops/_shared.js';
 import type { WorkspaceRole } from '../../../../../types.js';
 import { appendAudit, isTeamPersistenceError, requireUuid } from '../../_shared.js';
+import { isManagedWorkspaceRole, mayAssignWorkspaceRole } from '../../../../../security/workspace-role-authority.js';
+import { parseCustomRoleReference, resolveActiveCustomRole } from '../../../../../security/custom-role-assignment.js';
 
 export const dynamic = 'force-dynamic';
 
-const roles: WorkspaceRole[] = ['editor', 'lead_editor', 'admin'];
 const statuses = ['active', 'suspended', 'deactivated'] as const;
 
 function persistenceResponse(error: unknown): Response {
@@ -21,10 +22,13 @@ export async function GET(request: Request, routeContext: { params: Promise<{ me
       const memberId = requireUuid((await routeContext.params).memberId, 'MEMBER_ID_INVALID');
       const result = await query<Record<string, unknown>>(
         `select wm.user_id::text as id, au.display_name as "displayName", au.email,
-                wm.role::text as role, wm.membership_status as status,
+                wm.role::text as role, wm.membership_status as status, wm.version,
+                wm.custom_role_id::text as "customRoleId", cr.code as "customRoleCode", cr.label as "customRoleLabel",
                 au.last_login_at as "lastLoginAt"
            from workspace_membership wm
            join app_user au on au.id = wm.user_id
+           left join workspace_custom_role cr
+             on cr.id = wm.custom_role_id and cr.workspace_id = wm.workspace_id
           where wm.workspace_id = $1::uuid and wm.user_id = $2::uuid`,
         [workspaceId, memberId],
       );
@@ -43,26 +47,49 @@ export async function PATCH(request: Request, routeContext: { params: Promise<{ 
       const memberId = requireUuid((await routeContext.params).memberId, 'MEMBER_ID_INVALID');
       if (memberId === context.userId) return Response.json({ error: 'SELF_MEMBER_CHANGE_NOT_ALLOWED' }, { status: 409 });
       const body = await parseJson(request);
-      assertAllowedFields(body, ['role', 'status']);
-      const nextRole = body.role === undefined ? null : roles.includes(body.role as WorkspaceRole) ? body.role as WorkspaceRole : null;
+      assertAllowedFields(body, ['role', 'status', 'version', 'customRoleId', 'customRoleCode']);
+      const customRoleReference = parseCustomRoleReference(body);
+      const expectedVersion = body.version === undefined ? null : Number(body.version);
+      if (expectedVersion !== null && (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1)) {
+        return Response.json({ error: 'MEMBER_VERSION_INVALID' }, { status: 400 });
+      }
+      const nextRole = body.role === undefined ? null : isManagedWorkspaceRole(body.role) ? body.role : null;
       const nextStatus = body.status === undefined ? null : statuses.includes(body.status as (typeof statuses)[number]) ? body.status as (typeof statuses)[number] : null;
       if (body.role !== undefined && !nextRole) return Response.json({ error: 'MEMBER_ROLE_INVALID' }, { status: 400 });
       if (body.status !== undefined && !nextStatus) return Response.json({ error: 'MEMBER_STATUS_INVALID' }, { status: 400 });
-      if (!nextRole && !nextStatus) return Response.json({ error: 'MEMBER_PATCH_EMPTY' }, { status: 400 });
-      if (context.memberships.find((membership) => membership.workspaceId === workspaceId)?.role !== 'admin' && nextRole === 'admin') {
+      if (!nextRole && !nextStatus && !customRoleReference.provided) return Response.json({ error: 'MEMBER_PATCH_EMPTY' }, { status: 400 });
+      const actorRole = context.memberships.find((membership) => membership.workspaceId === workspaceId)?.role;
+      if (nextRole && (!actorRole || !mayAssignWorkspaceRole(actorRole, nextRole))) {
         return Response.json({ error: 'ADMIN_ROLE_REQUIRES_ADMIN' }, { status: 403 });
       }
 
       const member = await withTransaction(async (client) => {
-        const current = await client.query<{ role: WorkspaceRole; status: string; displayName: string }>(
-          `select wm.role::text as role, wm.membership_status as status, au.display_name as "displayName"
+        const current = await client.query<{
+          role: WorkspaceRole;
+          status: string;
+          version: number;
+          displayName: string;
+          customRoleId: string | null;
+          customRoleCode: string | null;
+        }>(
+          `select wm.role::text as role, wm.membership_status as status, wm.version, au.display_name as "displayName",
+                  wm.custom_role_id::text as "customRoleId", cr.code as "customRoleCode"
              from workspace_membership wm join app_user au on au.id = wm.user_id
+             left join workspace_custom_role cr
+               on cr.id = wm.custom_role_id and cr.workspace_id = wm.workspace_id
             where wm.workspace_id = $1::uuid and wm.user_id = $2::uuid
             for update of wm, au`,
           [workspaceId, memberId],
         );
         const before = current.rows[0];
-        if (!before) throw new Error('MEMBER_NOT_FOUND');
+        // A caller presenting an optimistic version has already identified a
+        // prior member record. If a concurrent deactivation makes that row
+        // invisible to the RLS read policy, report the same stale-write
+        // conflict as an updated version instead of leaking a misleading 404.
+        if (!before) throw new Error(expectedVersion !== null ? 'MEMBER_VERSION_CONFLICT' : 'MEMBER_NOT_FOUND');
+        if (expectedVersion !== null && before.version !== expectedVersion) {
+          throw new Error('MEMBER_VERSION_CONFLICT');
+        }
         if (before.role === 'admin' && nextRole && nextRole !== 'admin') {
           const admins = await client.query<{ count: string }>(
             `select count(*)::text as count from workspace_membership wm
@@ -74,21 +101,29 @@ export async function PATCH(request: Request, routeContext: { params: Promise<{ 
         }
         const role = nextRole ?? before.role;
         const status = nextStatus ?? before.status;
-        if (nextRole) {
-          await client.query(
-            `update workspace_membership set role = $3::workspace_role
-              where workspace_id = $1::uuid and user_id = $2::uuid`,
-            [workspaceId, memberId, role],
+        const resolvedCustomRole = customRoleReference.provided
+          ? await resolveActiveCustomRole(client, workspaceId, customRoleReference)
+          : null;
+        const customRoleId = customRoleReference.provided ? resolvedCustomRole?.id ?? null : before.customRoleId;
+        const customRoleCode = customRoleReference.provided ? resolvedCustomRole?.code ?? null : before.customRoleCode;
+        const roleChanged = nextRole !== null && role !== before.role;
+        const statusChanged = nextStatus !== null && status !== before.status;
+        const customRoleChanged = customRoleReference.provided && customRoleId !== before.customRoleId;
+        const changed = roleChanged || statusChanged || customRoleChanged;
+        if (changed) {
+          const updated = await client.query<{ version: number }>(
+            `update workspace_membership
+                set role = $3::workspace_role,
+                    membership_status = $4,
+                    custom_role_id = $5::uuid,
+                    version = version + 1
+              where workspace_id = $1::uuid and user_id = $2::uuid
+              returning version`,
+            [workspaceId, memberId, role, status, customRoleId],
           );
+          if (!updated.rows[0]) throw new Error('MEMBER_VERSION_CONFLICT');
         }
-        if (nextStatus) {
-          await client.query(
-            `update workspace_membership set membership_status = $3
-              where workspace_id = $1::uuid and user_id = $2::uuid`,
-            [workspaceId, memberId, status],
-          );
-        }
-        if ((nextStatus && status !== 'active' && nextStatus !== before.status) || (nextRole && nextRole !== before.role)) {
+        if ((nextStatus && status !== 'active' && status !== before.status) || roleChanged) {
           await client.query(
             `update auth_session set revoked_at = coalesce(revoked_at, now())
               where user_id = $1::uuid and revoked_at is null
@@ -106,12 +141,14 @@ export async function PATCH(request: Request, routeContext: { params: Promise<{ 
           resourceType: 'workspace_membership',
           resourceId: memberId,
           reason: 'MEMBER_UPDATED',
-          changedFields: [ ...(nextRole ? ['role'] : []), ...(nextStatus ? ['membership_status'] : []), ...(((nextStatus && status !== 'active' && nextStatus !== before.status) || (nextRole && nextRole !== before.role)) ? ['sessions_revoked'] : []) ],
+          changedFields: [ ...(roleChanged ? ['role'] : []), ...(statusChanged ? ['membership_status'] : []), ...(customRoleChanged ? ['custom_role_id'] : []), ...(((nextStatus && status !== 'active' && status !== before.status) || roleChanged) ? ['sessions_revoked'] : []) ],
           correlationId: correlationId(request),
-          beforeData: { role: before.role, status: before.status },
-          afterData: { role, status },
+          expectedVersion: expectedVersion ?? before.version,
+          currentVersion: changed ? before.version + 1 : before.version,
+          beforeData: { role: before.role, status: before.status, customRoleId: before.customRoleId },
+          afterData: { role, status, customRoleId },
         });
-        return { id: memberId, displayName: before.displayName, role, status };
+        return { id: memberId, displayName: before.displayName, role, status, customRoleId, customRoleCode, version: changed ? before.version + 1 : before.version };
       });
       return Response.json({ member });
     } catch (error) {

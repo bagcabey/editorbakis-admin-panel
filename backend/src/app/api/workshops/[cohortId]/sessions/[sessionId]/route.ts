@@ -1,6 +1,6 @@
 import { correlationId, parseJson, withAuthenticatedRequest } from '../../../../../../api-utils.js';
 import { withTransaction } from '../../../../../../db.js';
-import { assertSessionStatusTransition } from '../../../_shared.js';
+import { assertSessionStatusTransition, assertWorkshopNotArchived } from '../../../_shared.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string; sessionId: string }> };
@@ -27,12 +27,13 @@ export async function PATCH(request: Request, context: Context) {
     if (recordingConsentState !== null && !consentStates.includes(recordingConsentState as (typeof consentStates)[number])) return Response.json({ error: 'SESSION_CONSENT_STATE_INVALID' }, { status: 400 });
 
     const result = await withTransaction(async (client) => {
-      const current = await client.query<{ version: number; weekNumber: number; startsAt: string; endsAt: string; timezone: string; status: string; recordingConsentState: string; calendarEntryId: string | null }>(`select ws.version, ws.week_number as "weekNumber", ws.starts_at as "startsAt", ws.ends_at as "endsAt", ws.timezone, ws.status, ws.recording_consent_state as "recordingConsentState", ws.calendar_entry_id::text as "calendarEntryId"
+      const current = await client.query<{ version: number; weekNumber: number; startsAt: string; endsAt: string; timezone: string; status: string; cohortStatus: string; recordingConsentState: string; calendarEntryId: string | null }>(`select ws.version, ws.week_number as "weekNumber", ws.starts_at as "startsAt", ws.ends_at as "endsAt", ws.timezone, ws.status, c.status::text as "cohortStatus", ws.recording_consent_state as "recordingConsentState", ws.calendar_entry_id::text as "calendarEntryId"
         from workshop_session ws join cohort c on c.id = ws.cohort_id
         where ws.id = $1::uuid and ws.cohort_id = $2::uuid and c.workspace_id = $3::uuid and c.owner_id = $4::uuid
         for update`, [sessionId, cohortId, workspaceId, auth.userId]);
       if (!current.rows[0]) throw new Error('WORKSHOP_OWNER_REQUIRED');
       const row = current.rows[0];
+      assertWorkshopNotArchived(row.cohortStatus);
       const effectiveStartsAt = startsAt ?? row.startsAt;
       const effectiveEndsAt = endsAt ?? row.endsAt;
       const effectiveTimezone = timezone ?? row.timezone;

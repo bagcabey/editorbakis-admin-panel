@@ -10,12 +10,14 @@ Ekip daveti, davet kaydı açıldıktan sonra Güzel Hosting SMTP üzerinden ger
 transaksiyonel e-posta gönderir. Vercel Production ortamına şu server-only değişkenleri
 eklemeden davet işlemi `EMAIL_PROVIDER_NOT_CONFIGURED` ile durur:
 
-- `EDITORBAKIS_SMTP_HOST`: Güzel Hosting kurumsal posta sunucusu; `mail.guzel.net.tr`.
+- `EDITORBAKIS_SMTP_HOST`: Paket türüne göre SMTP sunucusu. Alan adı üzerindeki hosting e-postasında
+  `mail.xn--editrbak-q4a80d0p.com`; Güzel Hosting Kurumsal E-posta hizmetinde `mail.guzel.net.tr`.
 - `EDITORBAKIS_SMTP_PORT`: SSL için `465` (alternatif STARTTLS `587`).
 - `EDITORBAKIS_SMTP_SECURE`: SSL için `true`, STARTTLS için `false`.
-- `EDITORBAKIS_SMTP_USER`: Tam posta adresi; `iletisim@editörbakış.com`.
+- `EDITORBAKIS_SMTP_USER`: Tam posta adresi; IDN alan adını punycode biçiminde kullanmak güvenlidir:
+  `iletisim@xn--editrbak-q4a80d0p.com`.
 - `EDITORBAKIS_SMTP_PASSWORD`: Posta kutusunun parolası; yalnız Vercel Secret olarak tutulur.
-- `EDITORBAKIS_EMAIL_FROM`: `Editör Bakış <iletisim@editörbakış.com>`.
+- `EDITORBAKIS_EMAIL_FROM`: `Editör Bakış <iletisim@xn--editrbak-q4a80d0p.com>`.
 - `EDITORBAKIS_PUBLIC_URL`: Davet bağlantılarında kullanılacak kanonik admin paneli URL’si.
 
 Gönderim sonucu `workspace_invitation.delivery_status`, deneme sayısı, sağlayıcı mesaj
@@ -29,6 +31,13 @@ Vercel proje ayarlarında:
 3. **Build Command:** `npm run vercel-build`
 4. **Output Directory:** Next.js varsayılanı; özel output girilmez.
 5. Secret değerlerini yalnız Vercel Project Settings → Environment Variables altında Production/Preview kapsamına ekleyin. `NEXT_PUBLIC_` adı kullanmayın.
+
+Güzel Hosting’in paket e-posta ayarlarında SMTP sunucusu `mail.alanadiniz.com`, port 465
+SSL/TLS (alternatif 587 STARTTLS) ve tam posta adresiyle kimlik doğrulamasıdır. Kurumsal
+E-posta hizmetinde sunucu `mail.guzel.net.tr` olur. Bu nedenle Vercel’e değer girmeden önce
+Güzel Hosting’de kullanılan hizmet türünü ve “Cihazları Bağla” ekranındaki sunucu adını
+doğrulayın; doğru değerler olmadan davet ekranı güvenli biçimde `EMAIL_PROVIDER_NOT_CONFIGURED`
+veya teslimat hatası verir.
 
 Vercel runtime için Neon connection string’ini server-only olarak ekleyin:
 

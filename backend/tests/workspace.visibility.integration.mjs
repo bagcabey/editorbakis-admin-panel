@@ -83,9 +83,9 @@ async function seedFixture(pool) {
     ids.teammateAvailability, ids.teammateProfile,
     ids.ownerAvailabilityTwo,
   ]);
-  await pool.query('insert into service_catalog_item (id, code, canonical_name, domain, item_kind, data_class) values ($1, $2, $3, $4, $5, $6), ($7, $8, $9, $10, $11, $12)', [
-    ids.safeService, 'visibility.safe.' + runId, 'İzinli editoryal hizmet', 'editorial', 'client_service', 'manuscript',
-    ids.sensitiveService, 'visibility.sensitive.' + runId, 'Çocuk özel programı', 'education', 'education_program', 'student_sensitive',
+  await pool.query('insert into service_catalog_item (id, code, canonical_name, domain, item_kind, data_class, publicly_selectable) values ($1, $2, $3, $4, $5, $6, $7), ($8, $9, $10, $11, $12, $13, $14)', [
+    ids.safeService, 'visibility.safe.' + runId, 'İzinli editoryal hizmet', 'editorial', 'client_service', 'manuscript', true,
+    ids.sensitiveService, 'visibility.sensitive.' + runId, 'Çocuk özel programı', 'education', 'education_program', 'student_sensitive', false,
   ]);
   await pool.query('insert into work (id, workspace_id, title, author_display_name, data_class, created_by) values ($1, $2, $3, $4, $5, $6), ($7, $2, $8, $9, $5, $6)', [
     ids.safeWork, ids.workspace, 'İzinli eser özeti', 'PRIVATE_CLIENT_NAME', 'manuscript', ids.owner,
@@ -155,6 +155,9 @@ async function cleanup(pool, ids) {
   await pool.query('delete from project_service where id = $1', [ids.safeProjectService]);
   await pool.query('delete from project where id in ($1, $2)', [ids.safeProject, ids.completedProject]);
   await pool.query('delete from work where id in ($1, $2)', [ids.safeWork, ids.completedWork]);
+  // work_sync_author creates workspace-owned author rows for fixture works.
+  // Remove them after their work FKs, but before the owning users/workspace.
+  await pool.query('delete from author where workspace_id = $1', [ids.workspace]);
   await pool.query('delete from service_catalog_item where id in ($1, $2)', [ids.safeService, ids.sensitiveService]);
   await pool.query('delete from workspace_membership where workspace_id = $1', [ids.workspace]);
   await pool.query('delete from app_user where id in ($1, $2)', [ids.owner, ids.teammate]);

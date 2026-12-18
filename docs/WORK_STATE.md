@@ -1,0 +1,53 @@
+# Çalışma durumu
+
+## Aktif hedef
+
+Editör Bakış için 33 modüllü, çok kullanıcılı, sahiplik ve rol sınırları sunucu
+tarafında uygulanan çalışma merkezini gerçek işlevleri ve kanıtlı UI sistemiyle
+tamamlamak.
+
+## Son doğrulama — 2026-12-18
+
+- `npm test`: TESTED — 185 test keşfedildi, 181 geçti, 0 başarısız, 4 bilinçli skip. Skip'ler production UI/deploy smoke ve gerçek hosting SMTP/atölye yönetici kimlik bilgileri içindir.
+- `npm run next:build`: TESTED — Next.js production build başarılı.
+- `npm run typecheck`: TESTED — TypeScript domain kontrolü başarılı.
+- Yerel PostgreSQL: TESTED — `editorbakis_release_test_031` üzerinde 001–045 migration zinciri uygulandı; migration checksum/manifest kapıları geçti.
+- Özel roller ve yetkiler: TESTED — özel rol CRUD, güvenli izin allow-list'i, üyelik/davet ataması, arşiv sonrası etkisizleşme, tenant sınırı, RLS announcement yazma ve sürüm yarışı kanıtlandı.
+- Özel rol yönetimi UI: TESTED — CEO ekip ekranında rol kodu/adı, açıklama, aktif/arşiv durumu ve izin checkbox'ları sürüm kontrollü `/api/admin/roles` akışına bağlandı; editör davet/üyelik seçimleri yalnız aktif rolleri gösteriyor.
+- Takvim concurrency: TESTED — takvim PATCH audit parametre sırası düzeltildi; sahiplik, seri, timezone, çakışma ve idempotency entegrasyonları geçti.
+- Üyelik concurrency: TESTED — admin okuma RLS politikası ve stale-version fallback ile eşzamanlı admin güncellemeleri deterministik `[200, 409]` sonucuna getirildi.
+- Ortak takvim: TESTED — UI mutasyonu olmayan ayrı projection ve kaynak kontratı.
+- Drawer erişilebilirliği: TESTED — Escape, focus trap, odak geri dönüşü, canlı hata/loading duyuruları ve mobil `inert` sınırı eklendi.
+- Ayarlar ve belge indirme: TESTED — yerel PostgreSQL/RLS senaryoları geçti; canlı storage sonucu UNVERIFIED.
+- İş ve atölye denetim geçmişi: TESTED — güvenli, resource-scoped audit endpoint, UI bağlantısı ve 001–045 migration zinciri yerel veritabanında geçti.
+- Hizmet kataloğu yönetimi: IMPLEMENTED — `/api/works/catalog` editörler için salt-okunur projeksiyon olarak korunuyor; CEO/baş editör için `/api/admin/catalog` ekleme, düzenleme, pasifleştirme/arşivleme, sürüm çakışması, audit ve RLS politikaları ile gerçek yönetim formu eklendi. 030 migration zincire bağlandı.
+- Hizmet kataloğu kanıtı: TESTED — temiz yerel PostgreSQL üzerinde 030 migration, yönetici CRUD, editör salt-okur, sürüm ve RLS entegrasyonu geçti; production DB UNVERIFIED.
+- Gerçek DB/RLS: TESTED (yerel) — temiz veritabanında 001–045 migration zinciri, RLS, trusted audit, auth, sahiplik ve concurrency kanıtı geçti; production Neon/Vercel DB UNVERIFIED.
+- Uygulama içi onay/metin dialogları: TESTED — native `window.confirm/prompt` kaldırıldı; Escape, odak geri dönüşü, iptal ve zorunlu gerekçe akışları kontratla doğrulandı.
+- View-as güvenliği ve audit cache sınırı: TESTED — aktif üyelik/rol yeniden doğrulaması ve audit route’larında `no-store` kontratı eklendi.
+- Bildirim, mesaj ve yardım merkezi durumları: TESTED — bildirim popover’ında dış tıklama, Escape, odak geri dönüşü, retry kilidi; mesaj detayında bağımsız loading/error/empty; yardım makalesi ve taleplerinde ayrı loading/error/yeniden dene akışları eklendi.
+- İletişim formları: TESTED — mesaj, yardım, duyuru ve kütüphane oluşturma akışlarında senkron busy kilidi, disabled durumu ve hata sonrası tekrar deneme; bildirim/duyuru okundu işlemlerinde kayıt başına kilit eklendi.
+- Profil uygunlukları: TESTED — etiket, aktif/pasif durumu, erişilebilir alan adları, `24:00` bitişi ve sürüm/çakışma hata mesajları; kayıt sırasında busy kilidi eklendi.
+- Responsive shell: TESTED — CSS drawer sınırı ile JS `matchMedia` 820 px’de hizalandı; 821–900 px aralığında erişilemez inert sidebar riski kapatıldı.
+- Yerel UI başlangıcı: TESTED — Next dev HMR için `allowedDevOrigins` eklendi; mobil menü odağı drawer içine taşınıp kapanışta tetikleyiciye dönüyor; auth ve genel API başlangıç istekleri timeout ile sonsuz loading'e kapatıldı.
+- Production release gate: TESTED local — verifier artık `schema_migration` dışındaki tüm public tabloların `eb_owner`, RLS, FORCE RLS ve en az bir policy koşullarını kontrol ediyor; production sonucu hâlâ UNVERIFIED.
+- Authenticated release smoke projection: TESTED — hassas response anahtarlarını fail-closed reddeden verifier kontratı eklendi; gerçek deploy hâlâ UNVERIFIED.
+- Eser dosyası kapsamı: TESTED — work-file upload/metadata/download/scan route'ları tüm upload sınıflarını ortak 403 kapısıyla reddediyor; Dosyalar sekmesi kaldırıldı; kişisel/kurumsal belgeler `/api/documents` altında korunuyor.
+- Arşiv/kurtarma: TESTED — temiz yerel PostgreSQL üzerinde 030/031 migration, work/atölye archive-restore, owner/admin, sürüm, idempotency, audit ve nested archive guard entegrasyonları; sahiplik/sürüm kontrollü listeleme-filtreleme-drawer UI'sı doğrulandı. Production DB/browser UNVERIFIED.
+- UI SSR sınırı: TESTED — URL görünümü ve drawer `id` state'leri sabit SSR başlangıcından hydration sonrası senkronlanıyor; UI bakım kontratı eklendi.
+- Yazar API yaşam döngüsü: TESTED contract — manager-only listeleme/oluşturma/güncelleme, duplicate 409, version kontrollü soft-archive DELETE, ayrı restore POST, idempotency ve audit olayları; arşivli kayıt normal PATCH ile değiştirilemiyor. Yazar UI düzenleme/arşiv filtreleri ve production/browser kanıtı UNVERIFIED.
+- SMTP, canlı deploy ve canlı browser smoke: UNVERIFIED — hosting SMTP/production smoke değişkenleri sağlanmadı.
+- Canlı browser screenshot: UNVERIFIED — browser-client runtime import kısıtı.
+
+## Açık sıra
+
+1. Production veritabanı, Güzel Hosting SMTP ve deploy smoke ortamında yeniden doğrulamak.
+2. Legacy bileşen temizliği ve tema seçicisini P2 olarak tamamlamak; aktif route ağacı dışındaki eski bileşenler kaynak kontratıyla tespit edildi.
+3. Platform ayarları ile arşiv/katalog/özel rol migration'larını gerçek production PostgreSQL ve RLS kanıtıyla doğrulamak.
+4. Performans/personel/ödeme, legacy bileşen temizliği ve canlı ortam doğrulama kapılarını tamamlamak.
+
+## Definition of Done
+
+Bir modül ancak normal, boş, loading, hata, yetkisiz ve eşzamanlı durumları;
+server-side yetkisi; otomatik testleri; ilgili doküman kanıtı ve gerekiyorsa gerçek
+ortam smoke sonucu birlikte bulunduğunda `VERIFIED` sayılır.

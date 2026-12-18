@@ -2,7 +2,7 @@ import { ApiError, correlationId, parseJson, withAuthenticatedRequest } from '..
 import { query, withTransaction } from '../../../../../db.js';
 import { hasRole } from '../../../../../auth.js';
 import { assertAllowedFields } from '../../../workshops/_shared.js';
-import { requireBoundedText, requireIdempotencyKey, requireUuid } from '../../_editorial.js';
+import { assertWorkNotArchived, requireBoundedText, requireIdempotencyKey, requireUuid } from '../../_editorial.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ workId: string }> };
@@ -94,8 +94,10 @@ export async function POST(request: Request, context: Context) {
         ownerId: string | null;
         primaryEditorId: string | null;
         actorRelated: boolean;
+        projectStatus: string;
       }>(
         `select ps.id::text as id, ps.owner_id::text as "ownerId", p.primary_editor_id::text as "primaryEditorId",
+                p.status::text as "projectStatus",
                 exists (select 1 from project_operation po where po.project_service_id = ps.id
                         and (po.assignee_id = $4::uuid or po.reviewer_id = $4::uuid)) as "actorRelated"
            from project_service ps
@@ -109,6 +111,7 @@ export async function POST(request: Request, context: Context) {
       if (!service) throw new ApiError('SERVICE_NOT_FOUND', 404);
       const elevated = hasRole(auth, workspaceId, ['admin']);
       if (!elevated && !service.actorRelated && service.ownerId !== auth.userId && service.primaryEditorId !== auth.userId) throw new ApiError('DELIVERY_OPERATOR_REQUIRED', 403);
+      assertWorkNotArchived(service.projectStatus);
 
       const existing = await client.query<DeliveryRow & { idempotencyKey: string }>(
         `select de.id::text as id, dd.code as "deliverableCode", dd.label as "deliverableLabel",

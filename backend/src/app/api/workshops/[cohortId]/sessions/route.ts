@@ -1,13 +1,13 @@
 import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../db.js';
-import { assertAllowedFields, busyCalendarKinds, optionalUuid, requestId, requireIanaTimezone, requireUuid, requireWindow } from '../../_shared.js';
+import { assertAllowedFields, assertWorkshopNotArchived, busyCalendarKinds, optionalUuid, requestId, requireIanaTimezone, requireUuid, requireWindow } from '../../_shared.js';
 import { loadWorkshopAccess } from '../../_lifecycle.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string }> };
 
 async function loadCohort(client: { query: Function }, cohortId: string, workspaceId: string) {
-  const result = await client.query(`select id::text, title, owner_id::text as "ownerId", timezone, to_char(starts_on, 'YYYY-MM-DD') as "startsOn", case when ends_on is null then null else to_char(ends_on, 'YYYY-MM-DD') end as "endsOn" from cohort where id = $1::uuid and workspace_id = $2::uuid`, [cohortId, workspaceId]);
+  const result = await client.query(`select id::text, title, owner_id::text as "ownerId", status::text as status, timezone, to_char(starts_on, 'YYYY-MM-DD') as "startsOn", case when ends_on is null then null else to_char(ends_on, 'YYYY-MM-DD') end as "endsOn" from cohort where id = $1::uuid and workspace_id = $2::uuid`, [cohortId, workspaceId]);
   return result.rows[0] ?? null;
 }
 
@@ -46,6 +46,7 @@ export async function POST(request: Request, context: Context) {
       const cohort = await loadCohort(client, cohortId, workspaceId);
       if (!cohort) throw new ApiError('WORKSHOP_NOT_FOUND', 404);
       if (cohort.ownerId !== auth.userId) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
+      assertWorkshopNotArchived(cohort.status);
       if (idempotency) await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [idempotency]);
       const replay = await client.query<{ resource_id: string | null }>(`select eb_audit.find_replay_resource($1::uuid, $2::uuid, $3, 'session.created')::text as resource_id`, [workspaceId, auth.userId, correlation]);
       if (replay.rows[0]?.resource_id) return { id: replay.rows[0].resource_id, weekNumber, startsAt: window.startsAt, endsAt: window.endsAt, timezone, replayed: true };

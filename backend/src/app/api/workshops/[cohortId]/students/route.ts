@@ -2,21 +2,29 @@ import { randomUUID } from 'node:crypto';
 import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../db.js';
 import { encryptText, decryptText } from '../../../../../data-crypto.js';
-import { assertAllowedFields, requestId, requireUuid } from '../../_shared.js';
+import { assertAllowedFields, assertWorkshopNotArchived, requestId, requireUuid } from '../../_shared.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string }> };
 
 async function cohortOwner(cohortId: string, workspaceId: string) {
-  const result = await query<{ owner_id: string; title: string; kind: string; age_band: string | null }>('select c.owner_id::text, c.title, pt.kind, c.age_band from cohort c join program_template pt on pt.id = c.program_template_id where c.id = $1::uuid and c.workspace_id = $2::uuid', [cohortId, workspaceId]);
+  const result = await query<{ owner_id: string; title: string; kind: string; age_band: string | null; status: string }>('select c.owner_id::text, c.title, pt.kind, c.age_band, c.status::text as status from cohort c join program_template pt on pt.id = c.program_template_id where c.id = $1::uuid and c.workspace_id = $2::uuid', [cohortId, workspaceId]);
   return result.rows[0] ?? null;
+}
+
+async function throwWorkshopAccessError(cohortId: string): Promise<never> {
+  const visibleCohort = await query<{ id: string }>(
+    'select id from eb_security.workspace_workshop_summary where id = $1::text',
+    [cohortId],
+  );
+  if (visibleCohort.rows[0]) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
+  throw new ApiError('WORKSHOP_NOT_FOUND', 404);
 }
 
 export async function GET(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
     const cohortId = requireUuid((await context.params).cohortId, 'COHORT_ID_INVALID');
-    const cohort = await cohortOwner(cohortId, workspaceId);
-    if (!cohort) throw new ApiError('WORKSHOP_NOT_FOUND', 404);
+    const cohort = await cohortOwner(cohortId, workspaceId) ?? await throwWorkshopAccessError(cohortId);
     if (cohort.owner_id !== auth.userId) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
     const result = await query<{ id: string; opaque_ref: string; display_name_ciphertext: Buffer; guardian_ref: string | null; status: string; version: string; student_count: number }>('select id::text, opaque_ref, display_name_ciphertext, guardian_ref, status, version, count(*) filter (where status <> \'withdrawn\') over ()::int as student_count from eb_security.student_owner_detail where cohort_id = $1::uuid order by created_at', [cohortId]);
     return Response.json({
@@ -31,9 +39,9 @@ export async function POST(request: Request, context: Context) {
     const cohortId = requireUuid((await context.params).cohortId, 'COHORT_ID_INVALID');
     const body = await parseJson(request);
     assertAllowedFields(body, ['id', 'displayName', 'guardianRef']);
-    const cohort = await cohortOwner(cohortId, workspaceId);
-    if (!cohort) throw new ApiError('WORKSHOP_NOT_FOUND', 404);
+    const cohort = await cohortOwner(cohortId, workspaceId) ?? await throwWorkshopAccessError(cohortId);
     if (cohort.owner_id !== auth.userId) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
+    assertWorkshopNotArchived(cohort.status);
     const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : '';
     if (displayName.length < 2 || displayName.length > 160) throw new ApiError('STUDENT_NAME_INVALID', 400);
     const guardianRef = typeof body.guardianRef === 'string' ? body.guardianRef.trim() : '';

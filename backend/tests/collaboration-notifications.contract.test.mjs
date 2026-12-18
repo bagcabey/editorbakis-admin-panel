@@ -57,11 +57,12 @@ test('collaboration routes expose authenticated GET/POST/PATCH contracts with au
       assert.match(source, /audit\(/u, `${surface} mutation must audit`);
     }
   }
-  const [thread, messages, library, help, announcements] = await Promise.all([
+  const [thread, messages, library, help, announcementCreate, announcementUpdate] = await Promise.all([
     read(routes.threads[0]),
     read(routes.threads[2]),
     read(routes.library[1]),
     read(routes.help[1]),
+    read(routes.announcements[0]),
     read(routes.announcements[1]),
   ]);
   assert.match(thread, /export async function GET/u);
@@ -74,8 +75,9 @@ test('collaboration routes expose authenticated GET/POST/PATCH contracts with au
   assert.match(library, /export async function PATCH/u);
   assert.match(help, /managerOnly\(context, workspaceId\)/u);
   assert.match(help, /requireVersion\(body\.version\)/u);
-  assert.match(announcements, /managerOnly\(context, workspaceId\)/u);
-  assert.match(announcements, /requireVersion\(body\.version\)/u);
+  assert.match(announcementCreate, /requirePermission\(context, workspaceId, 'announcement\.create'\)/u);
+  assert.match(announcementUpdate, /managerOnly\(context, workspaceId\)/u);
+  assert.match(announcementUpdate, /requireVersion\(body\.version\)/u);
 });
 
 test('collaboration contracts reject file/work attachment shapes', async () => {

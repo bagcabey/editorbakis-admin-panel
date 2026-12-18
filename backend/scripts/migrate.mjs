@@ -65,7 +65,30 @@ const migrationFiles = [
   '025_collaboration_notifications.sql',
   '026_announcement_reads.sql',
   '027_workshop_service_catalog.sql',
+  '028_safe_audit_projections.sql',
+  '029_audit_context_hardening.sql',
+  '030_catalog_management.sql',
+  '031_archive_recovery.sql',
+  '032_role_authority_concurrency.sql',
+  '033_team_member_detail_access.sql',
+  '034_team_member_visibility.sql',
+  '035_team_member_reactivation_visibility.sql',
+  '036_custom_roles_permissions.sql',
+  '037_calendar_series_updates.sql',
+  '038_custom_role_assignments.sql',
+  '039_calendar_series_projection.sql',
+  '040_custom_role_team_projection.sql',
+  '041_custom_role_assignment_policy.sql',
+  '042_custom_role_permission_policies.sql',
+  '043_custom_role_permission_rls_helper.sql',
+  '044_custom_role_announcement_creator_read.sql',
+  '045_membership_admin_read_policy.sql',
 ];
+const bootstrapMigrations = new Set([
+  '001_core.sql',
+  '002_calendar_workshop_delivery.sql',
+  '003_security_enforcement.sql',
+]);
 // PostgreSQL'in belgelenmiş iki-int advisory lock imzası; hash fonksiyonuna bağlı değildir.
 const migrationLock = 'select pg_advisory_lock(1986325075, 1)';
 const migrationUnlock = 'select pg_advisory_unlock(1986325075, 1)';
@@ -109,15 +132,27 @@ try {
       applied_at timestamptz not null default now()
     )
   `);
-  // schema_migration was created by the initial runner before trusted-role
-  // switching existed.  Normalize its owner while still on the login role,
-  // then run all schema work as the intentional owner role.
-  await client.query('alter table public.schema_migration owner to eb_owner');
-  // The schema objects are intentionally owned by eb_owner.  The Neon
-  // unpooled connection is the trusted migration connection, but its login
-  // role is not itself the application owner.  Switch explicitly before any
-  // application DDL so migrations match trusted runtime transactions.
-  await client.query('set role "eb_owner"');
+  // pgcrypto is required by 001_core.sql.  The migration transaction later
+  // runs as eb_owner, which intentionally has no database-level CREATE
+  // privilege.  Install the trusted extension before switching roles so a
+  // clean production database does not fail on the first migration.
+  await client.query('create extension if not exists pgcrypto');
+  // 001–003 bootstrap the trusted roles themselves.  The migration table may
+  // already be owned by eb_migrator on an existing installation, so use its
+  // owner only for the initial manifest read; a brand-new database remains on
+  // the trusted login role until 003 has created the role graph.
+  const migrationOwner = await client.query(
+    `select pg_get_userbyid(c.relowner) as owner
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relname = 'schema_migration'`,
+  );
+  const existingMigrationOwner = migrationOwner.rows[0]?.owner;
+  if (existingMigrationOwner === 'eb_migrator' || existingMigrationOwner === 'eb_owner') {
+    await client.query(`set role "${existingMigrationOwner}"`);
+  } else {
+    await client.query('set role none');
+  }
 
   const appliedRows = await client.query(
     'select filename, checksum from schema_migration order by applied_at asc, filename asc',
@@ -144,6 +179,14 @@ try {
 
   for (const filename of migrationFiles) {
     const { source, digest } = migrationSources.get(filename);
+    if (appliedNames.has(filename)) {
+      console.log(`skip ${filename}`);
+      continue;
+    }
+
+    const isBootstrap = bootstrapMigrations.has(filename);
+    if (isBootstrap) await client.query('set role none');
+    else await client.query('set role "eb_migrator"');
     const applied = await client.query(
       'select checksum from schema_migration where filename = $1',
       [filename],
@@ -157,15 +200,23 @@ try {
 
     let transactionStarted = false;
     try {
+      if (!isBootstrap) await client.query('set role "eb_owner"');
       await client.query('begin');
       transactionStarted = true;
       await client.query(source);
+      await client.query('commit');
+      transactionStarted = false;
+      // 003 transfers schema_migration to eb_migrator.  All later migration
+      // records are therefore written by that role, while application DDL
+      // itself runs as eb_owner.  001/002 must still record under the trusted
+      // login because the role graph does not exist yet.
+      if (filename === '003_security_enforcement.sql' || !isBootstrap) {
+        await client.query('set role "eb_migrator"');
+      }
       await client.query(
         'insert into schema_migration (filename, checksum) values ($1, $2)',
         [filename, digest],
       );
-      await client.query('commit');
-      transactionStarted = false;
       console.log(`applied ${filename}`);
     } catch (error) {
       if (transactionStarted) {

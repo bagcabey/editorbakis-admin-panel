@@ -81,21 +81,27 @@ export async function POST(request: Request) {
       return Response.json({ error: 'AUTHOR_INPUT_INVALID' }, { status: 400 });
     }
 
-    const author = await withTransaction(async (client) => {
-      const result = await client.query<{ id: string }>(
-        `insert into author (workspace_id, display_name, email, phone, private_notes, created_by)
-         values ($1::uuid, $2, $3, $4, $5, $6::uuid)
-         returning id::text`,
-        [workspaceId, displayName, email, phone, privateNotes, context.userId],
-      );
-      const id = result.rows[0]!.id;
-      await client.query(
-        `select eb_audit.append_event($1::uuid, $2::uuid, 'author.created', 'author', $3::uuid,
-                true, 'AUTHOR_MANAGER', $4::text[], $5)`,
-        [workspaceId, context.userId, id, ['displayName', 'email', 'phone', 'privateNotes'], request.headers.get('x-request-id') || crypto.randomUUID()],
-      );
-      return id;
-    });
+    let author: string;
+    try {
+      author = await withTransaction(async (client) => {
+        const result = await client.query<{ id: string }>(
+          `insert into author (workspace_id, display_name, email, phone, private_notes, created_by)
+           values ($1::uuid, $2, $3, $4, $5, $6::uuid)
+           returning id::text`,
+          [workspaceId, displayName, email, phone, privateNotes, context.userId],
+        );
+        const id = result.rows[0]!.id;
+        await client.query(
+          `select eb_audit.append_event($1::uuid, $2::uuid, 'author.created', 'author', $3::uuid,
+                  true, 'AUTHOR_MANAGER', $4::text[], $5)`,
+          [workspaceId, context.userId, id, ['displayName', 'email', 'phone', 'privateNotes'], request.headers.get('x-request-id') || crypto.randomUUID()],
+        );
+        return id;
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === '23505') throw new ApiError('AUTHOR_ALREADY_EXISTS', 409);
+      throw error;
+    }
 
     const created = await query<AuthorRow>(
       `select id, display_name, status, version, email, phone,

@@ -1,7 +1,7 @@
 import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../../db.js';
 import { decryptText, encryptText } from '../../../../../../data-crypto.js';
-import { assertAllowedFields, requestId, requireUuid, requireVersion } from '../../../_shared.js';
+import { assertAllowedFields, assertWorkshopNotArchived, requestId, requireUuid, requireVersion } from '../../../_shared.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string; studentId: string }> };
@@ -35,9 +35,10 @@ export async function PATCH(request: Request, context: Context) {
     const version = requireVersion(body.version);
     if (body.status !== undefined && !['active', 'paused', 'withdrawn', 'completed'].includes(String(body.status))) throw new ApiError('STUDENT_STATUS_INVALID', 400);
     const result = await withTransaction(async (client) => {
-      const owner = await client.query<{ owner_id: string }>('select c.owner_id::text from eb_security.student_workshop_safe sr join cohort c on c.id = sr.cohort_id where sr.id = $1::uuid and sr.cohort_id = $2::uuid and c.workspace_id = $3::uuid', [studentId, cohortId, workspaceId]);
+      const owner = await client.query<{ owner_id: string; status: string }>('select c.owner_id::text, c.status::text as status from eb_security.student_workshop_safe sr join cohort c on c.id = sr.cohort_id where sr.id = $1::uuid and sr.cohort_id = $2::uuid and c.workspace_id = $3::uuid', [studentId, cohortId, workspaceId]);
       if (!owner.rows[0]) throw new ApiError('STUDENT_NOT_FOUND', 404);
       if (owner.rows[0].owner_id !== auth.userId) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
+      assertWorkshopNotArchived(owner.rows[0].status);
       const displayName = typeof body.displayName === 'string' && body.displayName.trim() ? encryptText(body.displayName.trim()) : null;
       const updated = await client.query(`update student_record set display_name_ciphertext = coalesce($1, display_name_ciphertext), guardian_ref = case when $2::boolean then $3 else guardian_ref end, status = coalesce($4, status) where id = $5::uuid and cohort_id = $6::uuid and xmin::text = $7 returning id::text, opaque_ref, status, xmin::text as version`, [displayName, body.guardianRef !== undefined, body.guardianRef === null ? null : typeof body.guardianRef === 'string' ? body.guardianRef.trim() : null, typeof body.status === 'string' ? body.status : null, studentId, cohortId, version]);
       if (updated.rowCount !== 1) throw new ApiError('VERSION_CONFLICT', 409);
@@ -55,6 +56,10 @@ export async function DELETE(request: Request, context: Context) {
     const studentId = requireUuid(params.studentId, 'STUDENT_ID_INVALID');
     const version = requireVersion(new URL(request.url).searchParams.get('version') ?? request.headers.get('if-match')?.replace(/^W\/?"|"$/g, ''));
     const updated = await withTransaction(async (client) => {
+      const owner = await client.query<{ owner_id: string; status: string }>('select c.owner_id::text, c.status::text as status from eb_security.student_workshop_safe sr join cohort c on c.id = sr.cohort_id where sr.id = $1::uuid and sr.cohort_id = $2::uuid and c.workspace_id = $3::uuid', [studentId, cohortId, workspaceId]);
+      if (!owner.rows[0]) throw new ApiError('STUDENT_NOT_FOUND_OR_VERSION_CONFLICT', 409);
+      if (owner.rows[0].owner_id !== auth.userId) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
+      assertWorkshopNotArchived(owner.rows[0].status);
       const result = await client.query(`update student_record sr set status = 'withdrawn' from cohort c where sr.id = $1::uuid and sr.cohort_id = $2::uuid and c.id = sr.cohort_id and c.workspace_id = $3::uuid and c.owner_id = $4::uuid and sr.xmin::text = $5 returning sr.id::text, sr.status, sr.xmin::text as version`, [studentId, cohortId, workspaceId, auth.userId, version]);
       if (result.rowCount !== 1) throw new ApiError('STUDENT_NOT_FOUND_OR_VERSION_CONFLICT', 409);
       await client.query(`select eb_audit.append_event($1::uuid, $2::uuid, 'student.withdrawn', 'student_record', $3::uuid, true, 'WORKSHOP_OWNER', $4::text[], $5)`, [workspaceId, auth.userId, studentId, ['status'], requestId(request)]);

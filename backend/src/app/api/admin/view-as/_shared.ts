@@ -22,6 +22,10 @@ export type ViewAsGrant = {
   revokedAt: string | null;
 };
 
+type ViewAsGrantRow = ViewAsGrant & {
+  subjectMembershipStatus: string;
+};
+
 export type SafeViewAsProjection = {
   actor: { userId: string; role: 'admin' };
   subject: {
@@ -103,6 +107,11 @@ function jsonData(value: Record<string, unknown>): string {
   return JSON.stringify(value);
 }
 
+function publicGrant(row: ViewAsGrantRow): ViewAsGrant {
+  const { subjectMembershipStatus: _subjectMembershipStatus, ...grant } = row;
+  return grant;
+}
+
 async function assertTrustedAdmin(client: { query: Function }, workspaceId: string, actorId: string): Promise<void> {
   const result = await client.query(
     `select 1
@@ -111,6 +120,7 @@ async function assertTrustedAdmin(client: { query: Function }, workspaceId: stri
       where wm.workspace_id = $1::uuid
         and wm.user_id = $2::uuid
         and wm.role = 'admin'::workspace_role
+        and wm.membership_status = 'active'
         and au.status = 'active'
       limit 1`,
     [workspaceId, actorId],
@@ -140,6 +150,7 @@ export async function createViewAsGrant(input: {
          join app_user au on au.id = wm.user_id
         where wm.workspace_id = $1::uuid
           and wm.user_id = $2::uuid
+          and wm.membership_status = 'active'
           and au.status = 'active'
           and wm.role <> 'admin'::workspace_role
         limit 1`,
@@ -209,13 +220,14 @@ export async function loadViewAsGrant(input: {
 }): Promise<ViewAsGrant> {
   return withTrustedTransaction(async (client) => {
     await assertTrustedAdmin(client, input.workspaceId, input.actorId);
-    const result = await client.query<ViewAsGrant>(
+    const result = await client.query<ViewAsGrantRow>(
       `select ag.id::text as id,
               ag.workspace_id::text as "workspaceId",
               ag.subject_user_id::text as "subjectUserId",
               au.display_name as "subjectDisplayName",
               wm.role::text as "subjectRole",
               au.status::text as "subjectStatus",
+              wm.membership_status::text as "subjectMembershipStatus",
               ag.granted_by::text as "grantedBy",
               ag.created_at as "createdAt",
               ag.expires_at as "expiresAt",
@@ -227,16 +239,21 @@ export async function loadViewAsGrant(input: {
           and ag.workspace_id = $2::uuid
           and ag.granted_by = $3::uuid
           and ag.resource_type = $4
-          and $5 = any(ag.actions)
+          and ag.resource_id = ag.subject_user_id
+          and ag.data_class = 'internal'::data_class
+          and ag.actions = array[$5::text]::text[]
         limit 1`,
       [input.id, input.workspaceId, input.actorId, VIEW_AS_RESOURCE_TYPE, VIEW_AS_ACTION],
     );
     const grant = result.rows[0];
     if (!grant) throw new ApiError('VIEW_AS_GRANT_NOT_FOUND', 404);
     if (grant.revokedAt) throw new ApiError('VIEW_AS_REVOKED', 410);
+    if (grant.subjectStatus !== 'active' || grant.subjectMembershipStatus !== 'active') {
+      throw new ApiError('VIEW_AS_SUBJECT_INACTIVE', 410);
+    }
+    if (grant.subjectRole === 'admin') throw new ApiError('VIEW_AS_SUBJECT_ROLE_CHANGED', 410);
     if (!input.allowExpired && new Date(grant.expiresAt).getTime() <= Date.now()) throw new ApiError('VIEW_AS_EXPIRED', 410);
-    if (!input.allowExpired && grant.subjectStatus !== 'active') throw new ApiError('VIEW_AS_SUBJECT_INACTIVE', 410);
-    return grant;
+    return publicGrant(grant);
   });
 }
 
@@ -260,7 +277,12 @@ export async function listViewAsGrants(workspaceId: string, actorId: string): Pr
         where ag.workspace_id = $1::uuid
           and ag.granted_by = $2::uuid
           and ag.resource_type = $3
-          and $4 = any(ag.actions)
+          and ag.resource_id = ag.subject_user_id
+          and ag.data_class = 'internal'::data_class
+          and ag.actions = array[$4::text]::text[]
+          and wm.membership_status = 'active'
+          and au.status = 'active'
+          and wm.role <> 'admin'::workspace_role
           and ag.revoked_at is null
           and ag.expires_at > now()
         order by ag.created_at desc`,

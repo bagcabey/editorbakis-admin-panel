@@ -74,6 +74,7 @@ export async function GET(request: Request) {
         select id::text, code, canonical_name as "name", domain, item_kind as "kind", data_class as "dataClass"
         from service_catalog_item
         where active = true
+          and publicly_selectable = true
         order by domain, canonical_name
       `),
       query(`

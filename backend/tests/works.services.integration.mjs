@@ -5,6 +5,7 @@ import { Pool } from 'pg';
 import { GET, POST } from '../dist/app/api/works/route.js';
 import { GET as GET_CATALOG } from '../dist/app/api/works/catalog/route.js';
 import { GET as GET_WORK, PATCH as PATCH_WORK } from '../dist/app/api/works/[workId]/route.js';
+import { sameOriginHeaders } from './helpers/csrf-test.mjs';
 
 const databaseUrl = process.env.EDITORBAKIS_DATABASE_URL;
 const requireDatabase = process.env.EDITORBAKIS_REQUIRE_POSTGRES_INTEGRATION === '1';
@@ -22,6 +23,7 @@ function request(path, token, init = {}) {
   return new Request(`http://local${path}`, {
     ...init,
     headers: {
+      ...sameOriginHeaders(),
       cookie: `eb_session=${token}`,
       ...(init.body ? { 'content-type': 'application/json' } : {}),
       ...(init.headers ?? {}),
@@ -31,16 +33,17 @@ function request(path, token, init = {}) {
 
 async function seedCatalog(client) {
   await client.query(`
-    insert into service_catalog_item (code, canonical_name, domain, item_kind, data_class)
+    insert into service_catalog_item (code, canonical_name, domain, item_kind, data_class, publicly_selectable)
     values
-      ('editorial.first_read', 'İlk okuma', 'editorial', 'client_service', 'manuscript'),
-      ('editorial.copy_edit', 'Redaksiyon', 'editorial', 'client_service', 'manuscript'),
-      ('education.one_to_one', 'Birebir yazarlık eğitimi', 'education', 'education_program', 'student_sensitive')
+      ('editorial.first_read', 'İlk okuma', 'editorial', 'client_service', 'manuscript', true),
+      ('editorial.copy_edit', 'Redaksiyon', 'editorial', 'client_service', 'manuscript', true),
+      ('education.one_to_one', 'Birebir yazarlık eğitimi', 'education', 'education_program', 'student_sensitive', true)
     on conflict (code) do update set
       canonical_name = excluded.canonical_name,
       domain = excluded.domain,
       item_kind = excluded.item_kind,
       data_class = excluded.data_class,
+      publicly_selectable = excluded.publicly_selectable,
       active = true
   `);
 }
@@ -64,6 +67,8 @@ async function cleanup(client, workspaceId, userIds) {
     await client.query(`delete from project_service where project_id in (select id from project where workspace_id = $1::uuid)`, [workspaceId]);
     await client.query('delete from project where workspace_id = $1::uuid', [workspaceId]);
     await client.query('delete from work where workspace_id = $1::uuid', [workspaceId]);
+    // work_sync_author creates one workspace-owned author per distinct fixture name.
+    await client.query('delete from author where workspace_id = $1::uuid', [workspaceId]);
     await client.query('delete from auth_session where user_id = any($1::uuid[])', [userIds]);
     await client.query('delete from workspace_membership where workspace_id = $1::uuid', [workspaceId]);
     await client.query('delete from app_user where id = any($1::uuid[])', [userIds]);
@@ -113,20 +118,32 @@ test('works route creates catalog-backed owner chain and redacts shared metadata
     const createResponse = await POST(request('/api/works', tokenA, {
       method: 'POST',
       body: JSON.stringify({
+        // Valid client input is limited to the route's allowlist. The ownership
+        // chain below is created from the authenticated actor on the server.
         title: 'Kediler ve Sessizlik',
         authorDisplayName: 'Deniz Aras',
         serviceCodes: ['editorial.first_read', 'editorial.copy_edit'],
         committedDue: '2026-12-23T12:00:00.000Z',
-        // Server-owned chain fields must not be client-controlled.
-        ownerId: editorB,
-        operation: { assigneeId: editorB, status: 'completed' },
-        tasks: [{ assigneeId: editorB, progress: 100 }],
       }),
     }));
     assert.equal(createResponse.status, 201);
     const created = await createResponse.json();
     assert.equal(created.work.title, 'Kediler ve Sessizlik');
     assert.deepEqual(created.work.serviceCodes, ['editorial.first_read', 'editorial.copy_edit']);
+
+    const clientOwnedChainFields = await POST(request('/api/works', tokenA, {
+      method: 'POST',
+      body: JSON.stringify({
+        title: 'Sunucu zinciri reddedilmeli',
+        authorDisplayName: 'Deniz Aras',
+        serviceCodes: ['editorial.first_read'],
+        ownerId: editorB,
+      }),
+    }));
+    assert.equal(clientOwnedChainFields.status, 400);
+    const clientOwnedChainError = await clientOwnedChainFields.json();
+    assert.equal(clientOwnedChainError.error, 'UNKNOWN_FIELD');
+    assert.deepEqual(clientOwnedChainError.details?.fields, ['ownerId']);
 
     const chain = await client.query(`
       select w.created_by::text as created_by,
@@ -289,7 +306,7 @@ test('works route creates catalog-backed owner chain and redacts shared metadata
         operations: [{
           id: operationDetail.operations[0].id,
           version: operationBefore.version,
-          status: 'completed',
+          status: 'closed',
         }],
       }),
     }), { params: Promise.resolve({ workId: created.work.id }) });
@@ -301,27 +318,43 @@ test('works route creates catalog-backed owner chain and redacts shared metadata
     }), { params: Promise.resolve({ workId: created.work.id }) });
     assert.equal(stalePatch.status, 409);
 
+    const originalTaskSnapshot = (await client.query(`
+      select et.id::text as id, et.assignee_id::text as assignee_id, et.progress, et.status
+      from editor_task et
+      join project_operation po on po.id = et.project_operation_id
+      join project_service ps on ps.id = po.project_service_id
+      join project p on p.id = ps.project_id
+      where p.work_id = $1::uuid
+      order by et.id`, [created.work.id])).rows.map((row) => ({
+      id: row.id,
+      assignee_id: row.assignee_id,
+      progress: Number(row.progress),
+      status: row.status,
+    }));
+
     const otherActorCreate = await POST(request('/api/works', tokenB, {
       method: 'POST',
       body: JSON.stringify({
         title: 'Editör B kendi işi',
         authorDisplayName: 'Başka Yazar',
         serviceCodes: ['editorial.first_read'],
-        workId: created.work.id,
-        operation: { id: chain.rows[0].operation_id, assigneeId: editorB },
-        tasks: [{ id: 'existing-task', progress: 100, assigneeId: editorB }],
       }),
     }));
     assert.equal(otherActorCreate.status, 201);
     const originalAfterOtherActor = await client.query(`
-      select et.assignee_id::text as assignee_id, et.progress, et.status
+      select et.id::text as id, et.assignee_id::text as assignee_id, et.progress, et.status
       from editor_task et
       join project_operation po on po.id = et.project_operation_id
       join project_service ps on ps.id = po.project_service_id
       join project p on p.id = ps.project_id
-      where p.work_id = $1::uuid`, [created.work.id]);
-    assert.ok(originalAfterOtherActor.rows.every((row) => row.assignee_id === editorA && Number(row.progress) === 0));
-    assert.ok(originalAfterOtherActor.rows.every((row) => row.status === 'planned' || row.status === 'cancelled'));
+      where p.work_id = $1::uuid
+      order by et.id`, [created.work.id]);
+    assert.deepEqual(originalAfterOtherActor.rows.map((row) => ({
+      id: row.id,
+      assignee_id: row.assignee_id,
+      progress: Number(row.progress),
+      status: row.status,
+    })), originalTaskSnapshot);
 
     const crossWorkspaceList = await GET(request('/api/works', tokenC));
     assert.equal(crossWorkspaceList.status, 200);

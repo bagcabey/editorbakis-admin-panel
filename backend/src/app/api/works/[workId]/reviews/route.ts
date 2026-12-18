@@ -1,6 +1,7 @@
 import { hasRole } from '../../../../../auth.js';
 import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../db.js';
+import { assertWorkNotArchived } from '../../_editorial.js';
 import {
   assertAllowedFields,
   requireUuid,
@@ -124,6 +125,7 @@ export async function POST(request: Request, context: Context) {
         serviceId: string;
         serviceOwnerId: string | null;
         primaryEditorId: string | null;
+        projectStatus: string;
         snapshot: unknown;
         scanStatus: string | null;
       }>(
@@ -133,6 +135,7 @@ export async function POST(request: Request, context: Context) {
                 po.output_file_version_id::text as "outputFileVersionId",
                 ps.id::text as "serviceId", ps.owner_id::text as "serviceOwnerId",
                 p.primary_editor_id::text as "primaryEditorId",
+                p.status::text as "projectStatus",
                 ps.catalog_snapshot as snapshot,
                 fv.scan_status
            from project_operation po
@@ -152,6 +155,7 @@ export async function POST(request: Request, context: Context) {
       if (String(operation.operationVersion) !== operationVersion) throw new ApiError('VERSION_CONFLICT', 409);
       const canRequest = elevated || operation.assigneeId === auth.userId || operation.serviceOwnerId === auth.userId || operation.primaryEditorId === auth.userId;
       if (!canRequest) throw new ApiError('REVIEW_REQUEST_OWNER_REQUIRED', 403);
+      assertWorkNotArchived(operation.projectStatus);
       if (!['ready', 'in_progress', 'internal_review', 'client_review', 'revision'].includes(operation.operationStatus)) {
         throw new ApiError('REVIEW_OPERATION_STATUS_INVALID', 409);
       }

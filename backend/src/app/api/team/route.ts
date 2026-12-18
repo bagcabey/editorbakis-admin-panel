@@ -9,7 +9,7 @@ export async function GET(request: Request) {
   return withAuthenticatedRequest(request, async (_context, workspaceId) => {
     try {
     const result = await query(`
-      select "editorId" as id, "displayName", role, status, "profileStatus", "workCount", "workshopCount"
+      select "editorId" as id, "displayName", role, "customRoleId", "customRoleCode", "customRoleLabel", status, version, "profileStatus", "workCount", "workshopCount"
       from eb_security.workspace_team_summary
       where workspace_id = $1::uuid
       order by "displayName"
@@ -26,11 +26,11 @@ export async function POST(request: Request) {
       // Compatibility alias: only the invitation payload is accepted; legacy
       // account fields must fail closed instead of being silently discarded.
       const body = await parseJson(request);
-      assertAllowedFields(body, ['email', 'role']);
+      assertAllowedFields(body, ['email', 'role', 'customRoleId', 'customRoleCode']);
       const invitationRequest = new Request(request.url, {
         method: 'POST',
         headers: request.headers,
-        body: JSON.stringify({ email: body.email, role: body.role }),
+        body: JSON.stringify({ email: body.email, role: body.role, customRoleId: body.customRoleId, customRoleCode: body.customRoleCode }),
       });
       return await createInvitation(invitationRequest);
     } catch (error) {

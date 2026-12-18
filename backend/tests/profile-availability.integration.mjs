@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
+import { sameOriginHeaders } from './helpers/csrf-test.mjs';
 
 const databaseUrl = process.env.EDITORBAKIS_DATABASE_URL ?? process.env.DATABASE_URL;
 const requireDatabase = process.env.EDITORBAKIS_REQUIRE_POSTGRES_INTEGRATION === '1';
@@ -25,6 +26,7 @@ function requestFor(token, method = 'GET', body, requestId = randomUUID()) {
     headers['content-type'] = 'application/json';
     init.body = JSON.stringify(body);
   }
+  init.headers = sameOriginHeaders(headers);
   return new Request('http://local.test/api/profile', init);
 }
 

@@ -6,8 +6,9 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
+import { buildTestApiEnvironment, resolveTestApplicationDatabaseUrl } from './helpers/test-api-env.mjs';
 
-const databaseUrl = process.env.EDITORBAKIS_DATABASE_URL;
+const databaseUrl = resolveTestApplicationDatabaseUrl();
 const requireDatabase = process.env.EDITORBAKIS_REQUIRE_POSTGRES_INTEGRATION === '1';
 const integrationOptions = databaseUrl
   ? {}
@@ -15,6 +16,7 @@ const integrationOptions = databaseUrl
     ? {}
     : { skip: 'EDITORBAKIS_DATABASE_URL yok; gerçek PostgreSQL takvim kanıtı üretilemedi' };
 const backendDirectory = fileURLToPath(new URL('..', import.meta.url));
+const dataEncryptionKey = process.env.EDITORBAKIS_DATA_ENCRYPTION_KEY ?? Buffer.alloc(32, 0x45).toString('base64url');
 
 const hashToken = (token) => createHash('sha256').update(token).digest('hex');
 const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -38,21 +40,21 @@ function stopApiProcess(apiProcess) {
   else apiProcess.kill('SIGTERM');
 }
 
-async function startApi(poolEnv) {
+async function startApi(connectionString) {
   const configuredUrl = process.env.EDITORBAKIS_API_URL?.replace(/\/$/, '');
   if (configuredUrl) return { baseUrl: configuredUrl, process: null };
 
   const port = await getEphemeralPort();
+  const baseUrl = `http://127.0.0.1:${port}`;
   const nextBin = join(backendDirectory, 'node_modules', 'next', 'dist', 'bin', 'next');
   const apiProcess = spawn(process.execPath, [nextBin, 'start', '-p', String(port)], {
     cwd: backendDirectory,
-    env: { ...process.env, ...poolEnv },
+    env: buildTestApiEnvironment(connectionString, { dataEncryptionKey, appOrigin: baseUrl }),
     stdio: ['ignore', 'ignore', 'pipe'],
   });
   let stderr = '';
   apiProcess.stderr?.on('data', (chunk) => { stderr += chunk.toString(); });
 
-  const baseUrl = `http://127.0.0.1:${port}`;
   for (let attempt = 0; attempt < 60; attempt += 1) {
     try {
       const response = await fetch(`${baseUrl}/api/auth/me`);
@@ -72,6 +74,7 @@ async function request(baseUrl, token, path, options = {}) {
     headers: {
       cookie: `eb_session=${token}`,
       'content-type': 'application/json',
+      origin: baseUrl,
       ...(options.headers ?? {}),
     },
   });
@@ -119,7 +122,7 @@ test('calendar ownership, safe team projection, optimistic version, timezone and
     );
     fixture.projectId = project.rows[0].id;
 
-    api = await startApi({ EDITORBAKIS_DATABASE_URL: databaseUrl });
+    api = await startApi(databaseUrl);
     const ownerToken = fixture.tokens[0];
     const peerToken = fixture.tokens[1];
     const ownerLinked = await request(api.baseUrl, ownerToken, '/api/calendar', {

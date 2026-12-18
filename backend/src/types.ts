@@ -16,6 +16,7 @@ export type Membership = {
   workspaceId: string;
   userId: string;
   role: WorkspaceRole;
+  customRoleId: string | null;
 };
 
 export type Session = {

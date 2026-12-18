@@ -2,7 +2,7 @@ import { ApiError, correlationId, parseJson, withAuthenticatedRequest } from '..
 import { query, withTransaction } from '../../../../../db.js';
 import { hasRole } from '../../../../../auth.js';
 import { assertAllowedFields } from '../../../workshops/_shared.js';
-import { requireBoundedText, requireUuid, requireVersion } from '../../_editorial.js';
+import { assertWorkNotArchived, requireBoundedText, requireUuid, requireVersion } from '../../_editorial.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ workId: string }> };
@@ -61,9 +61,11 @@ export async function PATCH(request: Request, context: Context) {
         assigneeId: string | null;
         serviceOwnerId: string | null;
         primaryEditorId: string | null;
+        projectStatus: string;
       }>(
         `select po.id::text as id, po.version as "operationVersion", po.assignee_id::text as "assigneeId",
-                ps.owner_id::text as "serviceOwnerId", p.primary_editor_id::text as "primaryEditorId"
+                ps.owner_id::text as "serviceOwnerId", p.primary_editor_id::text as "primaryEditorId",
+                p.status::text as "projectStatus"
            from project_operation po
            join project_service ps on ps.id = po.project_service_id
            join project p on p.id = ps.project_id
@@ -76,6 +78,7 @@ export async function PATCH(request: Request, context: Context) {
       if (!operation) throw new ApiError('OPERATION_NOT_FOUND', 404);
     const elevated = hasRole(auth, workspaceId, ['admin']);
       if (!elevated && ![operation.primaryEditorId, operation.serviceOwnerId, operation.assigneeId].includes(auth.userId)) throw new ApiError('QUALITY_OPERATOR_REQUIRED', 403);
+      assertWorkNotArchived(operation.projectStatus);
 
       const checkResult = await client.query<{ id: string; version: number }>(
         `select qc.id::text as id, qc.version

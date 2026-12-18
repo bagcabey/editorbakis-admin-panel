@@ -1,4 +1,5 @@
-import { parseJson, withAuthenticatedRequest } from '../../../../api-utils.js';
+import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../api-utils.js';
+import { hasRole } from '../../../../auth.js';
 import { query, withTransaction } from '../../../../db.js';
 import { assertAllowedFields } from '../../workshops/_shared.js';
 
@@ -103,8 +104,9 @@ async function loadCatalog(client: { query: <T>(text: string, values?: unknown[]
 }
 
 async function getWorkOwner(client: { query: <T>(text: string, values?: unknown[]) => Promise<{ rows: T[] }> }, workId: string, workspaceId: string, userId: string) {
-  const result = await client.query<{ project_id: string; primary_editor_id: string; version: number }>(
-    `select p.id::text as project_id, p.primary_editor_id::text, p.version
+  const result = await client.query<{ project_id: string; primary_editor_id: string; version: number; status: string; archived_from_status: string | null }>(
+    `select p.id::text as project_id, p.primary_editor_id::text, p.version,
+            p.status::text, p.archived_from_status::text
        from work w join project p on p.work_id = w.id and p.workspace_id = w.workspace_id
       where w.id = $1::uuid and w.workspace_id = $2::uuid
       for update`,
@@ -221,20 +223,15 @@ async function writeOperationUpdates(
     const current = await client.query<{
       id: string;
       version: number;
-      task_id: string | null;
-      task_version: number | null;
     }>(
-      `select po.id::text, po.version,
-              et.id::text as task_id, et.version as task_version
+      `select po.id::text, po.version
          from project_operation po
          join project_service ps on ps.id = po.project_service_id
                                   and ps.status <> 'cancelled'
-         left join editor_task et on et.project_operation_id = po.id
-                                  and (et.assignee_id = $3::uuid or et.assignee_id is null)
         where po.id = $1::uuid
           and ps.project_id = $2::uuid
           and (po.assignee_id = $3::uuid or po.assignee_id is null)
-        for update` ,
+        for update of po, ps`,
       [update.id, projectId, ownerId],
     );
     const row = current.rows[0];
@@ -242,7 +239,7 @@ async function writeOperationUpdates(
     if (row.version !== update.version) throw new Error('VERSION_CONFLICT');
 
     if (update.status !== undefined) {
-      await client.query(
+      const operationUpdated = await client.query(
         `update project_operation
             set status = $1::operation_status,
                 assignee_id = coalesce(assignee_id, $3::uuid),
@@ -251,22 +248,44 @@ async function writeOperationUpdates(
           where id = $2::uuid and version = $4`,
         [update.status, update.id, ownerId, update.version],
       );
+      if (operationUpdated.rowCount !== 1) throw new Error('VERSION_CONFLICT');
     }
 
     const hasTaskChanges = update.taskStatus !== undefined || update.progress !== undefined;
     if (!hasTaskChanges) continue;
-    if (!row.task_id || row.task_id !== update.taskId) throw new Error('WORK_OPERATION_TASK_NOT_FOUND');
-    if (row.task_version !== update.taskVersion) throw new Error('VERSION_CONFLICT');
-    await client.query(
+    const taskCurrent = await client.query<{
+      id: string;
+      version: number;
+    }>(
+      `select et.id::text, et.version
+         from editor_task et
+         join project_operation po on po.id = et.project_operation_id
+         join project_service ps on ps.id = po.project_service_id
+        where et.id = $1::uuid
+          and et.project_operation_id = $2::uuid
+          and ps.project_id = $3::uuid
+          and ps.status <> 'cancelled'
+          and (et.assignee_id = $4::uuid or et.assignee_id is null)
+        for update of et`,
+      [update.taskId, update.id, projectId, ownerId],
+    );
+    const task = taskCurrent.rows[0];
+    if (!task) throw new Error('WORK_OPERATION_TASK_NOT_FOUND');
+    if (task.version !== update.taskVersion) throw new Error('VERSION_CONFLICT');
+    const taskUpdated = await client.query(
       `update editor_task
           set status = case when $1::boolean then $2::task_status else status end,
               progress = case when $3::boolean then $4::smallint else progress end,
               assignee_id = coalesce(assignee_id, $7::uuid),
               version = version + 1,
               updated_at = now()
-        where id = $5::uuid and project_operation_id = $6::uuid and version = $8`,
+        where id = $5::uuid
+          and project_operation_id = $6::uuid
+          and version = $8
+          and (assignee_id = $7::uuid or assignee_id is null)`,
       [update.taskStatus !== undefined, update.taskStatus ?? null, update.progress !== undefined, update.progress ?? null, update.taskId, update.id, ownerId, update.taskVersion],
     );
+    if (taskUpdated.rowCount !== 1) throw new Error('VERSION_CONFLICT');
   }
 }
 
@@ -344,6 +363,7 @@ export async function PATCH(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
     const { workId } = await context.params;
     if (!isUuid(workId)) return Response.json({ error: 'WORK_NOT_FOUND' }, { status: 404 });
+    await requireVisibleWorkOwner(workId);
     const body = await parseJson(request);
     assertAllowedFields(body, ['version', 'title', 'authorDisplayName', 'committedDue', 'serviceCodes', 'status', 'operations']);
     const version = Number(body.version);
@@ -359,14 +379,14 @@ export async function PATCH(request: Request, context: Context) {
     if ((title === null && Object.hasOwn(body, 'title')) || (authorDisplayName === null && Object.hasOwn(body, 'authorDisplayName')) || !due.valid || (Object.hasOwn(body, 'serviceCodes') && !serviceCodes) || (status !== undefined && (typeof status !== 'string' || !projectStatuses.has(status)))) {
       return Response.json({ error: 'WORK_UPDATE_INVALID' }, { status: 400 });
     }
+    if (status === 'archived') throw new ApiError('WORK_ARCHIVE_USE_ACTION', 409);
     if (title === undefined && authorDisplayName === undefined && !due.provided && serviceCodes === undefined && status === undefined && operations === undefined) {
       return Response.json({ error: 'WORK_UPDATE_EMPTY' }, { status: 400 });
     }
 
-    await requireVisibleWorkOwner(workId);
-
     const result = await withTransaction(async (client) => {
       const owner = await getWorkOwner(client, workId, workspaceId, auth.userId);
+      if (owner.status === 'archived') throw new ApiError('WORK_ARCHIVED', 409);
       const updated = await client.query<{ id: string; version: number }>(
         `update project set
            status = case when $1::boolean then $2::project_status else status end,
@@ -417,15 +437,15 @@ export async function DELETE(request: Request, context: Context) {
     const result = await withTransaction(async (client) => {
       const owner = await getWorkOwner(client, workId, workspaceId, auth.userId);
       const archived = await client.query<{ id: string; version: number }>(
-        `update project set status = 'archived', version = version + 1, updated_at = now()
-          where id = $1::uuid and version = $2 returning id::text, version`,
+        `update project set archived_from_status = status, status = 'archived', version = version + 1, updated_at = now()
+          where id = $1::uuid and version = $2 and status <> 'archived' returning id::text, version`,
         [owner.project_id, version],
       );
       if (archived.rowCount !== 1) throw new Error('VERSION_CONFLICT');
       await client.query(
         `select eb_audit.append_event($1::uuid, $2::uuid, 'work.archived', 'work', $3::uuid,
                 true, 'WORK_OWNER', $4::text[], $5, $6, $7)`,
-        [workspaceId, auth.userId, workId, ['status'], request.headers.get('x-request-id') || crypto.randomUUID(), version, version + 1],
+        [workspaceId, auth.userId, workId, ['status', 'archivedFromStatus'], request.headers.get('x-request-id') || crypto.randomUUID(), version, version + 1],
       );
       return { id: workId, status: 'archived', version: archived.rows[0]!.version };
     });

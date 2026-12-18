@@ -1,6 +1,6 @@
 import { parseJson, requireRole, withAuthenticatedRequest, ApiError } from '../../../../api-utils.js';
 import { query, withTransaction } from '../../../../db.js';
-import { assertAllowedFields } from '../../workshops/_shared.js';
+import { assertAllowedFields, requestId, requireVersion } from '../../workshops/_shared.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -109,8 +109,8 @@ export async function PATCH(request: Request, routeContext: RouteContext) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
     requireRole(context, workspaceId, ['admin', 'lead_editor']);
     const body = await readBody(request);
-    assertAllowedFields(body, ['version', 'displayName', 'email', 'phone', 'privateNotes', 'status']);
-    if (!Number.isInteger(body.version) || Number(body.version) < 1) throw new ApiError('VERSION_REQUIRED', 400);
+    assertAllowedFields(body, ['version', 'displayName', 'email', 'phone', 'privateNotes']);
+    const expectedVersion = Number(requireVersion(body.version));
     const assignments: string[] = [];
     const values: unknown[] = [];
     if (Object.hasOwn(body, 'displayName')) {
@@ -137,41 +137,45 @@ export async function PATCH(request: Request, routeContext: RouteContext) {
       assignments.push(`private_notes = $${values.length + 1}`);
       values.push(value);
     }
-    if (Object.hasOwn(body, 'status')) {
-      if (body.status !== 'active' && body.status !== 'archived') return Response.json({ error: 'AUTHOR_STATUS_INVALID' }, { status: 400 });
-      assignments.push(`status = $${values.length + 1}`);
-      values.push(body.status);
-    }
     if (!assignments.length) throw new ApiError('AUTHOR_PATCH_EMPTY', 400);
-    const expectedVersion = Number(body.version);
     const versionParam = values.length + 1;
     const idParam = values.length + 2;
     const workspaceParam = values.length + 3;
-    const result = await withTransaction(async (client) => {
-      const updated = await client.query<{ id: string }>(
-        `update author
-            set ${assignments.join(', ')}, version = version + 1, updated_at = now()
-          where id = $${idParam}::uuid
-            and workspace_id = $${workspaceParam}::uuid
-            and version = $${versionParam}
-          returning id::text`,
-        [...values, expectedVersion, authorId, workspaceId],
-      );
-      if (updated.rowCount !== 1) {
-        const current = await client.query<{ version: number }>(
-          'select version from author where id = $1::uuid and workspace_id = $2::uuid',
+    let result: string;
+    try {
+      result = await withTransaction(async (client) => {
+        const current = await client.query<{ status: string; version: number }>(
+          `select status, version
+             from author
+            where id = $1::uuid and workspace_id = $2::uuid
+            for update`,
           [authorId, workspaceId],
         );
-        if (!current.rows[0]) throw new ApiError('AUTHOR_NOT_FOUND', 404);
-        throw new ApiError('VERSION_CONFLICT', 409, { currentVersion: current.rows[0].version });
-      }
-      await client.query(
-        `select eb_audit.append_event($1::uuid, $2::uuid, 'author.updated', 'author', $3::uuid,
-                true, 'AUTHOR_MANAGER', $4::text[], $5)`,
-        [workspaceId, context.userId, authorId, Object.keys(body).filter((field) => field !== 'version'), request.headers.get('x-request-id') || crypto.randomUUID()],
-      );
-      return updated.rows[0]!.id;
-    });
+        const currentRow = current.rows[0];
+        if (!currentRow) throw new ApiError('AUTHOR_NOT_FOUND', 404);
+        if (currentRow.version !== expectedVersion) throw new ApiError('VERSION_CONFLICT', 409, { currentVersion: currentRow.version });
+        if (currentRow.status === 'archived') throw new ApiError('AUTHOR_ARCHIVED', 409);
+        const updated = await client.query<{ id: string }>(
+          `update author
+              set ${assignments.join(', ')}, version = version + 1, updated_at = now()
+            where id = $${idParam}::uuid
+              and workspace_id = $${workspaceParam}::uuid
+              and version = $${versionParam}
+            returning id::text`,
+          [...values, expectedVersion, authorId, workspaceId],
+        );
+        if (updated.rowCount !== 1) throw new ApiError('VERSION_CONFLICT', 409);
+        await client.query(
+          `select eb_audit.append_event($1::uuid, $2::uuid, 'author.updated', 'author', $3::uuid,
+                  true, 'AUTHOR_MANAGER', $4::text[], $5)`,
+          [workspaceId, context.userId, authorId, Object.keys(body).filter((field) => field !== 'version'), request.headers.get('x-request-id') || crypto.randomUUID()],
+        );
+        return updated.rows[0]!.id;
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === '23505') throw new ApiError('AUTHOR_ALREADY_EXISTS', 409);
+      throw error;
+    }
     const [author, works] = await Promise.all([
       query<AuthorRow>(
         `select id, display_name, status, version, email, phone,
@@ -190,6 +194,58 @@ export async function PATCH(request: Request, routeContext: RouteContext) {
       ),
     ]);
     return Response.json({ author: projectAuthor(author.rows[0]!, works.rows) });
+  });
+}
+
+export async function DELETE(request: Request, routeContext: RouteContext) {
+  const { authorId } = await routeContext.params;
+  if (!UUID_PATTERN.test(authorId)) return Response.json({ error: 'AUTHOR_ID_INVALID' }, { status: 400 });
+  return withAuthenticatedRequest(request, async (context, workspaceId) => {
+    requireRole(context, workspaceId, ['admin', 'lead_editor']);
+    const body = await readBody(request);
+    assertAllowedFields(body, ['version']);
+    const expectedVersion = Number(requireVersion(body.version));
+    const idempotency = request.headers.get('idempotency-key')?.trim() || null;
+    if (idempotency && idempotency.length > 200) throw new ApiError('IDEMPOTENCY_KEY_INVALID', 400);
+    const correlation = idempotency ?? requestId(request);
+
+    const result = await withTransaction(async (client) => {
+      const current = await client.query<{ id: string; status: string; version: number }>(
+        `select id::text, status, version
+           from author
+          where id = $1::uuid and workspace_id = $2::uuid
+          for update`,
+        [authorId, workspaceId],
+      );
+      const row = current.rows[0];
+      if (!row) throw new ApiError('AUTHOR_NOT_FOUND', 404);
+      const replay = await client.query<{ resourceId: string | null }>(
+        `select eb_audit.find_replay_resource($1::uuid, $2::uuid, $3, 'author.archived', $4::uuid)::text as "resourceId"`,
+        [workspaceId, context.userId, correlation, authorId],
+      );
+      if (replay.rows[0]?.resourceId) return { id: authorId, status: 'archived', version: row.version, replayed: true };
+      if (row.version !== expectedVersion) throw new ApiError('VERSION_CONFLICT', 409, { currentVersion: row.version });
+      if (row.status === 'archived') throw new ApiError('AUTHOR_NOT_ACTIVE', 409);
+      const archived = await client.query<{ id: string; status: string; version: number }>(
+        `update author
+            set status = 'archived', version = version + 1, updated_at = now()
+          where id = $1::uuid and workspace_id = $2::uuid and status <> 'archived' and version = $3
+          returning id::text, status, version`,
+        [authorId, workspaceId, expectedVersion],
+      );
+      if (archived.rowCount !== 1) throw new ApiError('VERSION_CONFLICT', 409);
+      const next = archived.rows[0]!;
+      await client.query(
+        `select eb_audit.append_event($1::uuid, $2::uuid, 'author.archived', 'author', $3::uuid,
+                true, 'AUTHOR_MANAGER', $4::text[], $5, $6, $7)`,
+        [workspaceId, context.userId, authorId, ['status'], correlation, expectedVersion, next.version],
+      );
+      return { ...next, replayed: false };
+    });
+    return Response.json(
+      { author: result },
+      result.replayed ? { headers: { 'idempotent-replay': 'true' } } : undefined,
+    );
   });
 }
 

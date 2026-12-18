@@ -32,6 +32,24 @@ const migrationFiles = [
   '025_collaboration_notifications.sql',
   '026_announcement_reads.sql',
   '027_workshop_service_catalog.sql',
+  '028_safe_audit_projections.sql',
+  '029_audit_context_hardening.sql',
+  '030_catalog_management.sql',
+  '031_archive_recovery.sql',
+  '032_role_authority_concurrency.sql',
+  '033_team_member_detail_access.sql',
+  '034_team_member_visibility.sql',
+  '035_team_member_reactivation_visibility.sql',
+  '036_custom_roles_permissions.sql',
+  '037_calendar_series_updates.sql',
+  '038_custom_role_assignments.sql',
+  '039_calendar_series_projection.sql',
+  '040_custom_role_team_projection.sql',
+  '041_custom_role_assignment_policy.sql',
+  '042_custom_role_permission_policies.sql',
+  '043_custom_role_permission_rls_helper.sql',
+  '044_custom_role_announcement_creator_read.sql',
+  '045_membership_admin_read_policy.sql',
 ];
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -63,6 +81,29 @@ const requiredEnvironment = [
 
 function fail(message) {
   throw new Error(message);
+}
+
+const sensitiveResponseKeys = [
+  'workspaceId',
+  'assigneeId',
+  'finance',
+  'private_note',
+  'student_sensitive',
+];
+
+function assertSafeAuthenticatedBody(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body) || !('data' in body)) {
+    fail('AUTHENTICATED_SMOKE_RESPONSE_INVALID');
+  }
+  const data = body.data;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    fail('AUTHENTICATED_SMOKE_DATA_INVALID');
+  }
+  for (const key of sensitiveResponseKeys) {
+    if (Object.hasOwn(body, key) || Object.hasOwn(data, key)) {
+      fail(`AUTHENTICATED_SMOKE_SENSITIVE_FIELD_${key}`);
+    }
+  }
 }
 
 function checksum(source) {
@@ -179,6 +220,31 @@ async function verifyDatabase() {
     if (JSON.stringify(result.rows) !== JSON.stringify(expected)) {
       fail('MIGRATION_CHECKSUM_OR_ORDER_MISMATCH');
     }
+
+    // Production release gate: every application table must remain behind RLS
+    // and owned by the trusted migration role. Checking only incident/profile
+    // tables would allow a newly added sensitive table to bypass the gate.
+    const applicationTables = await pool.query(`
+      select c.relname,
+             pg_get_userbyid(c.relowner) as owner_name,
+             c.relrowsecurity,
+             c.relforcerowsecurity,
+             count(p.policyname)::int as policy_count
+        from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace
+        left join pg_policies p
+          on p.schemaname = n.nspname
+         and p.tablename = c.relname
+       where n.nspname = 'public'
+         and c.relkind = 'r'
+         and c.relname <> 'schema_migration'
+       group by c.relname, c.relowner, c.relrowsecurity, c.relforcerowsecurity
+       order by c.relname
+    `);
+    if (!applicationTables.rows.length) fail('APPLICATION_TABLES_MISSING');
+    const unsafeTable = applicationTables.rows.find((row) => row.owner_name !== 'eb_owner' || !row.relrowsecurity || !row.relforcerowsecurity || row.policy_count < 1);
+    if (unsafeTable) fail(`APPLICATION_RLS_OR_OWNER_INVALID:${unsafeTable.relname}`);
+
     const invitationDeliveryColumns = await pool.query(`
       select column_name
       from information_schema.columns
@@ -301,7 +367,7 @@ async function verifyHttp() {
     const authenticated = await requestSmoke(url, { authorization: `Bearer ${token}` });
     if (authenticated.status !== 200) fail(`AUTHENTICATED_SMOKE_STATUS_${authenticated.status}`);
     const body = await authenticated.json();
-    if (!body || typeof body !== 'object' || !('data' in body)) fail('AUTHENTICATED_SMOKE_RESPONSE_INVALID');
+    assertSafeAuthenticatedBody(body);
   }
 }
 

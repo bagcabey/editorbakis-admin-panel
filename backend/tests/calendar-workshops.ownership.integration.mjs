@@ -6,8 +6,9 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
+import { buildTestApiEnvironment, resolveTestApplicationDatabaseUrl } from './helpers/test-api-env.mjs';
 
-const databaseUrl = process.env.EDITORBAKIS_DATABASE_URL ?? process.env.DATABASE_URL;
+const databaseUrl = resolveTestApplicationDatabaseUrl();
 const requireDatabase = process.env.EDITORBAKIS_REQUIRE_POSTGRES_INTEGRATION === '1';
 const integrationOptions = databaseUrl
   ? {}
@@ -37,15 +38,15 @@ async function startApi(connectionString) {
   const configuredUrl = process.env.EDITORBAKIS_API_URL?.replace(/\/$/, '');
   if (configuredUrl) return { baseUrl: configuredUrl, process: null };
   const port = await getEphemeralPort();
+  const baseUrl = `http://127.0.0.1:${port}`;
   const nextBin = join(backendDirectory, 'node_modules', 'next', 'dist', 'bin', 'next');
   const apiProcess = spawn(process.execPath, [nextBin, 'start', '-p', String(port)], {
     cwd: backendDirectory,
-    env: { ...process.env, EDITORBAKIS_DATABASE_URL: connectionString, DATABASE_URL: connectionString, EDITORBAKIS_DATA_ENCRYPTION_KEY: dataEncryptionKey },
+    env: buildTestApiEnvironment(connectionString, { dataEncryptionKey, appOrigin: baseUrl }),
     stdio: ['ignore', 'ignore', 'pipe'],
   });
   let stderr = '';
   apiProcess.stderr?.on('data', (chunk) => { stderr += chunk.toString(); });
-  const baseUrl = `http://127.0.0.1:${port}`;
   for (let attempt = 0; attempt < 60; attempt += 1) {
     try {
       const response = await fetch(`${baseUrl}/api/auth/me`);
@@ -65,6 +66,7 @@ async function request(baseUrl, token, path, options = {}) {
     headers: {
       cookie: `eb_session=${token}`,
       'content-type': 'application/json',
+      origin: baseUrl,
       ...(options.headers ?? {}),
     },
   });
@@ -198,7 +200,13 @@ test('calendar/workshop ownership, safe projections, conflict, timezone, version
     const secondWorkshop = await request(api.baseUrl, ownerToken, '/api/workshops', {
       method: 'POST',
       headers: { 'idempotency-key': `workshop-second-${suffix}` },
-      body: JSON.stringify({ ...workshopPayload, title: `İkinci atölye ${suffix}` }),
+      body: JSON.stringify({
+        ...workshopPayload,
+        title: `İkinci atölye ${suffix}`,
+        startsOn: '2031-03-03',
+        endsOn: '2031-03-17',
+        firstSessionAt: '2031-03-03T10:00:00+03:00',
+      }),
     });
     assert.equal(secondWorkshop.response.status, 201, JSON.stringify(secondWorkshop.body));
     const secondStudent = await request(api.baseUrl, ownerToken, `/api/workshops/${secondWorkshop.body.workshop.id}/students`, {
