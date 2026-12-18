@@ -1,5 +1,14 @@
 # Değişiklik günlüğü
 
+## 2026-12-18 — özel rol izinlerinin çalışma yüzeylerine bağlanması
+
+- `work`, `calendar` ve `workshop` listeleme/oluşturma/güncelleme/arşivleme yüzeyleri
+  merkezi `requirePermission` kapısından geçiyor; özel rol izinleri artık temel
+  çalışma mutasyonlarında yalnızca kaydedilmiş bir metadata değil, gerçek karar.
+- İzin kapıları için kaynak sözleşmesi eklendi. Temiz yerel PostgreSQL `editorbakis_release_test_033`
+  üzerinde 001–045 zinciri baştan uygulandı: 186 test / 182 başarılı / 0 başarısız / 4 bilinçli skip.
+- Production Neon/Vercel DB, kimlikli deploy smoke ve gerçek SMTP teslimi hâlâ UNVERIFIED.
+
 ## 2026-12-18 — yetki ve concurrency kapanışı
 
 - Özel rol sistemi derinleştirildi: güvenli izin allow-list'i, admin-only rol/izin CRUD'u,

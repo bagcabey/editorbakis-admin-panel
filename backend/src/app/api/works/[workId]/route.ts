@@ -1,4 +1,4 @@
-import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../api-utils.js';
+import { ApiError, parseJson, requirePermission, withAuthenticatedRequest } from '../../../../api-utils.js';
 import { hasRole } from '../../../../auth.js';
 import { query, withTransaction } from '../../../../db.js';
 import { assertAllowedFields } from '../../workshops/_shared.js';
@@ -310,6 +310,7 @@ async function createServiceChain(
 
 export async function GET(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    await requirePermission(auth, workspaceId, 'work.read.summary');
     const { workId } = await context.params;
     if (!isUuid(workId)) return Response.json({ error: 'WORK_NOT_FOUND' }, { status: 404 });
     const workResult = await query<{ id: string; title: string; authorDisplayName: string; status: string; version: number; committedDue: string | null; primaryEditorId: string; primaryEditorName: string }>(
@@ -361,6 +362,7 @@ export async function GET(request: Request, context: Context) {
 
 export async function PATCH(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    await requirePermission(auth, workspaceId, 'work.update.own');
     const { workId } = await context.params;
     if (!isUuid(workId)) return Response.json({ error: 'WORK_NOT_FOUND' }, { status: 404 });
     await requireVisibleWorkOwner(workId);
@@ -428,6 +430,7 @@ export async function PATCH(request: Request, context: Context) {
 
 export async function DELETE(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    await requirePermission(auth, workspaceId, 'work.update.own');
     const { workId } = await context.params;
     if (!isUuid(workId)) return Response.json({ error: 'WORK_NOT_FOUND' }, { status: 404 });
     const body = await parseJson(request);

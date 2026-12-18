@@ -1,4 +1,4 @@
-import { ApiError, correlationId, parseJson, withAuthenticatedRequest } from '../../../api-utils.js';
+import { ApiError, correlationId, parseJson, requirePermission, withAuthenticatedRequest } from '../../../api-utils.js';
 import { query, withTransaction } from '../../../db.js';
 
 export const dynamic = 'force-dynamic';
@@ -153,6 +153,7 @@ async function assertNoOverlap(
 
 export async function GET(request: Request) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    await requirePermission(auth, workspaceId, 'calendar.read.team_summary');
     const url = new URL(request.url);
     const fromRaw = url.searchParams.get('from');
     const toRaw = url.searchParams.get('to');
@@ -166,6 +167,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    await requirePermission(auth, workspaceId, 'calendar.manage.own');
     const body = await parseJson(request);
     allowedFields(body, ['id', 'title', 'description', 'projectId', 'projectOperationId', 'workshopSessionId', 'startsAt', 'endsAt', 'eventKind', 'visibility', 'timezone', 'recurrenceRule', 'recurrenceSeriesId']);
     const title = requiredTitle(body.title);

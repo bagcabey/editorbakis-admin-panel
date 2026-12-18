@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { ApiError, correlationId, parseJson, withAuthenticatedRequest } from '../../../../api-utils.js';
+import { ApiError, correlationId, parseJson, requirePermission, withAuthenticatedRequest } from '../../../../api-utils.js';
 import { query, withTransaction } from '../../../../db.js';
 
 export const dynamic = 'force-dynamic';
@@ -237,6 +237,7 @@ async function loadEvent(eventId: string, workspaceId: string, userId: string, c
 
 export async function GET(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    await requirePermission(auth, workspaceId, 'calendar.read.team_summary');
     const eventId = requireUuid((await context.params).eventId);
     const event = await loadEvent(eventId, workspaceId, auth.userId);
     if (!event) throw new ApiError('EVENT_NOT_FOUND', 404);
@@ -246,6 +247,7 @@ export async function GET(request: Request, context: Context) {
 
 export async function PATCH(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    await requirePermission(auth, workspaceId, 'calendar.manage.own');
     const eventId = requireUuid((await context.params).eventId);
     const body = await parseJson(request);
     allowedFields(body);
@@ -410,6 +412,7 @@ export async function PATCH(request: Request, context: Context) {
 
 export async function DELETE(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    await requirePermission(auth, workspaceId, 'calendar.manage.own');
     const eventId = requireUuid((await context.params).eventId);
     let body: Record<string, unknown> = {};
     const rawBody = await request.text();

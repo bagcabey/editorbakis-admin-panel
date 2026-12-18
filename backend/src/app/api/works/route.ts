@@ -1,4 +1,4 @@
-import { parseJson, withAuthenticatedRequest } from '../../../api-utils.js';
+import { parseJson, requirePermission, withAuthenticatedRequest } from '../../../api-utils.js';
 import { query, withTransaction } from '../../../db.js';
 import { assertAllowedFields } from '../workshops/_shared.js';
 
@@ -93,6 +93,7 @@ async function createServiceChain(
 
 export async function GET(request: Request) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
+    await requirePermission(context, workspaceId, 'work.read.summary');
     // Deliberately a safe team projection: operations, task notes, blockers and
     // assignee IDs never cross this endpoint.
     const result = await query(`
@@ -106,6 +107,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
+    await requirePermission(context, workspaceId, 'work.create');
     const body = await parseJson(request);
     assertAllowedFields(body, ['title', 'authorDisplayName', 'serviceCodes', 'committedDue']);
     const title = requiredText(body.title, 240);

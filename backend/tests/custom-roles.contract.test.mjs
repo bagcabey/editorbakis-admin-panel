@@ -111,3 +111,24 @@ test('041 arşivli özel rol atamasını korur ve announcement.create merkezi pe
   assert.match(permissionRoute, /order by code/u);
   for (const source of [runner, verifier, postgresGate, smoke]) assert.match(source, /041_custom_role_assignment_policy\.sql/u);
 });
+
+test('temel çalışma yüzeyleri özel rol izinlerini gerçek mutasyon ve okuma kapısında uygular', async () => {
+  const sources = await Promise.all([
+    read('src/app/api/works/route.ts'),
+    read('src/app/api/works/[workId]/route.ts'),
+    read('src/app/api/calendar/route.ts'),
+    read('src/app/api/calendar/[eventId]/route.ts'),
+    read('src/app/api/workshops/route.ts'),
+    read('src/app/api/workshops/[cohortId]/route.ts'),
+  ]);
+  const [works, workDetail, calendar, calendarDetail, workshops, workshopDetail] = sources;
+  assert.match(works, /requirePermission\(context, workspaceId, 'work\.read\.summary'\)/u);
+  assert.match(works, /requirePermission\(context, workspaceId, 'work\.create'\)/u);
+  assert.match(workDetail, /requirePermission\(auth, workspaceId, 'work\.update\.own'\)/u);
+  assert.match(calendar, /requirePermission\(auth, workspaceId, 'calendar\.read\.team_summary'\)/u);
+  assert.match(calendar, /requirePermission\(auth, workspaceId, 'calendar\.manage\.own'\)/u);
+  assert.match(calendarDetail, /requirePermission\(auth, workspaceId, 'calendar\.manage\.own'\)/u);
+  assert.match(workshops, /requirePermission\(context, workspaceId, 'workshop\.read\.summary'\)/u);
+  assert.match(workshops, /requirePermission\(context, workspaceId, 'workshop\.manage\.own'\)/u);
+  assert.match(workshopDetail, /requirePermission\(auth, workspaceId, 'workshop\.manage\.own'\)/u);
+});

@@ -8,12 +8,13 @@ tamamlamak.
 
 ## Son doğrulama — 2026-12-18
 
-- `npm test`: TESTED — 185 test keşfedildi, 181 geçti, 0 başarısız, 4 bilinçli skip. Skip'ler production UI/deploy smoke ve gerçek hosting SMTP/atölye yönetici kimlik bilgileri içindir.
+- `npm test`: TESTED — temiz `editorbakis_release_test_033` üzerinde 186 test keşfedildi, 182 geçti, 0 başarısız, 4 bilinçli skip. Skip'ler production UI/deploy smoke ve gerçek hosting SMTP/atölye yönetici kimlik bilgileri içindir.
 - `npm run next:build`: TESTED — Next.js production build başarılı.
 - `npm run typecheck`: TESTED — TypeScript domain kontrolü başarılı.
 - Yerel PostgreSQL: TESTED — `editorbakis_release_test_031` üzerinde 001–045 migration zinciri uygulandı; migration checksum/manifest kapıları geçti.
 - Özel roller ve yetkiler: TESTED — özel rol CRUD, güvenli izin allow-list'i, üyelik/davet ataması, arşiv sonrası etkisizleşme, tenant sınırı, RLS announcement yazma ve sürüm yarışı kanıtlandı.
 - Özel rol yönetimi UI: TESTED — CEO ekip ekranında rol kodu/adı, açıklama, aktif/arşiv durumu ve izin checkbox'ları sürüm kontrollü `/api/admin/roles` akışına bağlandı; editör davet/üyelik seçimleri yalnız aktif rolleri gösteriyor.
+- Özel rol izinlerinin temel çalışma yüzeyleri: TESTED — işler, takvim ve atölye listeleme/oluşturma/güncelleme/arşivleme route'ları merkezi `requirePermission` kapısından geçiyor; özel rol izni yoksa fail-closed 403, sabit rollerin mevcut davranışı korunuyor.
 - Takvim concurrency: TESTED — takvim PATCH audit parametre sırası düzeltildi; sahiplik, seri, timezone, çakışma ve idempotency entegrasyonları geçti.
 - Üyelik concurrency: TESTED — admin okuma RLS politikası ve stale-version fallback ile eşzamanlı admin güncellemeleri deterministik `[200, 409]` sonucuna getirildi.
 - Ortak takvim: TESTED — UI mutasyonu olmayan ayrı projection ve kaynak kontratı.

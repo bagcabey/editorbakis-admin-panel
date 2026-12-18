@@ -1,4 +1,4 @@
-import { ApiError, parseJson, withAuthenticatedRequest } from '../../../api-utils.js';
+import { ApiError, parseJson, requirePermission, withAuthenticatedRequest } from '../../../api-utils.js';
 import { query, withTransaction } from '../../../db.js';
 import { assertAllowedFields, busyCalendarKinds, optionalUuid, requestId, requireIanaTimezone, requireUuid, requireWindow } from './_shared.js';
 
@@ -90,6 +90,7 @@ async function loadCohortSummary(client: { query: Function }, cohortId: string, 
 
 export async function GET(request: Request) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
+  await requirePermission(context, workspaceId, 'workshop.read.summary');
   const result = await query(`select c.id::text, c.title as "safeLabel", c.age_band as "programClass", c.capacity, to_char(c.starts_on, 'YYYY-MM-DD') as "startsOn", case when c.ends_on is null then null else to_char(c.ends_on, 'YYYY-MM-DD') end as "endsOn", c.timezone, c.status, c.location, c.description, c.version, c.owner_id::text as "ownerId", au.display_name as "ownerName", coalesce(jsonb_agg(distinct jsonb_build_object('code', sci.code, 'name', coalesce(cs.catalog_snapshot->>'name', sci.canonical_name))) filter (where cs.catalog_item_id is not null and cs.status = 'active'), '[]'::jsonb) as services, count(distinct ws.id) filter (where ws.status <> 'cancelled')::int as "sessionCount", case when c.owner_id = $2::uuid then count(distinct sr.id) filter (where sr.status <> 'withdrawn')::int else null end as "studentCount", c.owner_id = $2::uuid as "canManage" from cohort c join app_user au on au.id = c.owner_id left join cohort_service cs on cs.cohort_id = c.id left join service_catalog_item sci on sci.id = cs.catalog_item_id left join eb_security.student_workshop_safe sr on sr.cohort_id = c.id left join workshop_session ws on ws.cohort_id = c.id where c.workspace_id = $1::uuid group by c.id, au.display_name order by c.starts_on desc`, [workspaceId, context.userId]);
     return Response.json({ workshops: result.rows.map((workshop) => workshop.canManage
       ? { ...workshop, projection: 'owner_detail' }
@@ -109,6 +110,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
+    await requirePermission(context, workspaceId, 'workshop.manage.own');
     const body = await parseJson(request);
     assertAllowedFields(body, ['id', 'title', 'kind', 'ageBand', 'location', 'description', 'startsOn', 'endsOn', 'timezone', 'capacity', 'firstSessionAt', 'weeks', 'durationMinutes', 'serviceCodes']);
     const title = typeof body.title === 'string' ? body.title.trim() : '';

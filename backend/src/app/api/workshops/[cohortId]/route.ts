@@ -1,4 +1,4 @@
-import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../api-utils.js';
+import { ApiError, parseJson, requirePermission, withAuthenticatedRequest } from '../../../../api-utils.js';
 import { query, withTransaction } from '../../../../db.js';
 import { assertAllowedFields, requestId, requireIanaTimezone, requireUuid, requireVersion } from '../_shared.js';
 
@@ -65,6 +65,7 @@ async function loadCohort(cohortId: string, workspaceId: string, userId: string)
 
 export async function GET(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    await requirePermission(auth, workspaceId, 'workshop.read.summary');
     const cohortId = requireUuid((await context.params).cohortId, 'COHORT_ID_INVALID');
     const cohort = await loadCohort(cohortId, workspaceId, auth.userId);
     if (!cohort) throw new ApiError('WORKSHOP_NOT_FOUND', 404);
@@ -96,6 +97,7 @@ export async function GET(request: Request, context: Context) {
 
 export async function PATCH(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    await requirePermission(auth, workspaceId, 'workshop.manage.own');
     const cohortId = requireUuid((await context.params).cohortId, 'COHORT_ID_INVALID');
     const body = await parseJson(request);
     assertAllowedFields(body, ['title', 'ageBand', 'location', 'description', 'capacity', 'startsOn', 'endsOn', 'timezone', 'status', 'version', 'serviceCodes']);
@@ -138,6 +140,7 @@ export async function PATCH(request: Request, context: Context) {
 
 export async function DELETE(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    await requirePermission(auth, workspaceId, 'workshop.manage.own');
     const cohortId = requireUuid((await context.params).cohortId, 'COHORT_ID_INVALID');
     const version = requireVersion(new URL(request.url).searchParams.get('version') ?? request.headers.get('if-match')?.replace(/^W\/?"|"$/g, ''));
     const correlation = requestId(request);

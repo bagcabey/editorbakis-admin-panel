@@ -21,7 +21,7 @@ eksik, `BLOCKED` güvenli biçimde açılmıyor.
 | Belgelerim indirme | TESTED | Temiz ve private storage olan kayıtların güvenli download href'i UI'da açılıyor |
 | Raporlar | TESTED | server-computed self-scope rapor kontratı |
 | İş/atölye audit sekmeleri | TESTED | Resource-scoped güvenli audit fonksiyonları, route'lar ve sahip/ekip projeksiyonu UI'a bağlı |
-| Rol/yetki/geçici yetki | TESTED | Sabit rol/RBAC, süreli view-as ve grant akışına ek olarak CEO için özel rol oluşturma, arşivleme, sürümlü düzenleme ve izin checkbox yönetimi UI/API’ye bağlı |
+| Rol/yetki/geçici yetki | TESTED | Sabit rol/RBAC, süreli view-as ve grant akışına ek olarak CEO için özel rol oluşturma, arşivleme, sürümlü düzenleme ve izin checkbox yönetimi UI/API’ye bağlı; iş, takvim ve atölye temel route'ları izin kapısından geçiyor |
 | Hizmet kataloğu yönetimi | TESTED | `/api/works/catalog` salt-okunur projeksiyon; `/api/admin/catalog` ve `[catalogId]` CEO/baş editör RBAC, RLS, audit, optimistic concurrency, pasif/arşiv yaşam döngüsü ve yönetim formu; temiz yerel PostgreSQL entegrasyonu geçti, production DB UNVERIFIED |
 | Platform ayarları / arşiv-kurtarma | NEEDS_IMPROVEMENT | Kişisel/CEO ayar formları ve work/atölye için owner/admin, sürüm kilitli, idempotent archive/restore API'leri ile iş/atölye filtre-drawer yönetim UI'sı var; production DB/browser ve platform ayarlarının tam yönetim CRUD'u eksik |
 | Teslim onayı kapısı | TESTED | Transaction içi approved approval kontrolü ve negatif kontrat testi |
