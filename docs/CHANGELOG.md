@@ -1,5 +1,16 @@
 # Değişiklik günlüğü
 
+## 2026-12-24 — yazar yönetimi UI yaşam döngüsü
+
+- Yazarlar ekranı manager-only API'ye bağlanan düzenleme drawer'ı, sürüm kontrollü PATCH,
+  409 yenileme akışı, soft-archive DELETE ve ayrı idempotent restore POST eylemlerini taşıyor.
+- Aktif/Arşiv/Tümü filtresi `authorFilter` URL parametresinde korunuyor; editör görünümü salt-okunur
+  açıklaması ve sunucu 403 mesajı içeriyor. Hızlı çift tıklama kilitleri, `aria-busy`, Escape/focus
+  geri dönüşü ve zorunlu arşiv gerekçesi dialog akışı eklendi.
+- `authors-ui.contract.test.mjs` eklendi. Bu dilimin doğrulaması: 187 test / 165 başarılı /
+  0 başarısız / 22 bilinçli skip; `npm run typecheck` ve `npm run next:build` başarılı.
+- Production DB, gerçek browser smoke ve deploy kanıtı hâlâ UNVERIFIED.
+
 ## 2026-12-18 — özel rol izinlerinin çalışma yüzeylerine bağlanması
 
 - `work`, `calendar` ve `workshop` listeleme/oluşturma/güncelleme/arşivleme yüzeyleri

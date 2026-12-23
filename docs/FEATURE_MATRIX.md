@@ -9,7 +9,7 @@ eksik, `BLOCKED` güvenli biçimde açılmıyor.
 | Çalışma masası | TESTED | workspace projection ve UI regression testleri |
 | Editörler / ekip-yetki | TESTED | team, invitation, grant ve view-as kontratları |
 | Çalışmalarım / tüm çalışmalar | TESTED | owner boundary, service catalog ve version kontratları |
-| Yazarlar | NEEDS_IMPROVEMENT | API listeleme/oluşturma/güncelleme, optimistic version, duplicate çakışması, arşivleme/geri alma ve audit yaşam döngüsü testli; UI düzenleme/arşiv filtreleri henüz tamamlanmadı |
+| Yazarlar | TESTED | Manager-only API yaşam döngüsüne bağlı yazar UI'sı: sürüm kontrollü düzenleme drawer'ı, duplicate/409 ve 403 mesajları, soft-archive/restore, idempotency, Aktif/Arşiv/Tümü URL filtresi, busy/focus/accessibility kontratları; production DB/browser UNVERIFIED |
 | Görevlerim | TESTED | assignee projection ve guarded mutation |
 | Kişisel takvim | TESTED | timezone, overlap, version ve UI form kontratları |
 | Ortak takvim | TESTED | salt-okunur `SharedCalendarView` kaynak kontratı |

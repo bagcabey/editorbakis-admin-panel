@@ -6,9 +6,9 @@ Editör Bakış için 33 modüllü, çok kullanıcılı, sahiplik ve rol sınır
 tarafında uygulanan çalışma merkezini gerçek işlevleri ve kanıtlı UI sistemiyle
 tamamlamak.
 
-## Son doğrulama — 2026-12-18
+## Son doğrulama — 2026-12-24
 
-- `npm test`: TESTED — temiz `editorbakis_release_test_033` üzerinde 186 test keşfedildi, 182 geçti, 0 başarısız, 4 bilinçli skip. Skip'ler production UI/deploy smoke ve gerçek hosting SMTP/atölye yönetici kimlik bilgileri içindir.
+- `npm test`: TESTED — 187 test keşfedildi, 165 geçti, 0 başarısız, 22 bilinçli skip. Skip'ler gerçek PostgreSQL, production UI/deploy smoke, SMTP ve atölye yönetici kimlik bilgileri içindir.
 - `npm run next:build`: TESTED — Next.js production build başarılı.
 - `npm run typecheck`: TESTED — TypeScript domain kontrolü başarılı.
 - Yerel PostgreSQL: TESTED — `editorbakis_release_test_031` üzerinde 001–045 migration zinciri uygulandı; migration checksum/manifest kapıları geçti.
@@ -36,7 +36,7 @@ tamamlamak.
 - Eser dosyası kapsamı: TESTED — work-file upload/metadata/download/scan route'ları tüm upload sınıflarını ortak 403 kapısıyla reddediyor; Dosyalar sekmesi kaldırıldı; kişisel/kurumsal belgeler `/api/documents` altında korunuyor.
 - Arşiv/kurtarma: TESTED — temiz yerel PostgreSQL üzerinde 030/031 migration, work/atölye archive-restore, owner/admin, sürüm, idempotency, audit ve nested archive guard entegrasyonları; sahiplik/sürüm kontrollü listeleme-filtreleme-drawer UI'sı doğrulandı. Production DB/browser UNVERIFIED.
 - UI SSR sınırı: TESTED — URL görünümü ve drawer `id` state'leri sabit SSR başlangıcından hydration sonrası senkronlanıyor; UI bakım kontratı eklendi.
-- Yazar API yaşam döngüsü: TESTED contract — manager-only listeleme/oluşturma/güncelleme, duplicate 409, version kontrollü soft-archive DELETE, ayrı restore POST, idempotency ve audit olayları; arşivli kayıt normal PATCH ile değiştirilemiyor. Yazar UI düzenleme/arşiv filtreleri ve production/browser kanıtı UNVERIFIED.
+- Yazar API yaşam döngüsü ve UI: TESTED contract — manager-only listeleme/oluşturma/güncelleme, duplicate 409, version kontrollü soft-archive DELETE, ayrı restore POST, idempotency ve audit olayları; yazar UI düzenleme drawer'ı, 409 yenileme, 403 açıklaması, arşiv/restore, Aktif-Arşiv-Tümü URL filtresi, busy ve focus akışlarıyla bağlı. Production DB/browser kanıtı UNVERIFIED.
 - SMTP, canlı deploy ve canlı browser smoke: UNVERIFIED — hosting SMTP/production smoke değişkenleri sağlanmadı.
 - Canlı browser screenshot: UNVERIFIED — browser-client runtime import kısıtı.
 

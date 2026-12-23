@@ -23,6 +23,7 @@
 | EB-019 | P1 | Arşivlenen iş/atölye kayıtları için güvenli, sürüm kontrollü geri alma akışı yoktu | 031 migration, archive action kilidi, owner/admin restore route'ları, idempotency, ayrı audit olayları, nested guard'lar ve iş/atölye filtre-drawer yönetim UI'sı eklendi | TESTED local; production DB ve canlı browser UNVERIFIED |
 | EB-020 | P1 | URL görünümü ve drawer kimliği SSR ilk render'ında tarayıcıya bağlı state başlatıyordu | `view`/`openId` sabit başlangıca alındı; URL senkronu hydration sonrası effect'e taşındı; kaynak kontratı eklendi | TESTED; canlı browser UNVERIFIED |
 | EB-020 | P2 | Yazar yaşam döngüsü duplicate kayıt ve arşivli kayıt mutasyonu açısından fail-closed değildi | Duplicate isim 409'a sınıflandırıldı; arşivleme DELETE ile soft-archive, geri alma ayrı version/idempotency kontrollü route, arşivli kayıt PATCH ile değiştirilemiyor; kontrat testi eklendi | TESTED contract; production DB/browser UNVERIFIED |
+| EB-021 | P1 | Yazarlar ekranı API yaşam döngüsünün düzenleme, arşiv ve filtre yüzeylerini sunmuyordu | Sürüm kontrollü düzenleme drawer'ı, 409 yenileme akışı, Action/Prompt dialog ile zorunlu arşiv gerekçesi, idempotent restore, Aktif/Arşiv/Tümü URL filtresi, 403 açıklaması ve busy/focus erişilebilirlik akışları eklendi | TESTED contract; production DB/browser UNVERIFIED |
 
 Kapatma kuralı: her kayıt için değişiklik, otomatik test ve mümkünse gerçek
 ortam kanıtı olmadan `VERIFIED` yazılamaz.
