@@ -125,3 +125,40 @@ Page29’un 390px snapshot’ında içerik tek kolona düşüyor. Yatay navigati
 Kaynak kontrolünde bunun bilinçli bir davranış olduğu doğrulandı: `backend/src/app/globals.css` içindeki `@media(max-width:800px)` altında `.sidebar nav { display:flex; overflow:auto }` ve `.sidebar nav button { min-width:max-content }` tanımlı. Bu nedenle mevcut bulgu işlevsel kırılma değil, responsive polish seviyesinde **Minor** olarak sınıflandı.
 
 Önerilen kök çözüm: yatay kaydırmayı koruyarak scrollbar görünümünü platforma uygun biçimde azaltmak veya sağda hafif bir overflow/fade ipucu vermek; klavye odağı ve dokunmatik kaydırılabilirlik korunmalı, nav zorla ikinci satıra sarılmamalı.
+
+## QA-008 — Tek komut gerçek PostgreSQL test hattı — 24 Aralık 2026
+
+### Yeni komutlar
+
+`backend` dizininde:
+
+```text
+npm run test:db
+npm run test:db -- --keep
+npm run test:db:temizle
+npm run test:db:temizle -- --evet
+```
+
+`test:db`, yalnız `127.0.0.1` veya `localhost` ve `55432` (ya da
+`EDITORBAKIS_TEST_PG_PORT`) bağlantılarını kabul eder. Her koşuda `editorbakis_t_...`
+adında benzersiz geçici veritabanı açar, mevcut migration runner ile 001–045'i uygular,
+gerekli DB/şifreleme ortamını yalnız alt süreçlere verir ve varsayılan olarak veritabanını
+sonunda düşürür. `--keep` yalnız hata ayıklama içindir. Herhangi bir uzak host fail-closed
+reddedilir; `.env` dosyası veya production veritabanı kullanılmaz.
+
+`test:db:temizle` `editorbakis_` ile başlayan veritabanlarını `editorbakis_test` hariç
+listeler. Düşürme işlemi yalnız `--evet` ile yapılır ve aynı yerel host/port güvenlik kapısı
+uygulanır.
+
+### Doğrulama sonucu
+
+| Kontrol | Sonuç |
+|---|---|
+| `npm run test:db -- --keep` | PASS — 001–045 uygulandı; 198 testte 194 PASS, 0 FAIL, 4 SKIP |
+| `npm run test:db` | PASS — aynı sonuç; geçici DB koşu sonunda otomatik düşürüldü |
+| Uzak host güvenlik kontrolü | PASS — `EDITORBAKIS_TEST_ADMIN_DATABASE_URL` uzak host ile çalıştırıldığında DB açılmadan `HOST_NOT_LOCAL` ile durdu |
+| `npm run test:db:temizle` | PASS — artık DB'leri listeledi, `--evet` olmadan hiçbirini düşürmedi |
+
+Kalan 4 skip UI URL, deploy/auth smoke ve workshop dış yönetici kimliği gerektiren
+ortamlardır; PostgreSQL/RLS testlerinde başarısızlık kalmadı. Test anahtarı ve bağlantı
+değerleri belgeye yazılmadı.

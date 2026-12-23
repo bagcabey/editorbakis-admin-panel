@@ -7,6 +7,8 @@
     "domain:build": "tsc -p tsconfig.domain.json",
     "typecheck": "tsc -p tsconfig.domain.json --noEmit",
     "test": "npm run domain:build && node --test tests/*.mjs",
+    "test:db": "node scripts/test-db.mjs",
+    "test:db:temizle": "node scripts/clean-test-dbs.mjs",
     "migrate": "node scripts/migrate.mjs",
     "migrate:production": "node scripts/migrate.mjs",
     "dev": "next dev -p 4174",

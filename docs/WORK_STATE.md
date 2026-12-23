@@ -9,6 +9,8 @@ tamamlamak.
 ## Son doğrulama — 2026-12-24
 
 - `npm test`: TESTED — 198 test keşfedildi, 176 geçti, 0 başarısız, 22 `SKIPPED/UNVERIFIED`; PostgreSQL/SMTP ve canlı ortam gerektiren senaryolar bu ortamda kanıtlanmadı.
+- `cd backend && npm run test:db`: TESTED — benzersiz geçici yerel PostgreSQL üzerinde 001–045 migration zinciri ve gerçek DB/RLS testleri çalıştı; 198 test, 194 geçti, 0 başarısız, 4 `SKIPPED/UNVERIFIED`. Skip'ler UI URL, deploy/auth smoke ve workshop dış yönetici kimliği gerektiren senaryolarla sınırlı kaldı; koşu sonunda DB otomatik düşürüldü.
+- `cd backend && npm run test:db:temizle`: TESTED — varsayılan listeleme `editorbakis_` artıklarını `editorbakis_test` hariç gösteriyor; silme yalnız `--evet` ile etkinleşiyor ve yalnız yerel host/izin verilen port kabul ediliyor.
 - `npm run typecheck`: TESTED — TypeScript kontrolü başarılı, çıkış kodu 0.
 - `npm run next:build`: TESTED — Next.js production build başarılı; derleme, TypeScript, statik sayfa üretimi ve route optimizasyonu tamamlandı, çıkış kodu 0.
 - `npm run smoke:public`: TESTED against live deployment — 16 PASS, 15 FAIL. Kimliksiz korumalı

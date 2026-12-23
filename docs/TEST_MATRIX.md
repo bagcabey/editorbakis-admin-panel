@@ -3,6 +3,8 @@
 | Alan | Test | Son durum |
 |---|---|---|
 | Domain/route/frontend kontratları | `npm test` | TESTED: 198 test, 176 başarılı, 0 başarısız, 22 bilinçli skip; public smoke route manifesti, yazar UI, work-file, arşiv/kurtarma, özel rol, UI bakım ve concurrency kontratları dahil |
+| Tek komut gerçek PostgreSQL hattı | `cd backend && npm run test:db` | TESTED: benzersiz geçici DB, 001–045 migration, 198 test / 194 başarılı / 0 başarısız / 4 ortam skip'i; koşu sonunda otomatik temizlik |
+| Yerel artık test DB temizliği | `cd backend && npm run test:db:temizle [-- --evet]` | TESTED: `editorbakis_` öneki listeleniyor, `editorbakis_test` korunuyor, düşürme yalnız `--evet` ile yapılabiliyor |
 | TypeScript/domain build | `npm run build` | TESTED |
 | Next.js production build | `npm run next:build` | TESTED |
 | UI visual contracts | `tests/visual-qa.contract.test.mjs` | TESTED |
@@ -23,5 +25,7 @@
 | Üyelik admin yarışları | `team-membership.authority.integration.mjs` | TESTED local: beş ardışık koşuda eşzamanlı karar sonucu `[200, 409]`; deactivation sonrası yanlış 404 kapatıldı |
 | UI SSR/legacy route sınırı | `ui-maintenance.contract.test.mjs` | TESTED: URL state sabit SSR başlangıcından hydration sonrası senkronlanıyor; legacy ekranlar aktif route ağacında çağrılmıyor |
 
-Skip sayısı başarı olarak sayılmaz. 22 skip; gerçek PostgreSQL, SMTP, authenticated deploy
-projection ve workshop HTTP smoke için gerekli ortam değişkenleri verilmediği için bilinçli atlandı.
+Skip sayısı başarı olarak sayılmaz. DB'siz `npm test` içindeki 22 skip gerçek PostgreSQL,
+SMTP, authenticated deploy projection ve workshop HTTP smoke için gerekli ortam değişkenleri
+verilmediği için bilinçli atlandı. `npm run test:db` ile DB gerektirenler açıldı; kalan 4 skip
+UI URL, deploy/auth smoke ve workshop dış yönetici kimliği gerektiren ortamlardır.
