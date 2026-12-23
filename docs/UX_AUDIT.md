@@ -38,6 +38,7 @@
 | P1 | Shell JS breakpoint'i CSS drawer breakpoint'inden farklıydı | TESTED; tek 820 px sözleşmesi ve mobil klavye/inert kontratı eklendi |
 | P1 | Hizmet kataloğunda yönetici yaşam döngüsü ve editör salt-okur sınırı görünür değildi | TESTED (kontrat); katalog ekranı rolüne göre yönetim banner'ı veya salt-okur açıklaması, normal/boş/loading/hata form durumları, sürüm ve pasif/arşiv eylemleri taşıyor |
 | P1 | Arşivlenen iş ve atölyeler güvenli biçimde geri alınamıyordu | TESTED (kontrat); owner/admin, optimistic version, idempotency, ayrı audit restore action'ları ve iş/atölye arşiv filtreleri ile drawer geri alma UI'sı eklendi; gerçek DB/browser UNVERIFIED |
+| P1 | Yazar API yaşam döngüsü UI'da düzenleme, arşivleme ve durum filtresi olmadan kalıyordu | TESTED (kontrat); sürüm kontrollü drawer, 409 yenileme, zorunlu arşiv gerekçesi dialog'u, idempotent restore, 403 açıklaması, busy/focus akışları ve Aktif/Arşiv/Tümü URL filtresi eklendi; gerçek DB/browser UNVERIFIED |
 | P1 | URL görünümü ve drawer kimliği ilk render'da tarayıcı URL'sinden okunuyordu | TESTED; SSR sabit state başlangıcı ve hydration sonrası `syncLocation` eklendi |
 | P1 | CEO özel rol oluşturma ve izin seçme ekranına sahip değildi | TESTED; ekip ekranında sürümlü rol oluşturma/düzenleme/arşivleme ve izin checkbox akışı `/api/admin/roles` ile bağlandı |
 | P1 | Yerel dev sunucusunda HMR cross-origin reddi ve başlangıçta sonsuz yükleme riski vardı | TESTED; `allowedDevOrigins` eklendi, auth başlangıç isteğine 10 saniye abort ve genel API isteklerine 15 saniye timeout kondu |

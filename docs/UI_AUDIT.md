@@ -11,6 +11,7 @@
 - Eser detayında kapsam dışı Dosyalar sekmesi ve work-file API çağrısı yok; belge yükleme yalnız Belgelerim `/api/documents` yüzeyinde.
 - Hizmet kataloğu bağımsız Kurum menü dilimi olarak eklendi; yönetici formu, durum pill'leri, satır eylemleri ve editör salt-okur görünümü aynı tasarım token'larını kullanıyor.
 - Arşiv/kurtarma UI'sı iş ve atölye listelerinde Tümü/Bana ait/Arşiv filtrelerini, drawer içi sürüm durumunu ve sahip/yönetici koşullu Arşivle/Arşivden geri al eylemlerini taşıyor; kaynak kontratıyla doğrulandı.
+- Yazarlar ekranı aynı yaşam döngüsü token'larını kullanıyor: düzenleme drawer'ı, Aktif/Arşiv/Tümü URL filtresi, arşiv/restore, 409 yenileme, editör için 403 açıklaması ve `aria-busy` busy durumları kontratla doğrulandı.
 - URL ile açılan görünüm ve drawer `id` state'leri SSR'da sabit `home`/`null` başlangıcından başlıyor; tarayıcı URL'si yalnız hydration sonrası senkronlanıyor.
 - CEO ekip ekranında özel görev rolleri için rol kodu/adı, açıklama, aktif-arşiv durumu ve izin checkbox'ları görünür; sürüm kontrollü API akışına bağlı.
 - Uzun sol menü için masaüstü ve mobil bağımsız kaydırma alanı korunuyor; mobil drawer açıldığında klavye odağı menüye taşınıyor ve kapanınca tetikleyiciye dönüyor.

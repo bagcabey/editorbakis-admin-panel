@@ -28,6 +28,8 @@ type ConsentRecord = { id?: string; studentId?: string; studentOpaqueRef: string
 type TeamLoad = { editorId: string; displayName: string; scheduledMinutes: number; capacityMinutes: number; occupancyPercent: number };
 type Data = { user: User; workspaceId: string; profile: Profile | null; team: Member[]; teamLoad: TeamLoad[]; services: Service[]; works: Work[]; calendar: CalendarEvent[]; workshops: Workshop[] };
 type AuthorRecord = { id: string; displayName: string; status: string; version: number; email?: string | null; phone?: string | null; workCount: number; activeProjectCount: number; lastActivityAt?: string | null; canManage: boolean };
+type AuthorDetailRecord = AuthorRecord & { works?: Array<{ id: string; title: string; status: string }> };
+type AuthorFilter = 'active' | 'archived' | 'all';
 type TaskRecord = { id: string; projectId: string; workId: string; workTitle: string; authorDisplayName: string; serviceName: string; operationCode: string; title: string; status: string; progress: number; progressNote?: string | null; blocker?: string | null; version: number; committedDue?: string | null; updatedAt: string };
 type ReportRecord = { id: string; editorId: string; editorName: string; periodStart: string; periodEnd: string; summary: string; metrics: Record<string, unknown>; version: number; createdAt: string; updatedAt: string };
 type ApprovalRecord = { id: string; deliveryId: string; workId?: string | null; workTitle?: string | null; deliveryStatus?: string | null; requestedByName?: string | null; status: string; requestNote?: string | null; decisionNote?: string | null; version: number; requestedAt: string; reviewedAt?: string | null };
@@ -140,6 +142,13 @@ const errorMessages: Record<string, string> = {
   WORKSHOP_INPUT_INVALID: 'Atölye alanlarını kontrol et.',
   WORKSHOP_KIND_INVALID: 'Atölye türünü kontrol et.',
   WORKSHOP_SERVICE_INVALID: 'Atölye hizmet kapsamını kontrol et; yalnızca aktif eğitim hizmetleri seçilebilir.',
+  AUTHOR_ALREADY_EXISTS: 'Bu isimde bir yazar zaten kayıtlı.',
+  AUTHOR_NOT_FOUND: 'Yazar bulunamadı. Listeyi yenileyip tekrar dene.',
+  AUTHOR_INPUT_INVALID: 'Yazar alanlarını kontrol et.',
+  AUTHOR_PATCH_EMPTY: 'Değiştirilecek bir yazar alanı seçilmedi.',
+  AUTHOR_ARCHIVED: 'Arşivli yazar düzenlenemez. Önce arşivden geri al.',
+  AUTHOR_NOT_ACTIVE: 'Bu yazar zaten arşivli.',
+  AUTHOR_NOT_ARCHIVED: 'Bu yazar arşivli değil.',
   CHILD_WORKSHOP_AGE_BAND_REQUIRED: 'Çocuk atölyesinde yaş grubu zorunludur.',
   CHILD_STUDENT_GUARDIAN_REQUIRED: 'Çocuk atölyesinde veli iletişim referansı zorunludur.',
   WEEKLY_PLAN_CLOSED: 'Kapatılmış haftalık plan yeniden açılamaz.',
@@ -838,11 +847,215 @@ function NotificationCenter({ open, onClose }: { open: boolean; onClose: () => v
 }
 
 function AuthorsModule({ data, navigate }: { data: Data; navigate: (next: View, id?: string) => void }) {
-  const [authors, setAuthors] = useState<AuthorRecord[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [showForm, setShowForm] = useState(false); const [displayName, setDisplayName] = useState(''); const [email, setEmail] = useState(''); const [phone, setPhone] = useState(''); const canCreate = ['admin', 'lead_editor'].includes(activeWorkspaceRole(data.user, data.workspaceId));
-  async function load() { try { setLoading(true); const result = await api<{ authors: AuthorRecord[] }>('/api/authors'); setAuthors(result.authors); setError(''); } catch (caught) { setError(caught instanceof Error ? caught.message : 'Yazarlar yüklenemedi'); } finally { setLoading(false); } }
-  useEffect(() => { void load(); }, []);
-  async function create(event: FormEvent) { event.preventDefault(); try { await api('/api/authors', { method: 'POST', body: JSON.stringify({ displayName, email: email || null, phone: phone || null, privateNotes: null }) }); setShowForm(false); setDisplayName(''); setEmail(''); setPhone(''); await load(); } catch (caught) { setError(caught instanceof Error ? caught.message : 'Yazar oluşturulamadı'); } }
-  return <><div className="page-head"><div><span className="eyebrow">İLİŞKİLİ KAYITLAR</span><h1>Yazarlar</h1><p>Yazar kaydını eserlerden ayrı tut; iletişim ve özel notları yalnız yetkili rol görür.</p></div><div className="top-actions">{canCreate && <button className="button button-primary" onClick={() => setShowForm(!showForm)}>＋ Yazar ekle</button>}<button className="button button-soft" onClick={() => navigate('works')}>Eserlere git</button></div></div>{showForm && <form className="panel form-panel" onSubmit={create}><div className="form-grid"><label>Ad soyad<input value={displayName} onChange={(event) => setDisplayName(event.target.value)} required minLength={2} /></label><label>E-posta<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label><label>Telefon<input value={phone} onChange={(event) => setPhone(event.target.value)} /></label></div><div className="form-actions"><button type="button" className="button button-soft" onClick={() => setShowForm(false)}>Vazgeç</button><button className="button button-primary">Yazar kaydını oluştur</button></div></form>}<section className="panel"><div className="panel-head"><div><span className="eyebrow">ESER BAĞLANTILARI</span><h2>{authors.length} yazar kaydı</h2></div><button className="link-button" onClick={() => { void load(); }}>Yenile</button></div><ResourceState loading={loading} error={error}>{authors.length ? <div className="compact-list">{authors.map((author) => { const firstWork = data.works.find((work) => work.authorDisplayName?.trim() === author.displayName); return <div className="compact-row" key={author.id}><AvatarDisplay displayName={author.displayName} size="small" /><div><b>{author.displayName}</b><small>{author.workCount} eser · {author.activeProjectCount} aktif proje{author.canManage && author.email ? ` · ${author.email}` : ''}</small></div><div className="row-actions"><Pill tone={author.status === 'active' ? 'green' : 'yellow'}>{author.status}</Pill>{firstWork && <button className="link-button" onClick={() => navigate('works', firstWork.id)}>Eseri aç</button>}</div></div>; })}</div> : <Empty title="Yazar kaydı yok" text="İlk yazar kaydını oluşturarak eser ilişkilerini düzenli tut." action={canCreate ? 'Yazar ekle' : 'Eserlere git'} onClick={() => { if (canCreate) setShowForm(true); else navigate('works'); }} />}</ResourceState></section></>;
+  const [authors, setAuthors] = useState<AuthorRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [showForm, setShowForm] = useState(false);
+  const [displayName, setDisplayName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [creating, setCreating] = useState(false);
+  const createBusyRef = useRef(false);
+  const [filter, setFilter] = useState<AuthorFilter>('active');
+  const [selected, setSelected] = useState<AuthorDetailRecord | null>(null);
+  const [drawerLoading, setDrawerLoading] = useState(false);
+  const [drawerError, setDrawerError] = useState('');
+  const [conflict, setConflict] = useState(false);
+  const [editDisplayName, setEditDisplayName] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [archiveBusy, setArchiveBusy] = useState<'archive' | 'restore' | null>(null);
+  const saveBusyRef = useRef(false);
+  const archiveBusyRef = useRef(false);
+  const { prompt } = useActionDialog();
+  const canManage = ['admin', 'lead_editor'].includes(activeWorkspaceRole(data.user, data.workspaceId));
+
+  useDialogAccessibility(Boolean(selected), () => closeDrawer());
+
+  function authorError(caught: unknown, fallback: string): string {
+    if (!(caught instanceof ApiRequestError)) return caught instanceof Error ? caught.message : fallback;
+    if (caught.code === 'VERSION_CONFLICT') return 'Bu kayıt başka biri tarafından değişti. Güncel kaydı yenile ve tekrar dene.';
+    if (caught.status === 403 || caught.code === 'INSUFFICIENT_ROLE') return 'Yazar yönetimi yalnızca CEO ve baş editöre açıktır; sunucu tarafından reddedildi (HTTP 403).';
+    return caught.message || fallback;
+  }
+
+  function filterFromLocation(): AuthorFilter {
+    if (typeof window === 'undefined') return 'active';
+    const value = new URLSearchParams(window.location.search).get('authorFilter');
+    return value === 'archived' || value === 'all' || value === 'active' ? value : 'active';
+  }
+
+  function syncAuthorUrl(nextFilter: AuthorFilter, id?: string) {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    params.set('view', 'authors');
+    params.set('authorFilter', nextFilter);
+    if (id) params.set('id', id);
+    else params.delete('id');
+    window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
+  }
+
+  function changeFilter(nextFilter: AuthorFilter) {
+    setFilter(nextFilter);
+    syncAuthorUrl(nextFilter);
+  }
+
+  function prepareEdit(author: AuthorDetailRecord) {
+    setEditDisplayName(author.displayName);
+    setEditEmail(author.email ?? '');
+    setEditPhone(author.phone ?? '');
+  }
+
+  async function load() {
+    try {
+      setLoading(true);
+      const result = await api<{ authors: AuthorRecord[] }>('/api/authors');
+      setAuthors(result.authors);
+      setError('');
+    } catch (caught) {
+      setError(authorError(caught, 'Yazarlar yüklenemedi'));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    setFilter(filterFromLocation());
+    void load();
+    const syncFilter = () => setFilter(filterFromLocation());
+    window.addEventListener('popstate', syncFilter);
+    return () => window.removeEventListener('popstate', syncFilter);
+  }, []);
+
+  async function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (createBusyRef.current) return;
+    createBusyRef.current = true;
+    setCreating(true);
+    setError('');
+    try {
+      await api('/api/authors', { method: 'POST', body: JSON.stringify({ displayName, email: email || null, phone: phone || null, privateNotes: null }) });
+      setShowForm(false);
+      setDisplayName('');
+      setEmail('');
+      setPhone('');
+      await load();
+    } catch (caught) {
+      setError(authorError(caught, 'Yazar oluşturulamadı'));
+    } finally {
+      createBusyRef.current = false;
+      setCreating(false);
+    }
+  }
+
+  async function openAuthor(author: AuthorRecord) {
+    setSelected(author);
+    prepareEdit(author);
+    setDrawerLoading(true);
+    setDrawerError('');
+    setConflict(false);
+    syncAuthorUrl(filter, author.id);
+    try {
+      const result = await api<{ author: AuthorDetailRecord }>(`/api/authors/${author.id}`);
+      setSelected(result.author);
+      prepareEdit(result.author);
+    } catch (caught) {
+      setDrawerError(authorError(caught, 'Yazar ayrıntıları yüklenemedi'));
+    } finally {
+      setDrawerLoading(false);
+    }
+  }
+
+  function closeDrawer() {
+    setSelected(null);
+    setDrawerError('');
+    setConflict(false);
+    navigate('authors');
+    syncAuthorUrl(filter);
+  }
+
+  async function reloadSelected() {
+    if (!selected) return;
+    await openAuthor(selected);
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selected || !canManage || saveBusyRef.current) return;
+    saveBusyRef.current = true;
+    setSaving(true);
+    setDrawerError('');
+    setConflict(false);
+    try {
+      const result = await api<{ author: AuthorRecord }>(`/api/authors/${selected.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ version: selected.version, displayName: editDisplayName, email: editEmail || null, phone: editPhone || null }),
+      });
+      setSelected(result.author);
+      prepareEdit(result.author);
+      setAuthors((current) => current.map((author) => author.id === result.author.id ? result.author : author));
+      setDrawerError('');
+    } catch (caught) {
+      setDrawerError(authorError(caught, 'Yazar güncellenemedi'));
+      if (caught instanceof ApiRequestError && caught.code === 'VERSION_CONFLICT') setConflict(true);
+    } finally {
+      saveBusyRef.current = false;
+      setSaving(false);
+    }
+  }
+
+  async function archive() {
+    if (!selected || !canManage || selected.status === 'archived' || archiveBusyRef.current) return;
+    const reason = await prompt({ title: 'Yazarı arşivle', message: `“${selected.displayName}” kaydı arşive taşınacak. Kayıt silinmez ve sürüm kontrollü olarak geri alınabilir. Arşivleme gerekçesini yaz.`, confirmLabel: 'Arşivle', cancelLabel: 'Vazgeç', placeholder: 'Arşivleme gerekçesi', required: true, requiredMessage: 'Arşivleme gerekçesi boş bırakılamaz.', destructive: true });
+    if (!reason?.trim()) return;
+    archiveBusyRef.current = true;
+    setArchiveBusy('archive');
+    setDrawerError('');
+    setConflict(false);
+    try {
+      const result = await api<{ author: { id: string; status: string; version: number } }>(`/api/authors/${selected.id}`, { method: 'DELETE', headers: { 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify({ version: selected.version }) });
+      const next = { ...selected, status: result.author.status, version: result.author.version };
+      setSelected(next);
+      setAuthors((current) => current.map((author) => author.id === next.id ? { ...author, status: next.status, version: next.version } : author));
+    } catch (caught) {
+      setDrawerError(authorError(caught, 'Yazar arşivlenemedi'));
+      if (caught instanceof ApiRequestError && caught.code === 'VERSION_CONFLICT') setConflict(true);
+    } finally {
+      archiveBusyRef.current = false;
+      setArchiveBusy(null);
+    }
+  }
+
+  async function restore() {
+    if (!selected || !canManage || selected.status !== 'archived' || archiveBusyRef.current) return;
+    archiveBusyRef.current = true;
+    setArchiveBusy('restore');
+    setDrawerError('');
+    setConflict(false);
+    try {
+      const result = await api<{ author: { id: string; status: string; version: number } }>(`/api/authors/${selected.id}/restore`, { method: 'POST', headers: { 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify({ version: selected.version }) });
+      const next = { ...selected, status: result.author.status, version: result.author.version };
+      setSelected(next);
+      setAuthors((current) => current.map((author) => author.id === next.id ? { ...author, status: next.status, version: next.version } : author));
+    } catch (caught) {
+      setDrawerError(authorError(caught, 'Yazar arşivden geri alınamadı'));
+      if (caught instanceof ApiRequestError && caught.code === 'VERSION_CONFLICT') setConflict(true);
+    } finally {
+      archiveBusyRef.current = false;
+      setArchiveBusy(null);
+    }
+  }
+
+  const visibleAuthors = authors.filter((author) => filter === 'all' || author.status === filter);
+  const filterLabel = filter === 'active' ? 'Aktif' : filter === 'archived' ? 'Arşiv' : 'Tümü';
+  return <>
+    <div className="page-head"><div><span className="eyebrow">İLİŞKİLİ KAYITLAR</span><h1>Yazarlar</h1><p>Yazar kaydını eserlerden ayrı tut; iletişim ve özel notları yalnız yetkili rol görür.</p></div><div className="top-actions">{canManage && <button className="button button-primary" onClick={() => setShowForm(!showForm)}>＋ Yazar ekle</button>}<button className="button button-soft" onClick={() => navigate('works')}>Eserlere git</button></div></div>
+    {!canManage && <div className="scope-banner" role="status"><Icon name="lock" size={18} /><div><b>Salt okunur yazar görünümü</b><span>Editör rolü yazar yönetemez. Düzenleme, arşivleme ve geri alma sunucu tarafında da 403 ile korunur.</span></div><Pill tone="neutral">Salt okunur</Pill></div>}
+    {showForm && canManage && <form className="panel form-panel" onSubmit={create} aria-busy={creating}><div className="form-grid"><label>Ad soyad<input value={displayName} onChange={(event) => setDisplayName(event.target.value)} required minLength={2} disabled={creating} /></label><label>E-posta<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} disabled={creating} /></label><label>Telefon<input value={phone} onChange={(event) => setPhone(event.target.value)} disabled={creating} /></label></div><div className="form-actions"><button type="button" className="button button-soft" onClick={() => setShowForm(false)} disabled={creating}>Vazgeç</button><button className="button button-primary" disabled={creating} aria-busy={creating}>{creating ? 'Oluşturuluyor…' : 'Yazar kaydını oluştur'}</button></div></form>}
+    <section className="panel"><div className="panel-head"><div><span className="eyebrow">ESER BAĞLANTILARI</span><h2>{visibleAuthors.length} {filterLabel.toLocaleLowerCase('tr-TR')} yazar kaydı</h2></div><button className="link-button" onClick={() => { void load(); }} disabled={loading} aria-busy={loading}>{loading ? 'Yükleniyor…' : 'Yenile'}</button></div><div className="table-toolbar"><div><b>Yazar durumu</b><span> · filtre URL’de korunur</span></div><div className="work-filters" role="group" aria-label="Yazar filtreleri"><button type="button" className={filter === 'active' ? 'filter-active' : ''} aria-pressed={filter === 'active'} onClick={() => changeFilter('active')}>Aktif</button><button type="button" className={filter === 'archived' ? 'filter-active' : ''} aria-pressed={filter === 'archived'} onClick={() => changeFilter('archived')}>Arşiv</button><button type="button" className={filter === 'all' ? 'filter-active' : ''} aria-pressed={filter === 'all'} onClick={() => changeFilter('all')}>Tümü</button></div></div><ResourceState loading={loading} error={error} onRetry={() => { void load(); }}>{visibleAuthors.length ? <div className="compact-list">{visibleAuthors.map((author) => { const firstWork = data.works.find((work) => work.authorDisplayName?.trim() === author.displayName); return <div className="compact-row" key={author.id}><AvatarDisplay displayName={author.displayName} size="small" /><button className="compact-row-button" onClick={() => { void openAuthor(author); }} aria-label={`${author.displayName} yazarını aç`}><b>{author.displayName}</b><small>{author.workCount} eser · {author.activeProjectCount} aktif proje{author.canManage && author.email ? ` · ${author.email}` : ''}</small></button><div className="row-actions"><Pill tone={author.status === 'active' ? 'green' : 'yellow'}>{author.status === 'active' ? 'Aktif' : 'Arşiv'}</Pill><button className="link-button" onClick={() => { void openAuthor(author); }}>{canManage ? 'Düzenle' : 'Ayrıntıyı aç'}</button>{firstWork && <button className="link-button" onClick={() => navigate('works', firstWork.id)}>Eseri aç</button>}</div></div>; })}</div> : <Empty title={filter === 'all' ? 'Yazar kaydı yok' : `${filterLabel} yazar yok`} text={filter === 'all' ? 'İlk yazar kaydını oluşturarak eser ilişkilerini düzenli tut.' : 'Bu filtrede gösterilecek yazar bulunmuyor.'} action={canManage && filter !== 'all' ? 'Tümünü gör' : canManage ? 'Yazar ekle' : 'Eserlere git'} onClick={() => { if (canManage && filter !== 'all') changeFilter('all'); else if (canManage) setShowForm(true); else navigate('works'); }} />}</ResourceState></section>
+    {selected && <div className="drawer-backdrop" onClick={closeDrawer}><aside className="drawer" role="dialog" aria-modal="true" aria-labelledby="author-detail-title" onClick={(event) => event.stopPropagation()}><div className="drawer-head"><div><span className="eyebrow">{canManage ? 'YAZAR DÜZENLEME' : 'YAZAR DETAYI'}</span><h2 id="author-detail-title">{selected.displayName}</h2></div><button className="icon-button" aria-label="Yazar ayrıntısını kapat" onClick={closeDrawer}><Icon name="close" size={16} /></button></div>{drawerLoading ? <div className="empty compact" role="status" aria-busy="true"><b>Yazar ayrıntıları yükleniyor…</b><span>Güncel sürüm ve yetki doğrulanıyor.</span></div> : <><div className="scope-banner"><Icon name={canManage ? 'check' : 'lock'} size={18} /><div><b>{canManage ? 'Yönetici düzenleme alanı' : 'Salt okunur görünüm'}</b><span>{canManage ? 'Değişiklikler sürüm kontrollüdür; arşivli kayıt önce geri alınmalıdır.' : 'Bu kayıt okunabilir; değişiklikler sunucu tarafında 403 ile engellenir.'}</span></div><Pill tone={selected.status === 'active' ? 'green' : 'yellow'}>{selected.status === 'active' ? 'Aktif' : 'Arşiv'}</Pill></div><section className="drawer-section archive-panel" aria-live="polite" aria-busy={Boolean(archiveBusy)}><div className="section-title"><div><h3>Arşiv ve sürüm</h3><small>Sürüm {selected.version} · Kayıt silinmez.</small></div><Pill tone={selected.status === 'active' ? 'green' : 'yellow'}>{selected.status === 'active' ? 'Aktif' : 'Arşiv'}</Pill></div>{canManage && <div className="form-actions"><span className="subtle">{archiveBusy ? archiveBusy === 'archive' ? 'Arşivleniyor…' : 'Geri alınıyor…' : ''}</span>{selected.status === 'active' ? <button type="button" className="button button-dark" disabled={Boolean(archiveBusy)} onClick={() => { void archive(); }}>Arşivle</button> : <button type="button" className="button button-primary" disabled={Boolean(archiveBusy)} onClick={() => { void restore(); }}>{archiveBusy === 'restore' ? 'Geri alınıyor…' : 'Arşivden geri al'}</button>}</div>}</section><form className="drawer-section form-grid" onSubmit={save} aria-busy={saving}><label>Ad soyad<input value={editDisplayName} onChange={(event) => setEditDisplayName(event.target.value)} required minLength={2} disabled={!canManage || saving || selected.status === 'archived'} /></label><label>E-posta<input type="email" value={editEmail} onChange={(event) => setEditEmail(event.target.value)} disabled={!canManage || saving || selected.status === 'archived'} /></label><label>Telefon<input value={editPhone} onChange={(event) => setEditPhone(event.target.value)} disabled={!canManage || saving || selected.status === 'archived'} /></label>{drawerError && <div className="form-error full" role="alert"><span>{drawerError}</span>{conflict && <button type="button" className="button button-soft" onClick={() => { void reloadSelected(); }}>Güncel kaydı yenile</button>}{drawerError.includes('403') && <small>Rolün değişmiş olabilir; sayfayı yenileyip yetkini kontrol et.</small>}</div>}<div className="form-actions full">{canManage && <button className="button button-primary" disabled={saving || selected.status === 'archived'} aria-busy={saving}>{saving ? 'Kaydediliyor…' : 'Değişiklikleri kaydet'}</button>}</div></form></>}</aside></div>}
+  </>;
 }
 
 function MessagesModule({ data }: { data: Data }) {
@@ -1017,9 +1230,9 @@ function EnhancedHome({ data, navigate }: { data: Data; navigate: (next: View, i
   return <><div className="page-head"><div><span className="eyebrow">ORTAK ÇALIŞMA ALANI</span><h1>Çalışma masası</h1><p>İşlerini, eğitimlerini ve gününün ritmini tek bakışta yönet.</p></div><div className="top-actions"><button className="button button-soft" onClick={() => navigate('works')}>İşlere git</button><button className="button button-primary" onClick={() => navigate('calendar')}>Takvimi aç</button></div></div><div className="stat-grid"><StatCard value={ownWorks.length} label="Bana ait iş" accent="plum" /><StatCard value={ownWorkshops.length} label="Yürüttüğüm atölye" accent="yellow" /><StatCard value={ownEvents.length} label="Yaklaşan etkinlik" accent="sage" /><StatCard value={data.team.length} label="Aktif ekip" accent="sky" /></div><div className="dashboard-grid"><section className="panel"><div className="panel-head"><div><span className="eyebrow">KENDİ AKIŞIN</span><h2>Yaklaşan takvim</h2><p>Yalnızca sana ait etkinlikler düzenlenebilir.</p></div><button className="link-button" onClick={() => navigate('calendar')}>Takvime git</button></div>{ownEvents.slice(0, 5).map((event) => <div className="compact-row" key={event.id}><div><b>{event.title}</b><small>{zonedDateLabel(event.startsAt, event.timezone)} · {statusLabel[event.status] ?? event.status}</small></div><Pill tone="plum">Benim</Pill></div>)}{!ownEvents.length && <Empty title="Takvimin boş" text="İlk kişisel etkinliğini ekleyerek çalışma ritmini kur." action="Etkinlik ekle" onClick={() => navigate('calendar')} />}</section><section className="panel"><div className="panel-head"><div><span className="eyebrow">EKİP ÖZETİ</span><h2>Kim ne yapıyor?</h2><p>Diğer editörlerin ayrıntıları korunur; yalnızca güvenli özet görünür.</p></div><button className="link-button" onClick={() => navigate('team')}>Ekibe git</button></div>{data.team.length ? <div className="team-mini">{data.team.slice(0, 6).map((member) => <div className="team-mini-row" key={member.id}><AvatarDisplay displayName={member.displayName} size="small" /><div><b>{member.displayName}</b><small>{member.headline || (member.role === 'admin' ? 'Yönetici' : 'Editör')}</small></div><span className="mini-count">{member.workCount} iş</span></div>)}</div> : <Empty title="Ekip özeti boş" text="Çalışma alanına başka bir editör eklendiğinde güvenli özet burada görünür." action="Ekip & yetkiyi aç" onClick={() => navigate('team')} />}</section></div><div className="dashboard-grid lower"><section className="panel"><div className="panel-head"><div><span className="eyebrow">EDİTORYAL AKIŞ</span><h2>Son işler</h2></div><button className="link-button" onClick={() => navigate('works')}>Tümünü gör</button></div><div className="compact-list">{ownWorks.slice(0, 4).map((work) => <button className="compact-row compact-row-button" key={work.id} onClick={() => navigate('works', work.id)}><Icon name="works" size={18} /><div><b>{work.title}</b><small>{work.services?.length ?? 0} hizmet · {statusLabel[work.status] ?? work.status}</small></div></button>)}</div></section><section className="panel panel-accent"><span className="eyebrow">ATÖLYE RİTMİ</span><h2>Sahibine ait, ekibe açık.</h2><p>Her editör kendi programını yönetir. Diğer editörler programın güvenli özetini, oturum ritmini ve kapasitesini okuyabilir.</p><button className="button button-dark" onClick={() => navigate('workshops')}>Atölyeleri aç</button></section></div></>;
 }
 
-function ResourceState({ loading, error, children }: { loading: boolean; error?: string; children: React.ReactNode }) {
+function ResourceState({ loading, error, onRetry, children }: { loading: boolean; error?: string; onRetry?: () => void; children: React.ReactNode }) {
   if (loading) return <div className="empty compact resource-state resource-state-loading" role="status" aria-busy="true"><span className="state-mark state-mark-loading" aria-hidden="true" /><b>Veri yükleniyor…</b><span>Yetki ve güncel kayıt doğrulanıyor.</span></div>;
-  if (error) { const migration = error.toLocaleLowerCase('tr-TR').includes('migration') || error.toLocaleLowerCase('tr-TR').includes('veritabanı güncellemesi'); return <div className="resource-state-error form-error resource-state" role="alert"><span className="state-mark" aria-hidden="true">!</span><div><b>{migration ? 'Bu alanın kurulumu tamamlanmadı' : 'Bu alan şu an açılamadı'}</b><span>{error}</span><small>{migration ? 'Yönetici migration adımını tamamladığında yeniden dene.' : 'Geçici bir sorun olabilir; ekranı yeniden yükleyerek tekrar deneyebilirsin.'}</small><button type="button" className="button button-soft state-retry" onClick={() => window.location.reload()}>Yeniden dene</button></div></div>; }
+  if (error) { const migration = error.toLocaleLowerCase('tr-TR').includes('migration') || error.toLocaleLowerCase('tr-TR').includes('veritabanı güncellemesi'); return <div className="resource-state-error form-error resource-state" role="alert"><span className="state-mark" aria-hidden="true">!</span><div><b>{migration ? 'Bu alanın kurulumu tamamlanmadı' : 'Bu alan şu an açılamadı'}</b><span>{error}</span><small>{migration ? 'Yönetici migration adımını tamamladığında yeniden dene.' : 'Geçici bir sorun olabilir; ekranı yeniden yükleyerek tekrar deneyebilirsin.'}</small><button type="button" className="button button-soft state-retry" onClick={onRetry ?? (() => window.location.reload())}>Yeniden dene</button></div></div>; }
   return <>{children}</>;
 }
 

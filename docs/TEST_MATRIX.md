@@ -2,7 +2,7 @@
 
 | Alan | Test | Son durum |
 |---|---|---|
-| Domain/route/frontend kontratları | `npm test` | TESTED: 185 test, 181 başarılı, 0 başarısız, 4 bilinçli skip; work-file, arşiv/kurtarma, özel rol, UI bakım ve concurrency kontratları dahil |
+| Domain/route/frontend kontratları | `npm test` | TESTED: 187 test, 165 başarılı, 0 başarısız, 22 bilinçli skip; yazar UI, work-file, arşiv/kurtarma, özel rol, UI bakım ve concurrency kontratları dahil |
 | TypeScript/domain build | `npm run build` | TESTED |
 | Next.js production build | `npm run next:build` | TESTED |
 | UI visual contracts | `tests/visual-qa.contract.test.mjs` | TESTED |
@@ -17,6 +17,7 @@
 | Profil uygunluk ve responsive shell | `visual-qa.contract.test.mjs`, PostgreSQL profile testleri | TESTED: etiket/aktif-pasif/24:00/versiyon hata sözleşmesi ve 820 px drawer sınırı |
 | Hizmet kataloğu yönetimi | `catalog-management.contract.test.mjs`, `catalog-management.integration.mjs` | TESTED local: route/RLS/migration/UI ve yönetici CRUD/editör salt-okur senaryosu geçti; production DB UNVERIFIED |
 | Arşiv/kurtarma | `archive-recovery.contract.test.mjs`, `archive-recovery.integration.mjs`, `ui-regression.matrix.test.mjs` | TESTED local: action route, owner/admin, optimistic version, idempotency, audit, migration, nested guard ve iş/atölye filtre-drawer UI sözleşmeleri geçti; production DB/browser UNVERIFIED |
+| Yazar yönetimi UI yaşam döngüsü | `authors-ui.contract.test.mjs`, `authors-tasks.contract.test.mjs` | TESTED contract: PATCH version, DELETE/restore idempotency, 409/403, zorunlu arşiv gerekçesi, Aktif/Arşiv/Tümü URL filtresi, busy/focus/aria-busy akışları; production DB/browser UNVERIFIED |
 | Özel rol ve yetki ataması | `custom-roles.contract.test.mjs`, `custom-role-assignment.integration.mjs`, `role-authority.contract.test.mjs` | TESTED local: CRUD, izin allow-list'i, davet/üyelik bağlama, arşiv, tenant sınırı, RLS duyuru yazımı, temel iş/takvim/atölye route permission kapıları ve stale-version geçti |
 | Üyelik admin yarışları | `team-membership.authority.integration.mjs` | TESTED local: beş ardışık koşuda eşzamanlı karar sonucu `[200, 409]`; deactivation sonrası yanlış 404 kapatıldı |
 | UI SSR/legacy route sınırı | `ui-maintenance.contract.test.mjs` | TESTED: URL state sabit SSR başlangıcından hydration sonrası senkronlanıyor; legacy ekranlar aktif route ağacında çağrılmıyor |
