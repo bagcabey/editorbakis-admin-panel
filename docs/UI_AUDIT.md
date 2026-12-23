@@ -24,8 +24,8 @@
 ## Açık görsel borç
 
 - Kontrast katmanı `prefers-contrast: more` ve `forced-colors` ile çizgi/odak ağırlığını artırıyor; açık/koyu token çiftleri kaynak kontratıyla AA eşiğinde kilitli.
-- Gerçek tarayıcı screenshot/smoke, bu çalışma ortamında browser-client runtime
-  import kısıtı nedeniyle `UNVERIFIED`.
+- Gerçek tarayıcı screenshot/smoke için üçüncü taraf eklentiden bağımsız Playwright runner
+  hazır; bu koşuda yerel PostgreSQL bağlantısı olmadığı için `SKIPPED/UNVERIFIED`.
 - Katalog ekranının gerçek tarayıcı yerleşimi bu koşuda ayrıca `UNVERIFIED`; kaynak UI ve Next production build doğrulandı.
 - Arşiv/kurtarma ekranlarının gerçek tarayıcı yerleşimi `UNVERIFIED`; kaynak UI, typecheck, production build ve temiz yerel DB davranışı doğrulandı.
 - Yetki/rol yönetimi ve mobil drawer gerçek kullanıcı oturumuyla bu koşuda `UNVERIFIED`; kaynak sözleşmesi, typecheck ve production build doğrulandı.

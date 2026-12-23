@@ -6,8 +6,15 @@
 
 ## P1
 
-- Gerçek PostgreSQL RLS, davet SMTP ve deploy smoke ortamlarında doğrula.
-- Üçüncü taraf tarayıcıya ihtiyaç duymayan bir canlı UI QA çalışma yolu kur.
+- [ ] Gerçek PostgreSQL RLS, davet SMTP ve deploy smoke ortamlarında doğrula.
+- [x] Üçüncü taraf tarayıcıya ihtiyaç duymayan yerel UI QA çalışma yolu kuruldu:
+  `npm run qa:visual`, yerel seed, Next production server, Playwright ve 1440/820/390
+  screenshot kapısı hazır. Bu koşuda PostgreSQL bağlantısı olmadığı için gerçek screenshot
+  koşusu `SKIPPED/UNVERIFIED` kaldı.
+- [x] Kimliksiz canlı smoke kapısı kuruldu: `npm run smoke:public`; route manifesti gerçek
+  `src/app/api` kökleriyle kontratlı, HTTPS/güvenlik başlıkları/cache/error gövdesi kontrolü var.
+  Canlı deploy çalıştırmasında anonim sınır geçti; mevcut deploy CSP başlığı taşımadığı için
+  güvenlik başlığı kontrolleri `FAIL` oldu ve sonuç `UNVERIFIED` kaldı.
 
 ## P2
 

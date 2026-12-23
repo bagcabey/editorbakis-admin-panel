@@ -8,9 +8,15 @@ tamamlamak.
 
 ## Son doğrulama — 2026-12-24
 
-- `npm test`: TESTED — 191 test keşfedildi, 169 geçti, 0 başarısız, 22 `SKIPPED/UNVERIFIED`; PostgreSQL/SMTP, production ve browser runtime gerektiren senaryolar bu ortamda kanıtlanmadı.
+- `npm test`: TESTED — 198 test keşfedildi, 176 geçti, 0 başarısız, 22 `SKIPPED/UNVERIFIED`; PostgreSQL/SMTP ve canlı ortam gerektiren senaryolar bu ortamda kanıtlanmadı.
 - `npm run typecheck`: TESTED — TypeScript kontrolü başarılı, çıkış kodu 0.
 - `npm run next:build`: TESTED — Next.js production build başarılı; derleme, TypeScript, statik sayfa üretimi ve route optimizasyonu tamamlandı, çıkış kodu 0.
+- `npm run smoke:public`: TESTED against live deployment — 16 PASS, 15 FAIL. Kimliksiz korumalı
+  API sınırları ve `/api/auth/me` `401 + authenticated:false` geçti; canlı deployment CSP
+  başlığı taşımadığı için CSP/frame-ancestors bağımlı güvenlik kontrolleri geçmedi. Token veya
+  canlı URL rapora yazılmadı; bu nedenle canlı smoke `UNVERIFIED` kaldı.
+- `npm run qa:visual`: IMPLEMENTED — son rapor `reports/visual/20261223-223030.027Z/` altında
+  `SKIPPED/UNVERIFIED`; yerel PostgreSQL bağlantısı yoktu, başarı veya screenshot iddiası yok.
 - EB-005 legacy temizliği: TESTED — aktif route import grafiği kontratı geçti; `Shell`, `Home`, `LegacyHome`, `Works`, `Calendar` ve `Workshops` kaldırıldı.
 - EB-005 tema seçicisi: TESTED — cihaz-başına `system/light/dark`, erken SSR tema script'i, açık/koyu token sözleşmesi ve kontrast kontrolleri geçti; backend/migration değişmedi.
 
@@ -45,14 +51,17 @@ tamamlamak.
 - Arşiv/kurtarma: TESTED — temiz yerel PostgreSQL üzerinde 030/031 migration, work/atölye archive-restore, owner/admin, sürüm, idempotency, audit ve nested archive guard entegrasyonları; sahiplik/sürüm kontrollü listeleme-filtreleme-drawer UI'sı doğrulandı. Production DB/browser UNVERIFIED.
 - UI SSR sınırı: TESTED — URL görünümü ve drawer `id` state'leri sabit SSR başlangıcından hydration sonrası senkronlanıyor; UI bakım kontratı eklendi.
 - Yazar API yaşam döngüsü ve UI: TESTED contract — manager-only listeleme/oluşturma/güncelleme, duplicate 409, version kontrollü soft-archive DELETE, ayrı restore POST, idempotency ve audit olayları; yazar UI düzenleme drawer'ı, 409 yenileme, 403 açıklaması, arşiv/restore, Aktif-Arşiv-Tümü URL filtresi, busy ve focus akışlarıyla bağlı. Production DB/browser kanıtı UNVERIFIED.
-- SMTP, canlı deploy ve canlı browser smoke: UNVERIFIED — hosting SMTP/production smoke değişkenleri sağlanmadı.
-- Canlı browser screenshot: UNVERIFIED — browser-client runtime import kısıtı.
+- SMTP ve authenticated canlı deploy projection: UNVERIFIED — gerekli hosting SMTP/token değişkenleri sağlanmadı.
+- Canlı browser screenshot: UNVERIFIED — Playwright runner hazır, ancak yerel PostgreSQL bağlantısı olmadığı için screenshot koşusu atlandı.
+- Kimliksiz smoke ve yerel görsel QA runner'ı: IMPLEMENTED; canlı deploy güvenlik başlığı düzeltmesi
+  ve yerel PostgreSQL ile gerçek screenshot koşusu bekliyor.
 
 ## Açık sıra
 
-1. Production veritabanı, Güzel Hosting SMTP ve deploy smoke ortamında yeniden doğrulamak.
-2. Platform ayarları ile arşiv/katalog/özel rol migration'larını gerçek production PostgreSQL ve RLS kanıtıyla doğrulamak.
-3. Performans/personel/ödeme ve canlı ortam doğrulama kapılarını tamamlamak.
+1. Güvenlik başlıkları içeren build'i deploy edip kimliksiz smoke'u yeniden doğrulamak; ardından production veritabanı ve Güzel Hosting SMTP'yi doğrulamak.
+2. Yerel PostgreSQL seed ile `npm run qa:visual` gerçek screenshot koşusunu tamamlamak.
+3. Platform ayarları ile arşiv/katalog/özel rol migration'larını gerçek production PostgreSQL ve RLS kanıtıyla doğrulamak.
+4. Performans/personel/ödeme ve canlı ortam doğrulama kapılarını tamamlamak.
 
 ## Definition of Done
 

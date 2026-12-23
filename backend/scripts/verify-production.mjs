@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
+import { getSmokeUrl, sensitiveResponseKeys } from './smoke-common.mjs';
 
 const migrationFiles = [
   '001_core.sql',
@@ -83,14 +84,6 @@ function fail(message) {
   throw new Error(message);
 }
 
-const sensitiveResponseKeys = [
-  'workspaceId',
-  'assigneeId',
-  'finance',
-  'private_note',
-  'student_sensitive',
-];
-
 function assertSafeAuthenticatedBody(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body) || !('data' in body)) {
     fail('AUTHENTICATED_SMOKE_RESPONSE_INVALID');
@@ -120,18 +113,11 @@ async function readMigrationSource(filename) {
 }
 
 function smokeUrl() {
-  const value = process.env.EDITORBAKIS_SMOKE_URL?.trim();
-  if (!value) fail('EDITORBAKIS_SMOKE_URL_REQUIRED');
-  let url;
   try {
-    url = new URL(value);
-  } catch {
-    fail('EDITORBAKIS_SMOKE_URL_INVALID');
+    return getSmokeUrl();
+  } catch (error) {
+    fail(error instanceof Error ? error.message : 'EDITORBAKIS_SMOKE_URL_INVALID');
   }
-  if (url.protocol !== 'https:' && process.env.EDITORBAKIS_ALLOW_HTTP_SMOKE !== '1') {
-    fail('EDITORBAKIS_SMOKE_URL_MUST_USE_HTTPS');
-  }
-  return url;
 }
 
 async function expectedMigrations() {

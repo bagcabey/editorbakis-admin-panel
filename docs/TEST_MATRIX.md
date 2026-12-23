@@ -2,7 +2,7 @@
 
 | Alan | Test | Son durum |
 |---|---|---|
-| Domain/route/frontend kontratları | `npm test` | TESTED: 187 test, 165 başarılı, 0 başarısız, 22 bilinçli skip; yazar UI, work-file, arşiv/kurtarma, özel rol, UI bakım ve concurrency kontratları dahil |
+| Domain/route/frontend kontratları | `npm test` | TESTED: 198 test, 176 başarılı, 0 başarısız, 22 bilinçli skip; public smoke route manifesti, yazar UI, work-file, arşiv/kurtarma, özel rol, UI bakım ve concurrency kontratları dahil |
 | TypeScript/domain build | `npm run build` | TESTED |
 | Next.js production build | `npm run next:build` | TESTED |
 | UI visual contracts | `tests/visual-qa.contract.test.mjs` | TESTED |
@@ -10,8 +10,9 @@
 | RBAC ve sahiplik | kaynak + route kontratları | TESTED; yerel PostgreSQL ve RLS senaryoları geçti |
 | PostgreSQL RLS/optimistic concurrency | gerçek PostgreSQL senaryoları | TESTED local: 001–045 migration zinciri, RLS, trusted audit, auth, sahiplik, özel rol ve concurrency geçti; production DB UNVERIFIED |
 | SMTP davet teslimi | hosting SMTP entegrasyonu | UNVERIFIED: SMTP env yok |
-| Canlı deploy unauth/auth smoke | `EDITORBAKIS_SMOKE_URL` | UNVERIFIED: URL yok |
-| Responsive gerçek tarayıcı | browser-client screenshot | UNVERIFIED: runtime import engeli |
+| Canlı deploy unauth/auth smoke | `EDITORBAKIS_SMOKE_URL` + authenticated smoke env | UNVERIFIED: public smoke çalıştı; bearer token ile authenticated projection bu koşuda çalıştırılmadı |
+| Kimliksiz canlı smoke | `npm run smoke:public` | TESTED: 16 PASS; UNVERIFIED/FAIL: canlı deployda 15 güvenlik başlığı/cache kontrolü CSP başlığı eksikliği nedeniyle başarısız |
+| Responsive gerçek tarayıcı | `npm run qa:visual` | IMPLEMENTED; SKIPPED/UNVERIFIED: yerel PostgreSQL bağlantısı yok, screenshot üretilmedi |
 | Native dialog, release projection ve iletişim durumları | `visual-qa.contract.test.mjs`, `release-smoke.mjs` | TESTED: Action/Prompt dialog, hassas response reddi, bildirim focus/dış tıklama/retry, mesaj ve yardım bağımsız durumları |
 | İletişim formu yarışları | `visual-qa.contract.test.mjs` | TESTED: mesaj/yardım/duyuru/kütüphane oluşturma busy kilitleri ve bildirim/duyuru okundu kilitleri |
 | Profil uygunluk ve responsive shell | `visual-qa.contract.test.mjs`, PostgreSQL profile testleri | TESTED: etiket/aktif-pasif/24:00/versiyon hata sözleşmesi ve 820 px drawer sınırı |
@@ -22,5 +23,5 @@
 | Üyelik admin yarışları | `team-membership.authority.integration.mjs` | TESTED local: beş ardışık koşuda eşzamanlı karar sonucu `[200, 409]`; deactivation sonrası yanlış 404 kapatıldı |
 | UI SSR/legacy route sınırı | `ui-maintenance.contract.test.mjs` | TESTED: URL state sabit SSR başlangıcından hydration sonrası senkronlanıyor; legacy ekranlar aktif route ağacında çağrılmıyor |
 
-Skip sayısı başarı olarak sayılmaz. 4 skip; production UI/deploy smoke ve workshop HTTP
-smoke için gerçek hosting SMTP/kimlik bilgileri verilmediği için bilinçli atlandı.
+Skip sayısı başarı olarak sayılmaz. 22 skip; gerçek PostgreSQL, SMTP, authenticated deploy
+projection ve workshop HTTP smoke için gerekli ortam değişkenleri verilmediği için bilinçli atlandı.

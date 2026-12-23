@@ -1,5 +1,22 @@
 # Değişiklik günlüğü
 
+## 2026-12-24 — Brif C: kimliksiz smoke ve yerel görsel QA kapısı
+
+- `smoke:public` eklendi: HTTPS zorunluluğu, kök sayfa `200`/`title`, korumalı API'lerde
+  kimliksiz `401`, `/api/auth/me` sınırı, güvenli hata gövdesi, hassas anahtar redaksiyonu,
+  CSP/HSTS/X-Content-Type-Options/Referrer-Policy/frame-ancestors ve API `no-store` kontrolleri.
+- Smoke route manifesti `src/app/api` ağacıyla kontratlandı; yeni veya kaldırılan korumalı
+  ana route manifest testi olmadan geçemiyor. Hassas anahtar listesi production verifier ile
+  ortak modüle taşındı.
+- Next global response headers ile güvenlik başlıkları ve API `Cache-Control: no-store` kapısı
+  yerel production build'e bağlandı.
+- `qa:visual` eklendi: yerel PostgreSQL seed kullanıcısı, `next build` + `next start`, Playwright,
+  1440/820/390 ekran görüntüleri ve yatay taşma, görünür olmayan odak, console error, 4xx/5xx
+  istek ve boş düğme kontrolleri `reports/visual/<tarih>/` altına yazılıyor. Bu ortamda DB yokluğu
+  nedeniyle rapor `SKIPPED/UNVERIFIED`.
+- Canlı kimliksiz smoke sonucu: anonim `401` sınırı geçti; mevcut deploy CSP başlığı taşımadığı
+  için güvenlik başlığı kontrolleri geçmedi. Push/deploy yapılmadı.
+
 ## 2026-12-24 — EB-005 legacy ekran temizliği
 
 - Aktif Next route import grafiği için `route-tree.contract.test.mjs` eklendi; `/` kökünün
