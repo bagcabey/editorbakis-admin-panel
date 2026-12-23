@@ -42,6 +42,7 @@
 | P1 | URL görünümü ve drawer kimliği ilk render'da tarayıcı URL'sinden okunuyordu | TESTED; SSR sabit state başlangıcı ve hydration sonrası `syncLocation` eklendi |
 | P1 | CEO özel rol oluşturma ve izin seçme ekranına sahip değildi | TESTED; ekip ekranında sürümlü rol oluşturma/düzenleme/arşivleme ve izin checkbox akışı `/api/admin/roles` ile bağlandı |
 | P1 | Yerel dev sunucusunda HMR cross-origin reddi ve başlangıçta sonsuz yükleme riski vardı | TESTED; `allowedDevOrigins` eklendi, auth başlangıç isteğine 10 saniye abort ve genel API isteklerine 15 saniye timeout kondu |
+| P2 | Platform ayarları ve arşiv/kurtarma yüzeyleri API yeteneklerinin tamamını göstermiyordu | TESTED; session yönetimi eklendi, CEO alanı kilitlendi, iş/atölye/katalog action'ları idempotency-key ve 409 yenileme akışına bağlandı; her hata gerçek API sonucuyla gösteriliyor |
 
 ## Sonraki kök iyileştirme
 

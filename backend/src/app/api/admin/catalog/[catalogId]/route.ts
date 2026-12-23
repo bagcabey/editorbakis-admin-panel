@@ -24,11 +24,19 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ca
       const body = await parseJson(request);
       assertAllowedFields(body, ['version', 'name', 'domain', 'kind', 'dataClass', 'workflowTemplateVersion', 'publiclySelectable', 'sortOrder', 'description', 'status']);
       const expectedVersion = Number(requireVersion(body.version));
+      const idempotency = request.headers.get('idempotency-key')?.trim() || null;
+      if (idempotency && idempotency.length > 200) throw new ApiError('IDEMPOTENCY_KEY_INVALID', 400);
+      const correlation = idempotency ?? correlationId(request);
       if (Object.keys(body).length === 1) throw new ApiError('CATALOG_PATCH_EMPTY', 400);
       const item = await withTransaction(async (client) => {
         const currentResult = await client.query<Record<string, unknown>>(`${catalogSelectSql()} where sci.id = $1::uuid for update`, [catalogId]);
         const current = currentResult.rows[0];
         if (!current) throw new ApiError('CATALOG_ITEM_NOT_FOUND', 404);
+        const replay = await client.query<{ resourceId: string | null }>(
+          `select eb_audit.find_replay_resource($1::uuid, $2::uuid, $3, 'catalog.item.updated', $4::uuid)::text as "resourceId"`,
+          [workspaceId, context.userId, correlation, catalogId],
+        );
+        if (replay.rows[0]?.resourceId) return { item: safeCatalogItem(current), replayed: true };
         const currentVersion = Number(current.version);
         if (currentVersion !== expectedVersion) {
           throw new ApiError('VERSION_CONFLICT', 409, { expectedVersion, currentVersion });
@@ -77,10 +85,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ca
         const row = result.rows[0];
         if (!row) throw new ApiError('VERSION_CONFLICT', 409, { expectedVersion, currentVersion: currentVersion + 1 });
         const changedFields = Object.keys(body).filter((field) => field !== 'version');
-        await client.query(auditSql(), [workspaceId, context.userId, 'catalog.item.updated', catalogId, true, 'CATALOG_MANAGER', changedFields, correlationId(request), expectedVersion, Number(row.version), JSON.stringify(safeCatalogItem(current)), JSON.stringify(safeCatalogItem(row))]);
-        return safeCatalogItem(row);
+        await client.query(auditSql(), [workspaceId, context.userId, 'catalog.item.updated', catalogId, true, 'CATALOG_MANAGER', changedFields, correlation, expectedVersion, Number(row.version), JSON.stringify(safeCatalogItem(current)), JSON.stringify(safeCatalogItem(row))]);
+        return { item: safeCatalogItem(row), replayed: false };
       });
-      return Response.json({ item }, { headers: headers() });
+      return Response.json({ item: item.item }, { headers: { ...headers(), ...(item.replayed ? { 'idempotent-replay': 'true' } : {}) } });
     } catch (error) {
       return catalogErrorResponse(error);
     }
