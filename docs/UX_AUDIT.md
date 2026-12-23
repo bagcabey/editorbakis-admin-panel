@@ -13,7 +13,7 @@
 | Öncelik | Bulgu | Durum |
 |---|---|---|
 | P0 | Yetkisiz yazma ve kişisel veri sızıntısı riski | TESTED; yerel PostgreSQL/RLS ve güvenli projeksiyon senaryoları geçti |
-| P1 | İş ve atölye audit sekmeleri henüz gerçek endpoint'e bağlı değil | TESTED; resource-scoped endpoint, UI sekmeleri ve 001–045 audit migration zinciri doğrulandı |
+| P1 | İş ve atölye audit sekmeleri henüz gerçek endpoint'e bağlı değil | TESTED; resource-scoped endpoint, UI sekmeleri ve 001–046 audit migration zinciri doğrulandı |
 | P1 | Uzun navigasyon bağımsız scroll/drawer kurallarına sahip | TESTED |
 | P1 | Ortak takvim mutasyonlardan ayrıldı | TESTED |
 | P1 | Kişisel takvim Ay/Hafta/Gün görünümü yalnızca etiket değiştiriyordu | TESTED; görünüm sınıfı ve responsive layout eklendi |
@@ -42,8 +42,12 @@
 | P1 | URL görünümü ve drawer kimliği ilk render'da tarayıcı URL'sinden okunuyordu | TESTED; SSR sabit state başlangıcı ve hydration sonrası `syncLocation` eklendi |
 | P1 | CEO özel rol oluşturma ve izin seçme ekranına sahip değildi | TESTED; ekip ekranında sürümlü rol oluşturma/düzenleme/arşivleme ve izin checkbox akışı `/api/admin/roles` ile bağlandı |
 | P1 | Yerel dev sunucusunda HMR cross-origin reddi ve başlangıçta sonsuz yükleme riski vardı | TESTED; `allowedDevOrigins` eklendi, auth başlangıç isteğine 10 saniye abort ve genel API isteklerine 15 saniye timeout kondu |
+| P2 | Görev filtresi gerçek DB’de enum/text tür uyuşmazlığıyla 500 üretiyordu | TESTED; sorgu sınırı açık cast ile düzeltildi ve görsel QA kontratı eklendi |
+| P2 | Mesaj ekranı thread/member policy döngüsü nedeniyle RLS sorgusunu tamamlayamıyordu | TESTED; 046 göçünde SECURITY DEFINER yardımcılarıyla policy döngüsü kesildi ve gerçek oturumla doğrulandı |
+| P2 | Avatar kaydı olmayan kullanıcılar her ekranda 404 resim isteği üretiyordu | TESTED; avatar varlığı workspace projeksiyonuna alındı, UI yalnız mevcut URL’de görsel yüklüyor |
+| P2 | Gerçek görsel QA kanıtı eksikti | TESTED local; 4 hesap, 534 route/tema/genişlik koşulu, 534/534 PASS ve 534 screenshot üretildi; production smoke ayrı kapsamda UNVERIFIED |
 
 ## Sonraki kök iyileştirme
 
-Production smoke, hosting SMTP ve 030–045 PostgreSQL-RLS doğrulaması tamamlanmalı; sıradaki
+Production smoke, hosting SMTP ve 030–046 PostgreSQL-RLS doğrulaması tamamlanmalı; sıradaki
 kök iş gerçek tarayıcıda arşiv/kurtarma senaryolarını çalıştırmaktır.

@@ -54,7 +54,7 @@ export async function GET(request: Request) {
               service_name, operation_code, title, status, progress,
               progress_note, blocker, version, committed_due, updated_at
          from eb_security.workspace_task_summary
-        where ($1::text is null or status = $1::task_status)
+        where ($1::text is null or status = ($1::task_status)::text)
           and ($2::text is null or concat_ws(' ', title, work_title, service_name, operation_code) ilike '%' || $2 || '%')
         order by committed_due nulls last, updated_at desc, id asc
         limit 100`,

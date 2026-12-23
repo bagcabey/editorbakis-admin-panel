@@ -56,6 +56,7 @@ const migrationFiles = [
   '043_custom_role_permission_rls_helper.sql',
   '044_custom_role_announcement_creator_read.sql',
   '045_membership_admin_read_policy.sql',
+  '046_collaboration_thread_rls_fix.sql',
 ];
 const securityTables = [
   'workspace_membership',

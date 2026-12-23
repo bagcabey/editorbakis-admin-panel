@@ -26,6 +26,6 @@ eksik, `BLOCKED` güvenli biçimde açılmıyor.
 | Platform ayarları / arşiv-kurtarma | NEEDS_IMPROVEMENT | Kişisel/CEO ayar formları ve work/atölye için owner/admin, sürüm kilitli, idempotent archive/restore API'leri ile iş/atölye filtre-drawer yönetim UI'sı var; production DB/browser ve platform ayarlarının tam yönetim CRUD'u eksik |
 | Teslim onayı kapısı | TESTED | Transaction içi approved approval kontrolü ve negatif kontrat testi |
 | Eser dosyası yasağı | TESTED | Work-file collection/metadata/download/scan route'ları ortak fail-closed kapsam kapısından 403 döndürüyor; tüm upload sınıfları parse/storage/audit öncesinde reddediliyor, Dosyalar sekmesi kaldırıldı; kişisel/kurumsal belgeler `/api/documents` altında kaldı |
-| Gerçek PostgreSQL/RLS | TESTED local | Temiz veritabanında 001–045 migration, RLS, trusted audit, auth, sahiplik, özel rol ve concurrency geçti; production Neon/Vercel kanıtı UNVERIFIED |
+| Gerçek PostgreSQL/RLS | TESTED local | Temiz veritabanında 001–046 migration, RLS, trusted audit, auth, sahiplik, özel rol ve concurrency geçti; production Neon/Vercel kanıtı UNVERIFIED |
 | SMTP davet teslimi | UNVERIFIED | kod ve fail-closed kontratı var; gerçek hosting SMTP doğrulanmadı |
 | Canlı deploy smoke | UNVERIFIED | `EDITORBAKIS_SMOKE_URL` yok |

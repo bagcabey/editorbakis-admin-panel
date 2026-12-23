@@ -7,10 +7,45 @@ const css = await readFile(new URL('../src/app/globals.css', import.meta.url), '
 const resourceStateStart = frontend.indexOf('function ResourceState');
 const resourceStateEnd = frontend.indexOf('type WorkTab', resourceStateStart);
 const resourceState = frontend.slice(resourceStateStart, resourceStateEnd);
+const tasksRoute = await readFile(new URL('../src/app/api/tasks/route.ts', import.meta.url), 'utf8');
+const collaborationRlsFix = await readFile(new URL('../046_collaboration_thread_rls_fix.sql', import.meta.url), 'utf8');
+const workspaceRoute = await readFile(new URL('../src/app/api/workspace/route.ts', import.meta.url), 'utf8');
+const visualRunner = await readFile(new URL('../scripts/qa-visual-db.mjs', import.meta.url), 'utf8');
 
 test('görsel QA: uzun sol navigasyon bağımsız scroll alanına sahip olmalı', () => {
   assert.match(css, /\.sidebar\s*\{[^}]*overflow:\s*hidden/s, 'sidebar taşmayı kontrol etmeli');
   assert.match(css, /\.sidebar-groups\s*\{[^}]*min-height:\s*0[^}]*overflow-y:\s*auto/s, 'sidebar-groups bağımsız dikey scroll taşımıyor');
+});
+
+test('görsel QA: görev filtresi text projeksiyonunu enum ile karşılaştırırken 500 üretmemeli', () => {
+  assert.match(tasksRoute, /status\s*=\s*\(\$1::task_status\)::text/u, 'görev filtre sorgusu text/enum sınırını açıkça cast etmeli');
+  assert.doesNotMatch(tasksRoute, /status\s*=\s*\$1::task_status/u, 'text görev projeksiyonu enum parametreyle doğrudan karşılaştırılmamalı');
+});
+
+test('görsel QA: mesajlaşma RLS politikaları birbirini yeniden değerlendirmemeli', () => {
+  assert.match(collaborationRlsFix, /is_collaboration_thread_member[\s\S]*security definer/u, 'thread üyeliği güvenilir yardımcıyla okunmalı');
+  assert.match(collaborationRlsFix, /is_collaboration_thread_owner[\s\S]*security definer/u, 'thread sahipliği güvenilir yardımcıyla okunmalı');
+  assert.match(collaborationRlsFix, /is_collaboration_thread_member\([\s\S]*?\)\s*\)/u, 'thread görünürlüğü üye yardımcı fonksiyonunu kullanmalı');
+  assert.doesNotMatch(collaborationRlsFix, /select 1 from public\.collaboration_thread_member m[\s\S]*?create policy collaboration_thread_member_read on public\.collaboration_thread/u, 'thread okuma politikası üye tablosunu eb_app RLS üzerinden sorgulamamalı');
+  assert.doesNotMatch(collaborationRlsFix, /select 1 from public\.collaboration_thread t[\s\S]*?create policy collaboration_thread_member_read on public\.collaboration_thread_member/u, 'üye okuma politikası thread tablosunu eb_app RLS üzerinden sorgulamamalı');
+});
+
+test('görsel QA: avatar yokken tarayıcıya başarısız profil resmi isteği gönderilmemeli', () => {
+  assert.match(workspaceRoute, /case when ep\.avatar_data is null then null else json_build_object[\s\S]*?'url', '\/api\/profile\?asset=avatar'/u, 'workspace profili avatar yokluğunu açıkça taşımıyor');
+  assert.match(frontend, /const avatarSrc = profile\?\.avatar\?\.url \? [`'][^`']+&v=\$\{profile\.version\}[`'] : null/u, 'profil ekranı avatar URL’sini yalnızca kayıt varsa üretmeli');
+  assert.match(frontend, /const avatarSrc = data\.profile\?\.avatar\?\.url \? [`'][^`']+&v=\$\{data\.profile\.version\}[`'] : null/u, 'kabuk avatar URL’sini yalnızca kayıt varsa üretmeli');
+  assert.match(frontend, /useState<string \| null>\(profile\?\.avatar\?\.url \? [`'][^`']+&v=\$\{profile\.version\}[`'] : null\)/u, 'profil fotoğrafı paneli boş avatarda fallback göstermeli');
+});
+
+test('görsel QA: yeni ekrana geçişte iptal edilen eski fetch ağ hatası sayılmamalı', () => {
+  assert.match(visualRunner, /failure === 'net::ERR_ABORTED'/u, 'navigasyon iptali ağ hatası olarak raporlanıyor');
+  assert.match(visualRunner, /if \(failure === 'net::ERR_ABORTED'\) return/u, 'navigasyon iptali rapordan ayıklanmıyor');
+});
+
+test('görsel QA: aynı roldeki iki hesap birbirinin ekran görüntüsünü ezmemeli', () => {
+  assert.match(visualRunner, /const account = `\$\{user\.role\}-\$\{userIndex \+ 1\}`/u, 'hesap kimliği ekran görüntüsü adlarına taşınmıyor');
+  assert.match(visualRunner, /const screenshotName = `\$\{account\}-\$\{theme\}/u, 'ekran görüntüsü hesabı tekilleştirmiyor');
+  assert.match(visualRunner, /\| Hesap \| Rol \| Tema \|/u, 'rapor hesap kimliğini göstermiyor');
 });
 
 test('görsel QA: takvim kontrolü ve etkinlik satırı için özel layout sözleşmesi bulunmalı', () => {

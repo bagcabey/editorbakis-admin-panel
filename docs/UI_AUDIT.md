@@ -24,11 +24,9 @@
 ## Açık görsel borç
 
 - Kontrast katmanı `prefers-contrast: more` ve `forced-colors` ile çizgi/odak ağırlığını artırıyor; açık/koyu token çiftleri kaynak kontratıyla AA eşiğinde kilitli.
-- Gerçek tarayıcı screenshot/smoke için üçüncü taraf eklentiden bağımsız Playwright runner
-  hazır; bu koşuda yerel PostgreSQL bağlantısı olmadığı için `SKIPPED/UNVERIFIED`.
-- Katalog ekranının gerçek tarayıcı yerleşimi bu koşuda ayrıca `UNVERIFIED`; kaynak UI ve Next production build doğrulandı.
-- Arşiv/kurtarma ekranlarının gerçek tarayıcı yerleşimi `UNVERIFIED`; kaynak UI, typecheck, production build ve temiz yerel DB davranışı doğrulandı.
-- Yetki/rol yönetimi ve mobil drawer gerçek kullanıcı oturumuyla bu koşuda `UNVERIFIED`; kaynak sözleşmesi, typecheck ve production build doğrulandı.
+- EB-006 gerçek görsel QA tamamlandı: taze geçici PostgreSQL, 1 CEO + 1 baş editör + 2 editör hesabı, 23/22 aktif route, 1440/820/390 genişlik, açık/koyu tema ve 534/534 PASS. Ölçümlerde yatay taşma, console/page error, başarısız ağ isteği, görünmez odak, boş düğme ve tamamlanmayan loading bulunmadı.
+- Final screenshot raporu `reports/visual/20261223-234053.292Z/` altında 534 PNG ve `summary.md` içeriyor; `reports/visual/` gitignore kapsamında.
+- Görev filtresi enum/text sınırı, mesajlaşma RLS policy döngüsü ve boş avatar 404’ü gerçek taramada bulundu ve kök kaynakta düzeltildi; kontrat regresyonları mevcut.
 
 ## Görsel doğrulama komutları
 

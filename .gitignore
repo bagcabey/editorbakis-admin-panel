@@ -11,3 +11,5 @@ backend/dist/
 !.env.example
 
 *.log
+
+reports/visual/

@@ -141,7 +141,7 @@ npm run test:db:temizle -- --evet
 
 `test:db`, yalnız `127.0.0.1` veya `localhost` ve `55432` (ya da
 `EDITORBAKIS_TEST_PG_PORT`) bağlantılarını kabul eder. Her koşuda `editorbakis_t_...`
-adında benzersiz geçici veritabanı açar, mevcut migration runner ile 001–045'i uygular,
+adında benzersiz geçici veritabanı açar, mevcut migration runner ile 001–046'yı uygular,
 gerekli DB/şifreleme ortamını yalnız alt süreçlere verir ve varsayılan olarak veritabanını
 sonunda düşürür. `--keep` yalnız hata ayıklama içindir. Herhangi bir uzak host fail-closed
 reddedilir; `.env` dosyası veya production veritabanı kullanılmaz.
@@ -154,7 +154,7 @@ uygulanır.
 
 | Kontrol | Sonuç |
 |---|---|
-| `npm run test:db -- --keep` | PASS — 001–045 uygulandı; 198 testte 194 PASS, 0 FAIL, 4 SKIP |
+| `npm run test:db -- --keep` | PASS — 001–046 uygulandı; 203 testte 199 PASS, 0 FAIL, 4 SKIP |
 | `npm run test:db` | PASS — aynı sonuç; geçici DB koşu sonunda otomatik düşürüldü |
 | Uzak host güvenlik kontrolü | PASS — `EDITORBAKIS_TEST_ADMIN_DATABASE_URL` uzak host ile çalıştırıldığında DB açılmadan `HOST_NOT_LOCAL` ile durdu |
 | `npm run test:db:temizle` | PASS — artık DB'leri listeledi, `--evet` olmadan hiçbirini düşürmedi |

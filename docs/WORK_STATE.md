@@ -8,8 +8,8 @@ tamamlamak.
 
 ## Son doğrulama — 2026-12-24
 
-- `npm test`: TESTED — 198 test keşfedildi, 176 geçti, 0 başarısız, 22 `SKIPPED/UNVERIFIED`; PostgreSQL/SMTP ve canlı ortam gerektiren senaryolar bu ortamda kanıtlanmadı.
-- `cd backend && npm run test:db`: TESTED — benzersiz geçici yerel PostgreSQL üzerinde 001–045 migration zinciri ve gerçek DB/RLS testleri çalıştı; 198 test, 194 geçti, 0 başarısız, 4 `SKIPPED/UNVERIFIED`. Skip'ler UI URL, deploy/auth smoke ve workshop dış yönetici kimliği gerektiren senaryolarla sınırlı kaldı; koşu sonunda DB otomatik düşürüldü.
+- `npm test`: TESTED — 203 test keşfedildi, 181 geçti, 0 başarısız, 22 `SKIPPED/UNVERIFIED`; PostgreSQL/SMTP ve canlı ortam gerektiren senaryolar bu ortamda kanıtlanmadı.
+- `cd backend && npm run test:db`: TESTED — benzersiz geçici yerel PostgreSQL üzerinde 001–046 migration zinciri ve gerçek DB/RLS testleri çalıştı; 203 test, 199 geçti, 0 başarısız, 4 `SKIPPED/UNVERIFIED`. Skip'ler UI URL, deploy/auth smoke ve workshop dış yönetici kimliği gerektiren senaryolarla sınırlı kaldı; koşu sonunda DB otomatik düşürüldü.
 - `cd backend && npm run test:db:temizle`: TESTED — varsayılan listeleme `editorbakis_` artıklarını `editorbakis_test` hariç gösteriyor; silme yalnız `--evet` ile etkinleşiyor ve yalnız yerel host/izin verilen port kabul ediliyor.
 - `npm run typecheck`: TESTED — TypeScript kontrolü başarılı, çıkış kodu 0.
 - `npm run next:build`: TESTED — Next.js production build başarılı; derleme, TypeScript, statik sayfa üretimi ve route optimizasyonu tamamlandı, çıkış kodu 0.
@@ -17,8 +17,8 @@ tamamlamak.
   API sınırları ve `/api/auth/me` `401 + authenticated:false` geçti; canlı deployment CSP
   başlığı taşımadığı için CSP/frame-ancestors bağımlı güvenlik kontrolleri geçmedi. Token veya
   canlı URL rapora yazılmadı; bu nedenle canlı smoke `UNVERIFIED` kaldı.
-- `npm run qa:visual`: IMPLEMENTED — son rapor `reports/visual/20261223-223030.027Z/` altında
-  `SKIPPED/UNVERIFIED`; yerel PostgreSQL bağlantısı yoktu, başarı veya screenshot iddiası yok.
+- `npm run qa:visual:db`: TESTED — taze geçici PostgreSQL + 001–046 göçleri + örnek veri + `next start`; 1 CEO, 1 baş editör ve 2 editör gerçek giriş yaptı. 23/22 aktif route, üç genişlik ve iki temada 534/534 PASS, 0 taşma/console/network/focus/loading bulgusu ve 534 PNG üretildi. Final rapor: `reports/visual/20261223-234053.292Z/` (gitignore).
+- `npm run qa:visual`: IMPLEMENTED — harici DB yoksa bilinçli `SKIPPED/UNVERIFIED` davranışı korunuyor; gerçek yerel kanıt için `qa:visual:db` kullanılmalı.
 - EB-005 legacy temizliği: TESTED — aktif route import grafiği kontratı geçti; `Shell`, `Home`, `LegacyHome`, `Works`, `Calendar` ve `Workshops` kaldırıldı.
 - EB-005 tema seçicisi: TESTED — cihaz-başına `system/light/dark`, erken SSR tema script'i, açık/koyu token sözleşmesi ve kontrast kontrolleri geçti; backend/migration değişmedi.
 
@@ -27,7 +27,7 @@ tamamlamak.
 - `npm test`: TESTED — 187 test keşfedildi, 165 geçti, 0 başarısız, 22 bilinçli skip. Skip'ler gerçek PostgreSQL, production UI/deploy smoke, SMTP ve atölye yönetici kimlik bilgileri içindir.
 - `npm run next:build`: TESTED — Next.js production build başarılı.
 - `npm run typecheck`: TESTED — TypeScript domain kontrolü başarılı.
-- Yerel PostgreSQL: TESTED — `editorbakis_release_test_031` üzerinde 001–045 migration zinciri uygulandı; migration checksum/manifest kapıları geçti.
+- Yerel PostgreSQL: TESTED — `editorbakis_release_test_031` üzerinde 001–046 migration zinciri uygulandı; migration checksum/manifest kapıları geçti.
 - Özel roller ve yetkiler: TESTED — özel rol CRUD, güvenli izin allow-list'i, üyelik/davet ataması, arşiv sonrası etkisizleşme, tenant sınırı, RLS announcement yazma ve sürüm yarışı kanıtlandı.
 - Özel rol yönetimi UI: TESTED — CEO ekip ekranında rol kodu/adı, açıklama, aktif/arşiv durumu ve izin checkbox'ları sürüm kontrollü `/api/admin/roles` akışına bağlandı; editör davet/üyelik seçimleri yalnız aktif rolleri gösteriyor.
 - Özel rol izinlerinin temel çalışma yüzeyleri: TESTED — işler, takvim ve atölye listeleme/oluşturma/güncelleme/arşivleme route'ları merkezi `requirePermission` kapısından geçiyor; özel rol izni yoksa fail-closed 403, sabit rollerin mevcut davranışı korunuyor.
@@ -36,10 +36,10 @@ tamamlamak.
 - Ortak takvim: TESTED — UI mutasyonu olmayan ayrı projection ve kaynak kontratı.
 - Drawer erişilebilirliği: TESTED — Escape, focus trap, odak geri dönüşü, canlı hata/loading duyuruları ve mobil `inert` sınırı eklendi.
 - Ayarlar ve belge indirme: TESTED — yerel PostgreSQL/RLS senaryoları geçti; canlı storage sonucu UNVERIFIED.
-- İş ve atölye denetim geçmişi: TESTED — güvenli, resource-scoped audit endpoint, UI bağlantısı ve 001–045 migration zinciri yerel veritabanında geçti.
+- İş ve atölye denetim geçmişi: TESTED — güvenli, resource-scoped audit endpoint, UI bağlantısı ve 001–046 migration zinciri yerel veritabanında geçti.
 - Hizmet kataloğu yönetimi: IMPLEMENTED — `/api/works/catalog` editörler için salt-okunur projeksiyon olarak korunuyor; CEO/baş editör için `/api/admin/catalog` ekleme, düzenleme, pasifleştirme/arşivleme, sürüm çakışması, audit ve RLS politikaları ile gerçek yönetim formu eklendi. 030 migration zincire bağlandı.
 - Hizmet kataloğu kanıtı: TESTED — temiz yerel PostgreSQL üzerinde 030 migration, yönetici CRUD, editör salt-okur, sürüm ve RLS entegrasyonu geçti; production DB UNVERIFIED.
-- Gerçek DB/RLS: TESTED (yerel) — temiz veritabanında 001–045 migration zinciri, RLS, trusted audit, auth, sahiplik ve concurrency kanıtı geçti; production Neon/Vercel DB UNVERIFIED.
+- Gerçek DB/RLS: TESTED (yerel) — temiz veritabanında 001–046 migration zinciri, RLS, trusted audit, auth, sahiplik ve concurrency kanıtı geçti; production Neon/Vercel DB UNVERIFIED.
 - Uygulama içi onay/metin dialogları: TESTED — native `window.confirm/prompt` kaldırıldı; Escape, odak geri dönüşü, iptal ve zorunlu gerekçe akışları kontratla doğrulandı.
 - View-as güvenliği ve audit cache sınırı: TESTED — aktif üyelik/rol yeniden doğrulaması ve audit route’larında `no-store` kontratı eklendi.
 - Bildirim, mesaj ve yardım merkezi durumları: TESTED — bildirim popover’ında dış tıklama, Escape, odak geri dönüşü, retry kilidi; mesaj detayında bağımsız loading/error/empty; yardım makalesi ve taleplerinde ayrı loading/error/yeniden dene akışları eklendi.
@@ -54,16 +54,15 @@ tamamlamak.
 - UI SSR sınırı: TESTED — URL görünümü ve drawer `id` state'leri sabit SSR başlangıcından hydration sonrası senkronlanıyor; UI bakım kontratı eklendi.
 - Yazar API yaşam döngüsü ve UI: TESTED contract — manager-only listeleme/oluşturma/güncelleme, duplicate 409, version kontrollü soft-archive DELETE, ayrı restore POST, idempotency ve audit olayları; yazar UI düzenleme drawer'ı, 409 yenileme, 403 açıklaması, arşiv/restore, Aktif-Arşiv-Tümü URL filtresi, busy ve focus akışlarıyla bağlı. Production DB/browser kanıtı UNVERIFIED.
 - SMTP ve authenticated canlı deploy projection: UNVERIFIED — gerekli hosting SMTP/token değişkenleri sağlanmadı.
-- Canlı browser screenshot: UNVERIFIED — Playwright runner hazır, ancak yerel PostgreSQL bağlantısı olmadığı için screenshot koşusu atlandı.
-- Kimliksiz smoke ve yerel görsel QA runner'ı: IMPLEMENTED; canlı deploy güvenlik başlığı düzeltmesi
-  ve yerel PostgreSQL ile gerçek screenshot koşusu bekliyor.
+- Canlı browser screenshot: TESTED local — Playwright, taze DB seed’i ve `next start` ile 534/534 PASS; production deploy browser kanıtı ayrı kapsamda UNVERIFIED.
+- Kimliksiz smoke: IMPLEMENTED; canlı deploy güvenlik başlıkları hâlâ ayrı doğrulama kapısı.
+- Yerel görsel QA runner'ı: TESTED; `qa:visual:db` ile gerçek screenshot koşusu tamamlandı.
 
 ## Açık sıra
 
 1. Güvenlik başlıkları içeren build'i deploy edip kimliksiz smoke'u yeniden doğrulamak; ardından production veritabanı ve Güzel Hosting SMTP'yi doğrulamak.
-2. Yerel PostgreSQL seed ile `npm run qa:visual` gerçek screenshot koşusunu tamamlamak.
-3. Platform ayarları ile arşiv/katalog/özel rol migration'larını gerçek production PostgreSQL ve RLS kanıtıyla doğrulamak.
-4. Performans/personel/ödeme ve canlı ortam doğrulama kapılarını tamamlamak.
+2. Platform ayarları ile arşiv/katalog/özel rol/mesajlaşma migration'larını gerçek production PostgreSQL ve RLS kanıtıyla doğrulamak.
+3. Performans/personel/ödeme ve canlı ortam doğrulama kapılarını tamamlamak.
 
 ## Definition of Done
 

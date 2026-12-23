@@ -48,6 +48,13 @@ export async function GET(request: Request) {
     const [profile, team, teamLoad, services, works, calendar, workshops] = await Promise.all([
       query(`
         select ep.id::text, ep.display_name as "displayName", ep.headline, ep.bio, ep.timezone, ep.status, ep.version,
+               case when ep.avatar_data is null then null else json_build_object(
+                 'url', '/api/profile?asset=avatar',
+                 'contentType', ep.avatar_content_type,
+                 'bytes', ep.avatar_bytes,
+                 'sha256', ep.avatar_sha256,
+                 'updatedAt', ep.avatar_updated_at
+               ) end as avatar,
                coalesce(json_agg(json_build_object(
                  'id', ea.id::text, 'weekday', ea.weekday, 'startsLocal', ea.starts_local::text,
                  'endsLocal', ea.ends_local::text, 'label', ea.label, 'isActive', ea.is_active

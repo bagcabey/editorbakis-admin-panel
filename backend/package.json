@@ -15,6 +15,7 @@
     "next:build": "next build",
     "smoke:public": "node scripts/smoke-public.mjs",
     "qa:visual": "node scripts/qa-visual.mjs",
+    "qa:visual:db": "node scripts/qa-visual-db.mjs",
     "vercel-build": "npm run next:build",
     "start": "next start -p 4174"
   },

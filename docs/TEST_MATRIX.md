@@ -2,19 +2,19 @@
 
 | Alan | Test | Son durum |
 |---|---|---|
-| Domain/route/frontend kontratları | `npm test` | TESTED: 198 test, 176 başarılı, 0 başarısız, 22 bilinçli skip; public smoke route manifesti, yazar UI, work-file, arşiv/kurtarma, özel rol, UI bakım ve concurrency kontratları dahil |
-| Tek komut gerçek PostgreSQL hattı | `cd backend && npm run test:db` | TESTED: benzersiz geçici DB, 001–045 migration, 198 test / 194 başarılı / 0 başarısız / 4 ortam skip'i; koşu sonunda otomatik temizlik |
+| Domain/route/frontend kontratları | `npm test` | TESTED: 203 test, 181 başarılı, 0 başarısız, 22 bilinçli skip; public smoke route manifesti, yazar UI, work-file, arşiv/kurtarma, özel rol, UI bakım ve concurrency kontratları dahil |
+| Tek komut gerçek PostgreSQL hattı | `cd backend && npm run test:db` | TESTED: benzersiz geçici DB, 001–046 migration, 203 test / 199 başarılı / 0 başarısız / 4 ortam skip'i; koşu sonunda otomatik temizlik |
 | Yerel artık test DB temizliği | `cd backend && npm run test:db:temizle [-- --evet]` | TESTED: `editorbakis_` öneki listeleniyor, `editorbakis_test` korunuyor, düşürme yalnız `--evet` ile yapılabiliyor |
 | TypeScript/domain build | `npm run build` | TESTED |
 | Next.js production build | `npm run next:build` | TESTED |
 | UI visual contracts | `tests/visual-qa.contract.test.mjs` | TESTED |
-| İş/atölye audit geçmişi | güvenli migration + route + UI kontratları | TESTED; 001–045 yerel migration ve audit güvenlik testleri geçti |
+| İş/atölye audit geçmişi | güvenli migration + route + UI kontratları | TESTED; 001–046 yerel migration ve audit güvenlik testleri geçti |
 | RBAC ve sahiplik | kaynak + route kontratları | TESTED; yerel PostgreSQL ve RLS senaryoları geçti |
-| PostgreSQL RLS/optimistic concurrency | gerçek PostgreSQL senaryoları | TESTED local: 001–045 migration zinciri, RLS, trusted audit, auth, sahiplik, özel rol ve concurrency geçti; production DB UNVERIFIED |
+| PostgreSQL RLS/optimistic concurrency | gerçek PostgreSQL senaryoları | TESTED local: 001–046 migration zinciri, RLS, trusted audit, auth, sahiplik, özel rol ve concurrency geçti; production DB UNVERIFIED |
 | SMTP davet teslimi | hosting SMTP entegrasyonu | UNVERIFIED: SMTP env yok |
 | Canlı deploy unauth/auth smoke | `EDITORBAKIS_SMOKE_URL` + authenticated smoke env | UNVERIFIED: public smoke çalıştı; bearer token ile authenticated projection bu koşuda çalıştırılmadı |
 | Kimliksiz canlı smoke | `npm run smoke:public` | TESTED: 16 PASS; UNVERIFIED/FAIL: canlı deployda 15 güvenlik başlığı/cache kontrolü CSP başlığı eksikliği nedeniyle başarısız |
-| Responsive gerçek tarayıcı | `npm run qa:visual` | IMPLEMENTED; SKIPPED/UNVERIFIED: yerel PostgreSQL bağlantısı yok, screenshot üretilmedi |
+| Responsive gerçek tarayıcı | `npm run qa:visual:db` | TESTED local: taze DB + 4 rol hesabı + 534 koşul, 534/534 PASS ve 534 screenshot; production browser UNVERIFIED |
 | Native dialog, release projection ve iletişim durumları | `visual-qa.contract.test.mjs`, `release-smoke.mjs` | TESTED: Action/Prompt dialog, hassas response reddi, bildirim focus/dış tıklama/retry, mesaj ve yardım bağımsız durumları |
 | İletişim formu yarışları | `visual-qa.contract.test.mjs` | TESTED: mesaj/yardım/duyuru/kütüphane oluşturma busy kilitleri ve bildirim/duyuru okundu kilitleri |
 | Profil uygunluk ve responsive shell | `visual-qa.contract.test.mjs`, PostgreSQL profile testleri | TESTED: etiket/aktif-pasif/24:00/versiyon hata sözleşmesi ve 820 px drawer sınırı |
