@@ -6,6 +6,14 @@ Editör Bakış için 33 modüllü, çok kullanıcılı, sahiplik ve rol sınır
 tarafında uygulanan çalışma merkezini gerçek işlevleri ve kanıtlı UI sistemiyle
 tamamlamak.
 
+## Son doğrulama — 2026-12-24
+
+- `npm test`: TESTED — 191 test keşfedildi, 169 geçti, 0 başarısız, 22 `SKIPPED/UNVERIFIED`; PostgreSQL/SMTP, production ve browser runtime gerektiren senaryolar bu ortamda kanıtlanmadı.
+- `npm run typecheck`: TESTED — TypeScript kontrolü başarılı, çıkış kodu 0.
+- `npm run next:build`: TESTED — Next.js production build başarılı; derleme, TypeScript, statik sayfa üretimi ve route optimizasyonu tamamlandı, çıkış kodu 0.
+- EB-005 legacy temizliği: TESTED — aktif route import grafiği kontratı geçti; `Shell`, `Home`, `LegacyHome`, `Works`, `Calendar` ve `Workshops` kaldırıldı.
+- EB-005 tema seçicisi: TESTED — cihaz-başına `system/light/dark`, erken SSR tema script'i, açık/koyu token sözleşmesi ve kontrast kontrolleri geçti; backend/migration değişmedi.
+
 ## Son doğrulama — 2026-12-18
 
 - `npm test`: TESTED — temiz `editorbakis_release_test_033` üzerinde 186 test keşfedildi, 182 geçti, 0 başarısız, 4 bilinçli skip. Skip'ler production UI/deploy smoke ve gerçek hosting SMTP/atölye yönetici kimlik bilgileri içindir.
@@ -43,9 +51,8 @@ tamamlamak.
 ## Açık sıra
 
 1. Production veritabanı, Güzel Hosting SMTP ve deploy smoke ortamında yeniden doğrulamak.
-2. Legacy bileşen temizliği ve tema seçicisini P2 olarak tamamlamak; aktif route ağacı dışındaki eski bileşenler kaynak kontratıyla tespit edildi.
-3. Platform ayarları ile arşiv/katalog/özel rol migration'larını gerçek production PostgreSQL ve RLS kanıtıyla doğrulamak.
-4. Performans/personel/ödeme, legacy bileşen temizliği ve canlı ortam doğrulama kapılarını tamamlamak.
+2. Platform ayarları ile arşiv/katalog/özel rol migration'larını gerçek production PostgreSQL ve RLS kanıtıyla doğrulamak.
+3. Performans/personel/ödeme ve canlı ortam doğrulama kapılarını tamamlamak.
 
 ## Definition of Done
 

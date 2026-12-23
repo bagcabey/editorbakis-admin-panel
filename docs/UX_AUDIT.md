@@ -33,6 +33,8 @@
 | P1 | Bildirim, mesaj ve yardım ekranlarında hata/loading durumları birbirine karışıyordu | TESTED; bildirim popover'ı focus/dış tıklama/retry akışına, mesaj detayları ve yardım makale/talep bölümleri bağımsız durum yönetimine taşındı |
 | P2 | İletişim formlarında hızlı çift gönderim ve okundu işlemlerinde yarış riski vardı | TESTED; busy kilidi, disabled/aria-busy geri bildirimi ve hata sonrası tekrar deneme akışı eklendi |
 | P2 | Profil uygunlukları yalnız gün/saat gösteriyor, aralık yaşam döngüsü ve hata bağlamı zayıf kalıyordu | TESTED; etiket, aktif/pasif, 24:00 ve sınıflandırılmış çakışma/versiyon mesajları eklendi |
+| P2 | Kullanıcı cihaz temasını seçemiyor, koyu tema token'ları eksik kalabiliyordu | TESTED; Ayarlar'a cihaz-başına Sistem/Açık/Koyu seçicisi, erken SSR uygulaması ve eksiksiz koyu token/kontrast kontratı eklendi |
+| P2 | Aktif route ağacında kullanılmayan legacy ekran bileşenleri tutuluyordu | TESTED; route import grafiği kontratıyla tespit edilip kaldırıldı |
 | P1 | Shell JS breakpoint'i CSS drawer breakpoint'inden farklıydı | TESTED; tek 820 px sözleşmesi ve mobil klavye/inert kontratı eklendi |
 | P1 | Hizmet kataloğunda yönetici yaşam döngüsü ve editör salt-okur sınırı görünür değildi | TESTED (kontrat); katalog ekranı rolüne göre yönetim banner'ı veya salt-okur açıklaması, normal/boş/loading/hata form durumları, sürüm ve pasif/arşiv eylemleri taşıyor |
 | P1 | Arşivlenen iş ve atölyeler güvenli biçimde geri alınamıyordu | TESTED (kontrat); owner/admin, optimistic version, idempotency, ayrı audit restore action'ları ve iş/atölye arşiv filtreleri ile drawer geri alma UI'sı eklendi; gerçek DB/browser UNVERIFIED |
@@ -43,5 +45,4 @@
 ## Sonraki kök iyileştirme
 
 Production smoke, hosting SMTP ve 030–045 PostgreSQL-RLS doğrulaması tamamlanmalı; sıradaki
-kök işler aktif route'a bağlı olmayan legacy bileşenlerin kontrollü silinmesi, tema seçicisi
-ve gerçek tarayıcıda arşiv/kurtarma senaryolarını çalıştırmaktır.
+kök iş gerçek tarayıcıda arşiv/kurtarma senaryolarını çalıştırmaktır.

@@ -7,6 +7,31 @@ uygulamasıdır. Koyu patlıcan navigasyon rayı, kâğıt zemin, mürdüm birin
 ve sarı vurgu birlikte kullanılır. Renkler CSS değişkenlerinde tek kaynaktır:
 `backend/src/app/globals.css`.
 
+## Tema token sözleşmesi
+
+Tematik değerler `:root` (açık) ve `:root[data-theme="dark"]` (koyu) bloklarında
+aynı token kümesiyle tanımlıdır. Tema seçimi sunucuya yazılmaz; `editorbakis-theme`
+anahtarıyla cihazın `localStorage` alanında `system`, `light` veya `dark` olarak tutulur.
+
+Tam token kümesi:
+
+`--ink`, `--soft`, `--faint`, `--paper`, `--surface`, `--line`, `--plum`, `--dark`,
+`--plum-soft`, `--yellow`, `--yellow-soft`, `--sage`, `--sage-soft`, `--sky`,
+`--sky-soft`, `--red`, `--shadow`, `--shadow-deep`, `--color-plum`,
+`--color-plum-deep`, `--color-plum-soft`, `--color-yellow`, `--color-yellow-soft`,
+`--color-sage`, `--color-sage-soft`, `--color-sky`, `--color-sky-soft`,
+`--color-error`, `--color-error-soft`, `--color-error-text`, `--focus-ring`,
+`--focus-outline`, `--focus-offset`, `--font-display`, `--font-ui`, `--font-data`,
+`--control-disabled-opacity`, `--control-surface`, `--control-ink`, `--muted-surface`,
+`--on-plum`, `--on-dark`, `--on-error`, `--success-text`, `--warning-text`,
+`--sidebar-ink`, `--sidebar-muted`, `--sidebar-caption`, `--sidebar-border`,
+`--sidebar-surface`, `--overlay`, `--stat-translucent`.
+
+Koyu tema metin/yüzey çiftleri WCAG AA için seçilmiştir: normal metin ve yardımcı metin
+4.5:1 oranının, büyük metin 3:1 oranının altına düşmez. `color-scheme` seçili temayla
+eşleşir; `layout.tsx` içindeki erken script ilk boyamadan önce `data-theme` değerini
+uygular ve tema yanıp sönmesini önler.
+
 ## Temel kurallar
 
 - Başlıklar serif, gövde ve arayüz metinleri sans-serif kullanır.

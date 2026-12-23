@@ -41,7 +41,7 @@ test('kritik mobil ve ikon aksiyonları 44px dokunma hedefini korur', () => {
   assert.match(css, /@media \(max-width: 520px\)[\s\S]*?\.notification-actions \.link-button \{ min-height: 44px;/);
 });
 
-test('tema davranışı açıkça light kalır; sahte koyu tema eklenmez', () => {
+test('tema davranışı açık ve koyu color-scheme ile eşleşir', () => {
   assert.match(css, /color-scheme:\s*light/);
-  assert.doesNotMatch(css, /color-scheme:\s*dark/);
+  assert.match(css, /:root\[data-theme=['"]dark['"]\][\s\S]*color-scheme:\s*dark/);
 });

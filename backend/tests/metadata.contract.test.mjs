@@ -12,5 +12,5 @@ test('root layout SSR metadata içerir', async () => {
 
   assert.match(source, /import type \{ Metadata \} from 'next';/);
   assert.match(source, /export const metadata: Metadata = \{[\s\S]*title: 'Editör Bakış Admin Paneli',[\s\S]*description: 'Editör Bakış ekibinin atölye, işler ve ortak çalışma süreçlerini yönettiği çalışma alanı\.',[\s\S]*\};/);
-  assert.match(source, /<html lang="tr">/);
+  assert.match(source, /<html lang="tr"[^>]*>/);
 });

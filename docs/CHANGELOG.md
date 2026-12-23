@@ -9,6 +9,14 @@
   `Works`, `Calendar` ve `Workshops` bileşenleri fiziksel olarak kaldırıldı. Payload kontratları
   aktif `Enhanced*` bileşenlerini okuyacak şekilde güncellendi.
 
+## 2026-12-24 — EB-005 cihaz-başına tema seçicisi
+
+- Ayarlar ekranına Açık, Koyu ve Sistem seçimi eklendi; tercih yalnızca cihazın
+  `localStorage` alanında tutuluyor, backend veya migration değişmedi.
+- Root layout erken script ile ilk boyamadan önce `data-theme` ve `color-scheme` uyguluyor;
+  açık/koyu token kümeleri eksiksiz eşleşiyor ve koyu temel metin/durum çiftleri WCAG AA
+  kontrat testiyle doğrulanıyor.
+
 ## 2026-12-18 — özel rol izinlerinin çalışma yüzeylerine bağlanması
 
 - `work`, `calendar` ve `workshop` listeleme/oluşturma/güncelleme/arşivleme yüzeyleri

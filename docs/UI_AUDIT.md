@@ -15,15 +15,14 @@
 - CEO ekip ekranında özel görev rolleri için rol kodu/adı, açıklama, aktif-arşiv durumu ve izin checkbox'ları görünür; sürüm kontrollü API akışına bağlı.
 - Uzun sol menü için masaüstü ve mobil bağımsız kaydırma alanı korunuyor; mobil drawer açıldığında klavye odağı menüye taşınıyor ve kapanınca tetikleyiciye dönüyor.
 - Yerel Chrome denetiminde Next HMR cross-origin reddi `allowedDevOrigins` ile giderildi; üretim yapılandırması bu ayardan etkilenmiyor.
+- EB-005 legacy ekran temizliği tamamlandı; aktif route kökleri `route-tree.contract.test.mjs`
+  ile `WorkspaceApp → EnhancedShell` ve `SelfServicePanel` zincirlerine kilitlendi.
+- Ayarlar ekranına cihaz-başına Açık/Koyu/Sistem tema seçicisi eklendi; erken SSR script,
+  `data-theme` ve koyu token eşlemesi kaynak kontratlarıyla doğrulanıyor.
 
 ## Açık görsel borç
 
-- Aktif dosyada eski ve Enhanced bileşenlerin birlikte bulunması bakım maliyeti
-  yaratıyor; tek bileşen ağacına indirilmeli.
-- Koyu tema için token altyapısı var ancak kullanıcı tarafından seçilebilir tema
-  anahtarı tam doğrulanmış değil.
-- Kontrast katmanı `prefers-contrast: more` ve `forced-colors` ile çizgi/odak ağırlığını artırıyor; tema seçicisi olmadığı için koyu yüzeylerde tam renk kontrastı henüz doğrulanmış değil.
-- `workspace-app.tsx` içinde aktif route ağacına bağlı olmayan eski `Shell`, `Home`, `LegacyHome`, `Works`, `Calendar` ve `Workshops` bileşenleri tutuluyor; çalışmayı etkilemiyor ancak bakım maliyeti yaratıyor.
+- Kontrast katmanı `prefers-contrast: more` ve `forced-colors` ile çizgi/odak ağırlığını artırıyor; açık/koyu token çiftleri kaynak kontratıyla AA eşiğinde kilitli.
 - Gerçek tarayıcı screenshot/smoke, bu çalışma ortamında browser-client runtime
   import kısıtı nedeniyle `UNVERIFIED`.
 - Katalog ekranının gerçek tarayıcı yerleşimi bu koşuda ayrıca `UNVERIFIED`; kaynak UI ve Next production build doğrulandı.
