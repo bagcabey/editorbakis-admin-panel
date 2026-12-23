@@ -46,6 +46,7 @@
 | P2 | Mesaj ekranı thread/member policy döngüsü nedeniyle RLS sorgusunu tamamlayamıyordu | TESTED; 046 göçünde SECURITY DEFINER yardımcılarıyla policy döngüsü kesildi ve gerçek oturumla doğrulandı |
 | P2 | Avatar kaydı olmayan kullanıcılar her ekranda 404 resim isteği üretiyordu | TESTED; avatar varlığı workspace projeksiyonuna alındı, UI yalnız mevcut URL’de görsel yüklüyor |
 | P2 | Gerçek görsel QA kanıtı eksikti | TESTED local; 4 hesap, 534 route/tema/genişlik koşulu, 534/534 PASS ve 534 screenshot üretildi; production smoke ayrı kapsamda UNVERIFIED |
+| P2 | Platform ayarları ve arşiv/kurtarma yüzeyleri API yeteneklerinin tamamını göstermiyordu | TESTED; session yönetimi eklendi, CEO alanı kilitlendi, iş/atölye/katalog action'ları idempotency-key ve 409 yenileme akışına bağlandı; her hata gerçek API sonucuyla gösteriliyor |
 
 ## Sonraki kök iyileştirme
 

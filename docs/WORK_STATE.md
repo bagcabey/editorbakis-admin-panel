@@ -10,6 +10,8 @@ tamamlamak.
 
 - `npm test`: TESTED — 203 test keşfedildi, 181 geçti, 0 başarısız, 22 `SKIPPED/UNVERIFIED`; PostgreSQL/SMTP ve canlı ortam gerektiren senaryolar bu ortamda kanıtlanmadı.
 - `cd backend && npm run test:db`: TESTED — benzersiz geçici yerel PostgreSQL üzerinde 001–046 migration zinciri ve gerçek DB/RLS testleri çalıştı; 203 test, 199 geçti, 0 başarısız, 4 `SKIPPED/UNVERIFIED`. Skip'ler UI URL, deploy/auth smoke ve workshop dış yönetici kimliği gerektiren senaryolarla sınırlı kaldı; koşu sonunda DB otomatik düşürüldü.
+- `npm test`: TESTED — 200 test keşfedildi, 178 geçti, 0 başarısız, 22 `SKIPPED/UNVERIFIED`; PostgreSQL/SMTP ve canlı ortam gerektiren senaryolar bu ortamda kanıtlanmadı.
+- `cd backend && npm run test:db`: TESTED — benzersiz geçici yerel PostgreSQL üzerinde 001–045 migration zinciri ve gerçek DB/RLS testleri çalıştı; 200 test, 196 geçti, 0 başarısız, 4 `SKIPPED/UNVERIFIED`. Skip'ler UI URL, deploy/auth smoke ve workshop dış yönetici kimliği gerektiren senaryolarla sınırlı kaldı; koşu sonunda DB otomatik düşürüldü.
 - `cd backend && npm run test:db:temizle`: TESTED — varsayılan listeleme `editorbakis_` artıklarını `editorbakis_test` hariç gösteriyor; silme yalnız `--evet` ile etkinleşiyor ve yalnız yerel host/izin verilen port kabul ediliyor.
 - `npm run typecheck`: TESTED — TypeScript kontrolü başarılı, çıkış kodu 0.
 - `npm run next:build`: TESTED — Next.js production build başarılı; derleme, TypeScript, statik sayfa üretimi ve route optimizasyonu tamamlandı, çıkış kodu 0.
@@ -51,6 +53,7 @@ tamamlamak.
 - Authenticated release smoke projection: TESTED — hassas response anahtarlarını fail-closed reddeden verifier kontratı eklendi; gerçek deploy hâlâ UNVERIFIED.
 - Eser dosyası kapsamı: TESTED — work-file upload/metadata/download/scan route'ları tüm upload sınıflarını ortak 403 kapısıyla reddediyor; Dosyalar sekmesi kaldırıldı; kişisel/kurumsal belgeler `/api/documents` altında korunuyor.
 - Arşiv/kurtarma: TESTED — temiz yerel PostgreSQL üzerinde 030/031 migration, work/atölye archive-restore, owner/admin, sürüm, idempotency, audit ve nested archive guard entegrasyonları; sahiplik/sürüm kontrollü listeleme-filtreleme-drawer UI'sı doğrulandı. Production DB/browser UNVERIFIED.
+- Brif F platform ayarları ve arşiv/kurtarma: TESTED — `/api/settings` kişisel/CEO sürüm akışı, üç session route'u, iş/atölye/yazar/katalog route → yetenek → UI matrisi, idempotency-key, busy/`aria-busy`, 409 yenileme ve 403 açıklamaları tamamlandı; temiz yerel PostgreSQL ve production build geçti. Production DB/browser hâlâ UNVERIFIED.
 - UI SSR sınırı: TESTED — URL görünümü ve drawer `id` state'leri sabit SSR başlangıcından hydration sonrası senkronlanıyor; UI bakım kontratı eklendi.
 - Yazar API yaşam döngüsü ve UI: TESTED contract — manager-only listeleme/oluşturma/güncelleme, duplicate 409, version kontrollü soft-archive DELETE, ayrı restore POST, idempotency ve audit olayları; yazar UI düzenleme drawer'ı, 409 yenileme, 403 açıklaması, arşiv/restore, Aktif-Arşiv-Tümü URL filtresi, busy ve focus akışlarıyla bağlı. Production DB/browser kanıtı UNVERIFIED.
 - SMTP ve authenticated canlı deploy projection: UNVERIFIED — gerekli hosting SMTP/token değişkenleri sağlanmadı.

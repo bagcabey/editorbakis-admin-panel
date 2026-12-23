@@ -1,5 +1,0 @@
-{
-  "status": "SKIPPED/UNVERIFIED",
-  "reason": "Yerel PostgreSQL bağlantısı yok (EDITORBAKIS_DATABASE_URL/DATABASE_URL).",
-  "results": []
-}

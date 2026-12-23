@@ -1,7 +1,7 @@
 import { ApiError, parseJson, requirePermission, withAuthenticatedRequest } from '../../../../api-utils.js';
 import { hasRole } from '../../../../auth.js';
 import { query, withTransaction } from '../../../../db.js';
-import { assertAllowedFields } from '../../workshops/_shared.js';
+import { assertAllowedFields, requestId } from '../../workshops/_shared.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -434,11 +434,20 @@ export async function DELETE(request: Request, context: Context) {
     const { workId } = await context.params;
     if (!isUuid(workId)) return Response.json({ error: 'WORK_NOT_FOUND' }, { status: 404 });
     const body = await parseJson(request);
+    assertAllowedFields(body, ['version']);
     const version = Number(body.version);
     if (!Number.isInteger(version) || version < 1) return Response.json({ error: 'VERSION_REQUIRED' }, { status: 428 });
+    const idempotency = request.headers.get('idempotency-key')?.trim() || null;
+    if (idempotency && idempotency.length > 200) throw new ApiError('IDEMPOTENCY_KEY_INVALID', 400);
+    const correlation = idempotency ?? requestId(request);
     await requireVisibleWorkOwner(workId);
     const result = await withTransaction(async (client) => {
       const owner = await getWorkOwner(client, workId, workspaceId, auth.userId);
+      const replay = await client.query<{ resourceId: string | null }>(
+        `select eb_audit.find_replay_resource($1::uuid, $2::uuid, $3, 'work.archived', $4::uuid)::text as "resourceId"`,
+        [workspaceId, auth.userId, correlation, workId],
+      );
+      if (replay.rows[0]?.resourceId) return { id: workId, status: 'archived', version: owner.version, replayed: true };
       const archived = await client.query<{ id: string; version: number }>(
         `update project set archived_from_status = status, status = 'archived', version = version + 1, updated_at = now()
           where id = $1::uuid and version = $2 and status <> 'archived' returning id::text, version`,
@@ -448,10 +457,10 @@ export async function DELETE(request: Request, context: Context) {
       await client.query(
         `select eb_audit.append_event($1::uuid, $2::uuid, 'work.archived', 'work', $3::uuid,
                 true, 'WORK_OWNER', $4::text[], $5, $6, $7)`,
-        [workspaceId, auth.userId, workId, ['status', 'archivedFromStatus'], request.headers.get('x-request-id') || crypto.randomUUID(), version, version + 1],
+        [workspaceId, auth.userId, workId, ['status', 'archivedFromStatus'], correlation, version, version + 1],
       );
-      return { id: workId, status: 'archived', version: archived.rows[0]!.version };
+      return { id: workId, status: 'archived', version: archived.rows[0]!.version, replayed: false };
     });
-    return Response.json({ work: result });
+    return Response.json({ work: result }, result.replayed ? { headers: { 'idempotent-replay': 'true' } } : undefined);
   });
 }

@@ -143,13 +143,29 @@ export async function DELETE(request: Request, context: Context) {
     await requirePermission(auth, workspaceId, 'workshop.manage.own');
     const cohortId = requireUuid((await context.params).cohortId, 'COHORT_ID_INVALID');
     const version = requireVersion(new URL(request.url).searchParams.get('version') ?? request.headers.get('if-match')?.replace(/^W\/?"|"$/g, ''));
-    const correlation = requestId(request);
+    const idempotency = request.headers.get('idempotency-key')?.trim() || null;
+    if (idempotency && idempotency.length > 200) throw new ApiError('IDEMPOTENCY_KEY_INVALID', 400);
+    const correlation = idempotency ?? requestId(request);
     const result = await withTransaction(async (client) => {
+      const current = await client.query<{ id: string; status: string; version: number; ownerId: string }>(
+        `select id::text, status::text, version, owner_id::text as "ownerId"
+           from cohort
+          where id = $1::uuid and workspace_id = $2::uuid
+          for update`,
+        [cohortId, workspaceId],
+      );
+      const row = current.rows[0];
+      if (!row || row.ownerId !== auth.userId) throw new ApiError('WORKSHOP_NOT_FOUND_OR_VERSION_CONFLICT', 409);
+      const replay = await client.query<{ resourceId: string | null }>(
+        `select eb_audit.find_replay_resource($1::uuid, $2::uuid, $3, 'workshop.archived', $4::uuid)::text as "resourceId"`,
+        [workspaceId, auth.userId, correlation, cohortId],
+      );
+      if (replay.rows[0]?.resourceId) return { id: cohortId, status: 'archived', version: row.version, replayed: true };
       const updated = await client.query(`update cohort set archived_from_status = status, status = 'archived', version = version + 1, updated_at = now() where id = $1::uuid and workspace_id = $2::uuid and owner_id = $3::uuid and status <> 'archived' and version = $4 returning id::text, status, version`, [cohortId, workspaceId, auth.userId, version]);
       if (updated.rowCount !== 1) throw new ApiError('WORKSHOP_NOT_FOUND_OR_VERSION_CONFLICT', 409);
       await client.query(`select eb_audit.append_event($1::uuid, $2::uuid, 'workshop.archived', 'cohort', $3::uuid, true, 'WORKSHOP_OWNER', $4::text[], $5, $6, $7)`, [workspaceId, auth.userId, cohortId, ['status', 'archivedFromStatus'], correlation, Number(version), updated.rows[0]!.version]);
-      return updated.rows[0];
+      return { ...updated.rows[0], replayed: false };
     });
-    return Response.json({ workshop: result });
+    return Response.json({ workshop: result }, result.replayed ? { headers: { 'idempotent-replay': 'true' } } : undefined);
   });
 }

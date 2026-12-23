@@ -20,6 +20,9 @@
   ile `WorkspaceApp → EnhancedShell` ve `SelfServicePanel` zincirlerine kilitlendi.
 - Ayarlar ekranına cihaz-başına Açık/Koyu/Sistem tema seçicisi eklendi; erken SSR script,
   `data-theme` ve koyu token eşlemesi kaynak kontratlarıyla doğrulanıyor.
+- Brif F kapsamında Ayarlar gerçek session list/revoke uçlarını, CEO alanı kilidini,
+  409 yenileme ve 403 açıklamalarını sunuyor; iş, atölye ve katalog arşiv eylemleri
+  idempotency-key, busy/`aria-busy` ve drawer içi yenileme durumlarıyla eşleşiyor.
 
 ## Açık görsel borç
 
