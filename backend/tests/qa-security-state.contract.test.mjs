@@ -95,7 +95,7 @@ test('QA UI durum matrisi: global yükleme, hata/yenileme ve ana modüllerin bo�
     ['ResourceState retry', /Yeniden dene[\s\S]*window\.location\.reload\(\)/u],
     ['iş boş', /Henüz eser yok\./u],
     ['atölye boş', /Atölye kaydı yok/u],
-    ['takvim boş', /Kişisel takvim boş/u],
+    ['takvim boş', /Bu görünümde etkinlik yok/u],
     ['ekip state', /Ekip kapasitesi/u],
     ['katalog boş', /Katalog kalemi yok/u],
   ];

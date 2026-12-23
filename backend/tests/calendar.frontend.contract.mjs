@@ -11,17 +11,13 @@ test('calendar form exposes native date/time controls and serializes the profile
   const source = await readFile(join(backendDirectory, 'src', 'app', 'workspace-app.tsx'), 'utf8');
   assert.match(source, /type="date"/);
   assert.match(source, /type="time"/);
-  assert.match(source, /calendarLocalWindowToIso\(snapshot\.startsOn, snapshot\.startsTime, snapshot\.endsOn, snapshot\.endsTime, timezone\)/);
-  assert.match(source, /new FormData\(event\.currentTarget\)/);
-  assert.match(source, /calendarFormValuesFromFormData/);
+  assert.match(source, /calendarLocalWindowToIso\(startsOn, startsTime, endsOn, endsTime, timezone\)/);
   assert.match(source, /name="startsOn"/);
   assert.match(source, /name="startsTime"/);
-  assert.match(source, /onInput=\{\(event\) => setStartsOn\(event\.currentTarget\.value\)\}/);
-  assert.match(source, /onInput=\{\(event\) => setStartsTime\(event\.currentTarget\.value\)\}/);
-  assert.match(source, /onChange=\{\(event\) => setStartsOn\(event\.currentTarget\.value\)\}/);
-  assert.match(source, /onChange=\{\(event\) => setStartsTime\(event\.currentTarget\.value\)\}/);
-  assert.match(source, /aria-label="Başlangıç tarihi"/);
-  assert.match(source, /aria-label="Bitiş saati"/);
+  assert.match(source, /onChange=\{\(event\) => setStartsOn\(event\.target\.value\)\}/);
+  assert.match(source, /onChange=\{\(event\) => setStartsTime\(event\.target\.value\)\}/);
+  assert.match(source, /<label>Başlangıç tarihi<input name="startsOn" type="date"/);
+  assert.match(source, /<label>Bitiş saati<input name="endsTime" type="time"/);
 });
 
 test('calendar submission reads the current native input values before serializing', () => {

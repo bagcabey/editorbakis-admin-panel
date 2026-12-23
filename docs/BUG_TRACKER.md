@@ -6,7 +6,7 @@
 | EB-002 | P1 | Gerçek DB/RLS kanıtı alınamıyor | Yerel PostgreSQL release gate, RLS, sahiplik ve audit senaryoları çalıştırıldı | TESTED local; production UNVERIFIED |
 | EB-003 | P1 | Davet mailinin gerçek teslimi kanıtlanamıyor | SMTP hosting değişkenleri testte yok | UNVERIFIED |
 | EB-004 | P2 | Bazı işlemler native prompt/confirm kullanıyor | ActionDialog/PromptDialog, focus trap ve geri odak akışı eklendi | TESTED |
-| EB-005 | P2 | Eski ve Enhanced UI bileşenleri aynı dosyada | Kademeli refactor tamamlanmadı | NEEDS_IMPROVEMENT |
+| EB-005 | P2 | Eski ve Enhanced UI bileşenleri aynı dosyada | Aktif route import grafiği kontratla kilitlendi; kullanılmayan `Shell`, `Home`, `LegacyHome`, `Works`, `Calendar` ve `Workshops` fiziksel olarak kaldırıldı | TESTED |
 | EB-006 | P2 | Canlı görsel smoke kanıtı yok | Browser-client runtime ve deploy URL bağlantısı yok | UNVERIFIED |
 | EB-007 | P1 | Yönetici onayı olmadan delivery ilerleyebiliyor | Transaction içindeki approved approval kapısı ve negatif test eklendi | TESTED; yerel PostgreSQL |
 | EB-008 | P1 | Eser dosyası upload rotası manuscript sınıfını kabul ediyor | EB-017 kapsamında tüm work-file yüzeyi fail-closed kapatıldı | SUPERSEDED; EB-017 VERIFIED |

@@ -1,5 +1,14 @@
 # Değişiklik günlüğü
 
+## 2026-12-24 — EB-005 legacy ekran temizliği
+
+- Aktif Next route import grafiği için `route-tree.contract.test.mjs` eklendi; `/` kökünün
+  `WorkspaceApp → EnhancedShell` zincirinde, `/self-service` kökünün `SelfServicePanel`
+  zincirinde kaldığı ve legacy importlarının testi kırdığı kilitlendi.
+- `workspace-app.tsx` içindeki aktif route ağacına bağlı olmayan `Shell`, `Home`, `LegacyHome`,
+  `Works`, `Calendar` ve `Workshops` bileşenleri fiziksel olarak kaldırıldı. Payload kontratları
+  aktif `Enhanced*` bileşenlerini okuyacak şekilde güncellendi.
+
 ## 2026-12-18 — özel rol izinlerinin çalışma yüzeylerine bağlanması
 
 - `work`, `calendar` ve `workshop` listeleme/oluşturma/güncelleme/arşivleme yüzeyleri

@@ -141,10 +141,10 @@ test('QA regression contract: every workshop field emitted by the editor UI is a
     readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', 'route.ts'), 'utf8'),
   ]);
   assert.match(frontendSource, /api\('\/api\/workshops'/);
-  assert.match(frontendSource, /const payload: Record<string, unknown> = \{[^}]*location, description, timezone:/s);
+  assert.match(frontendSource, /const payload: Record<string, unknown> = \{[^}]*title,[\s\S]*ageBand:[\s\S]*serviceCodes,[\s\S]*location, description, timezone\s*\}/s);
   const allowList = routeSource.match(/assertAllowedFields\(body,\s*\[([\s\S]*?)\]\)/)?.[1] ?? '';
   const routeFields = [...allowList.matchAll(/'([^']+)'/g)].map((match) => match[1]);
-  for (const field of ['title', 'kind', 'startsOn', 'capacity', 'timezone', 'firstSessionAt', 'weeks', 'durationMinutes', 'location', 'description']) {
+  for (const field of ['title', 'kind', 'ageBand', 'serviceCodes', 'startsOn', 'capacity', 'timezone', 'firstSessionAt', 'weeks', 'durationMinutes', 'location', 'description']) {
     assert.ok(routeFields.includes(field), `Atölye alanı allow-list'te eksik: ${field}`);
   }
 });

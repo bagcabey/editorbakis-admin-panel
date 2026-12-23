@@ -49,9 +49,9 @@ test('workspace form payloads stay inside their API field contracts', async () =
     readFile(join(backendDirectory, 'src', 'app', 'api', 'team', 'invitations', 'route.ts'), 'utf8'),
   ]);
 
-  const workshops = section(frontend, 'function Workshops', 'function Team');
-  const calendar = section(frontend, 'function Calendar', 'function Workshops');
-  const works = section(frontend, 'function Works', 'function Calendar');
+  const workshops = section(frontend, 'function EnhancedWorkshops', 'export default function WorkspaceApp');
+  const calendar = section(frontend, 'function EnhancedCalendar', 'function EnhancedWorkshops');
+  const works = section(frontend, 'function EnhancedWorks', 'function EnhancedCalendar');
   const profile = section(frontend, 'function Profile', 'function Settings');
   const team = section(frontend, 'function TeamBase', 'function Profile');
 
@@ -61,9 +61,9 @@ test('workspace form payloads stay inside their API field contracts', async () =
   assertSubset([...new Set([...workshopPayload, ...workshopConditionalPayload])], workshopAllowed, 'atölye oluşturma');
   assert.deepEqual(
     [...new Set([...workshopPayload, ...workshopConditionalPayload])].sort(),
-    ['capacity', 'description', 'firstSessionAt', 'kind', 'location', 'startsOn', 'timezone', 'title', 'weeks'].sort(),
+    ['ageBand', 'capacity', 'description', 'firstSessionAt', 'kind', 'location', 'serviceCodes', 'startsOn', 'timezone', 'title', 'weeks'].sort(),
   );
-  assert.match(workshops, /if \(firstSessionAt\) \{[\s\S]*payload\.weeks = Number\(weeks\)/);
+  assert.match(workshops, /if \(first\) \{[\s\S]*payload\.weeks = Number\(weeks\)/);
 
   const studentAllowed = quotedFields(workshopStudentsRoute, /assertAllowedFields\(body, \[([^\]]+)\]\)/);
   const inlineWorkshopPayloads = [...workshops.matchAll(/JSON\.stringify\(\{([^}]*)\}\)/g)].map((match) => match[1]);
@@ -75,7 +75,7 @@ test('workspace form payloads stay inside their API field contracts', async () =
   assertSubset(planPayload, planAllowed, 'haftalık plan');
 
   const calendarAllowed = quotedFields(calendarRoute, /allowedFields\(body, \[([^\]]+)\]\)/);
-  const calendarPayload = [...objectKeys(calendar, /JSON\.stringify\(\{([^}]*)\}\)/), 'startsAt', 'endsAt'];
+  const calendarPayload = objectKeys(calendar, /api\('\/api\/calendar',[\s\S]*?body: JSON\.stringify\(\{([^}]*)\}\)/);
   assertSubset(calendarPayload, calendarAllowed, 'takvim');
   assert.deepEqual(calendarPayload.sort(), [
     'description', 'endsAt', 'eventKind', 'startsAt', 'title', 'timezone', 'visibility',
@@ -86,7 +86,7 @@ test('workspace form payloads stay inside their API field contracts', async () =
   assertSubset(profilePayload.filter((field) => field !== 'version'), profileAllowed, 'profil');
   assert.deepEqual(profilePayload.sort(), ['availability', 'bio', 'displayName', 'headline', 'timezone', 'version']);
 
-  const workPayload = objectKeys(works, /JSON\.stringify\(\{([^}]*)\}\)/);
+  const workPayload = objectKeys(works, /api\('\/api\/works',\s*\{[\s\S]*?body: JSON\.stringify\(\{([^}]*)\}\)/);
   const workAcceptedFields = ['title', 'authorDisplayName', 'serviceCodes', 'committedDue'];
   const workAllowed = quotedFields(worksRoute, /assertAllowedFields\(body, \[([^\]]+)\]\)/);
   assert.deepEqual(workAllowed.sort(), workAcceptedFields.sort());
