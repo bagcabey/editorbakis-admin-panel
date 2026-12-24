@@ -1,0 +1,35 @@
+.ekip-ekrani{display:grid;gap:16px}
+.ekip-uyari{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.ekip-suzgecler{display:grid;gap:16px}
+.ekip-suzgecler h2{margin-bottom:4px}
+.ekip-suzgec-alanlari{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+.ekip-suzgec-alanlari label{display:grid;gap:6px;min-width:220px;font-weight:700}
+.ekip-suzgec-temizle{align-self:end}
+.ekip-listesi{grid-template-columns:repeat(auto-fill,minmax(330px,1fr))}
+.ekip-kisi{display:grid;gap:16px;align-content:start}
+.ekip-kisi-baslik{display:flex;align-items:center;gap:12px}
+.ekip-kisi-baslik h2{overflow-wrap:anywhere}
+.ekip-ozet{display:flex;gap:10px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--masa);border-bottom:1px solid var(--masa)}
+.ekip-ozet span{display:grid;gap:2px;min-width:130px;color:var(--kursun);font-size:15px}
+.ekip-ozet b{color:var(--murekkep);font-size:16px}
+.ekip-ozet .ekip-kapali b{color:var(--kirmizi-yazi)}
+.ekip-ilgiler{display:grid;gap:8px;min-height:92px}
+.ekip-ilgiler p{overflow-wrap:anywhere}
+.ekip-ilgiler b{display:block;margin-bottom:2px}
+.ekip-kisi-alt,.ekip-bolum-basligi,.ekip-davet-listesi li{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ekip-kisi-alt{padding-top:4px}
+.ekip-kisi-alt .dgl{justify-content:flex-end}
+.ekip-durum{font-weight:700}
+.ekip-durum.acik{color:var(--yesil-yazi)}
+.ekip-durum.kapali{color:var(--kirmizi-yazi)}
+.ekip-bos{min-height:160px;display:grid;place-items:center}
+.ekip-davetler{display:grid;gap:12px}
+.ekip-davet-listesi{display:grid;gap:0}
+.ekip-davet-listesi li{padding:14px 0;border-top:1px solid var(--masa)}
+.ekip-davet-listesi li>div:first-child{min-width:220px}
+.ekip-bas-editör{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.ekip-bas-editör p{margin-top:4px}
+.ekip-davet-formu>p{color:var(--kursun)}
+.ekip-davet-formu .uyari,.ekip-onay .uyari{font-size:16px}
+.ekip-onay{display:grid;gap:20px}
+@media(max-width:760px){.ekip-suzgec-alanlari label{min-width:100%}.ekip-suzgec-temizle{width:100%}.ekip-listesi{grid-template-columns:1fr}.ekip-kisi-alt{align-items:flex-start}.ekip-kisi-alt .dgl{width:100%;justify-content:stretch}.ekip-kisi-alt .dgl .dg{flex:1}.ekip-bas-editör .dg{width:100%}}

@@ -1,0 +1,23 @@
+.giris-kabugu{min-height:100dvh;display:grid;grid-template-columns:1.1fr .9fr;background:var(--yan)}
+.giris-tanitim{position:relative;display:flex;align-items:center;overflow:hidden;padding:10vw;color:var(--ters-yazi);background:var(--yan)}
+.giris-tanitim-icerik{position:relative;z-index:1;max-width:560px}
+.giris-etiket{color:var(--sari);font-size:14px;font-weight:700;letter-spacing:.08em}
+.giris-tanitim h1{margin:20px 0;font:600 clamp(44px,6vw,84px)/.94 var(--font-kitap),Georgia,serif;letter-spacing:-.05em}
+.giris-tanitim h1 em{color:var(--sari);font-style:normal}
+.giris-tanitim p{max-width:420px;color:var(--yan-yazi);font-size:18px;line-height:1.55}
+.giris-ozet{display:flex;gap:25px;margin-top:52px;color:var(--yan-yazi);font-size:14px;text-transform:uppercase}
+.giris-ozet b{display:block;margin-bottom:5px;color:var(--sari);font-size:18px}
+.giris-yay{position:absolute;border:1px solid var(--sari);border-radius:50%;opacity:.4}
+.giris-yay-bir{width:650px;height:180px;right:-130px;top:20%;transform:rotate(-25deg)}
+.giris-yay-iki{width:800px;height:270px;right:-180px;top:29%;transform:rotate(18deg)}
+.giris-tanitim-notu{position:absolute;right:28px;bottom:26px;z-index:1;color:var(--yan-yazi)!important;font-size:14px!important}
+.giris-kart{display:flex;flex-direction:column;justify-content:center;padding:8vw 7vw;background:var(--masa)}
+.giris-marka{display:flex;align-items:center;gap:10px;margin-bottom:62px}
+.giris-marka>span{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;color:var(--yan);background:var(--sari);font:600 25px/1 var(--font-kitap),Georgia,serif}
+.giris-marka b,.giris-marka small{display:block}.giris-marka b{font-size:18px}.giris-marka small{margin-top:3px;color:var(--kursun);font-size:14px}
+.giris-baslik{margin-bottom:26px}.giris-baslik h2{margin:9px 0 7px;font:600 36px/1.15 var(--font-kitap),Georgia,serif}.giris-baslik p{color:var(--kursun);font-size:16px;line-height:1.5}
+.giris-formu{display:grid;gap:16px}.giris-formu label{display:grid;gap:7px;font-weight:700}.giris-formu input{min-height:48px}.giris-sifre-alani{display:grid;gap:7px}.giris-sifre-alani>label{font-weight:700}.giris-sifre{display:flex;align-items:stretch;gap:8px}.giris-sifre input{min-width:0;flex:1}.giris-sifre-goster{min-width:120px;border:1.5px solid var(--kenar);border-radius:8px;background:var(--kagit);font-weight:700;padding:0 10px}.giris-sifre-goster:hover{border-color:var(--mavi);color:var(--mavi)}
+.giris-hata{padding:12px 14px;border-radius:8px;background:var(--kirmizi-acik);color:var(--kirmizi-yazi);font-weight:700}.giris-hata:focus{outline:3px solid var(--mavi);outline-offset:2px}
+.giris-ana-dugme{min-height:50px;border:1.5px solid var(--mavi-dg);border-radius:8px;background:var(--mavi-dg);color:var(--ters-yazi);font-weight:700;padding:0 18px}.giris-ana-dugme:hover{background:var(--mavi-koyu)}.giris-ana-dugme:disabled{background:var(--pasif);border-color:var(--pasif);color:var(--kursun)}
+.giris-alt{display:flex;justify-content:space-between;gap:16px;margin-top:20px;color:var(--kursun);font-size:14px}.giris-metin-dugme{border:0;background:none;color:var(--mavi);font-weight:700;padding:0;text-decoration:underline}
+@media(max-width:760px){.giris-kabugu{display:block}.giris-tanitim{min-height:280px;padding:34px 24px 44px;align-items:flex-start}.giris-tanitim h1{font-size:44px;margin:14px 0}.giris-tanitim p{font-size:16px}.giris-ozet{gap:14px;margin-top:24px;font-size:12px}.giris-ozet b{font-size:16px}.giris-tanitim-notu{right:24px;bottom:15px;font-size:13px!important}.giris-kart{min-height:calc(100dvh - 280px);padding:28px 20px 44px}.giris-marka{margin-bottom:38px}.giris-baslik h2{font-size:30px}.giris-sifre{display:grid;gap:8px}.giris-sifre-goster{min-height:46px}}
