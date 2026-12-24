@@ -3,7 +3,7 @@ import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../ap
 import { query, withTransaction } from '../../../../../db.js';
 import { encryptText, decryptText } from '../../../../../data-crypto.js';
 import { assertAllowedFields, assertWorkshopNotArchived, requestId, requireUuid } from '../../_shared.js';
-import { requireWorkshopWrite } from '../../_lifecycle.js';
+import { requireWorkshopWrite, loadWorkshopAccess, readsWorkshopDetail } from '../../_lifecycle.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string }> };
@@ -25,8 +25,9 @@ async function throwWorkshopAccessError(cohortId: string): Promise<never> {
 export async function GET(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
     const cohortId = requireUuid((await context.params).cohortId, 'COHORT_ID_INVALID');
-    const cohort = await cohortOwner(cohortId, workspaceId) ?? await throwWorkshopAccessError(cohortId);
-    if (cohort.owner_id !== auth.userId) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
+    if (!await cohortOwner(cohortId, workspaceId)) await throwWorkshopAccessError(cohortId);
+    const access = await loadWorkshopAccess(query, cohortId, workspaceId, auth.userId);
+    if (!access || !readsWorkshopDetail(access)) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
     const result = await query<{ id: string; opaque_ref: string; display_name_ciphertext: Buffer; guardian_ref: string | null; status: string; version: string; student_count: number }>('select id::text, opaque_ref, display_name_ciphertext, guardian_ref, status, version, count(*) filter (where status <> \'withdrawn\') over ()::int as student_count from eb_security.student_owner_detail where cohort_id = $1::uuid order by created_at', [cohortId]);
     return Response.json({
       students: result.rows.map((student) => ({ id: student.id, opaqueRef: student.opaque_ref, displayName: decryptText(student.display_name_ciphertext), guardianRef: student.guardian_ref, status: student.status, version: student.version })),

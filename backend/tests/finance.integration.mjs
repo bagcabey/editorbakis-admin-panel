@@ -103,7 +103,7 @@ test('muhasebe: yönler, RLS, ters kayıt, dağıtım, taksit/hak ediş, yarış
     installmentId = dealBody.deal.installments[0].id;
     assert.equal(dealBody.deal.installments[0].paidKurus, 0);
 
-    const incomeBody = { kind: 'income', fromNode: incomeId, toNode: bankId, amountKurus: 6000, occurredOn: '2026-12-01', installmentId, idempotencyKey: `income-${randomUUID()}` };
+    const incomeBody = { kind: 'income', fromId: incomeId, toId: bankId, amountKurus: 6000, occurredOn: '2026-12-01', installmentId, idempotencyKey: `income-${randomUUID()}` };
     const incomeResponse = await post(POST_MOVEMENT, '/api/finance/movements', tokens.admin, incomeBody);
     assert.equal(incomeResponse.status, 201);
     const income = await json(incomeResponse);
@@ -129,7 +129,7 @@ test('muhasebe: yönler, RLS, ters kayıt, dağıtım, taksit/hak ediş, yarış
     const payableResponse = await post(POST_PAYABLE, '/api/finance/payables', tokens.admin, { editorId: ids.editor, workId: null, description: 'Editör hak edişi', amountKurus: 5000, dueOn: '2020-01-01' });
     assert.equal(payableResponse.status, 201);
     payableId = (await json(payableResponse)).payable.id;
-    const expenseBody = { kind: 'expense', fromNode: bankId, toNode: sinkId, amountKurus: 2000, occurredOn: '2026-12-02', editorId: ids.editor, payableId, idempotencyKey: `expense-${randomUUID()}` };
+    const expenseBody = { kind: 'expense', fromId: bankId, toId: sinkId, amountKurus: 2000, occurredOn: '2026-12-02', editorId: ids.editor, payableId, idempotencyKey: `expense-${randomUUID()}` };
     const expenseResponse = await post(POST_MOVEMENT, '/api/finance/movements', tokens.admin, expenseBody);
     assert.equal(expenseResponse.status, 201);
     const editorMine = await GET_MINE(request('/api/finance/mine', tokens.editor));
@@ -142,7 +142,7 @@ test('muhasebe: yönler, RLS, ters kayıt, dağıtım, taksit/hak ediş, yarış
     assert.equal((await GET_DEALS(request('/api/finance/deals', tokens.editor))).status, 403);
 
     const concurrent = await Promise.all([1, 2].map((index) => post(POST_MOVEMENT, '/api/finance/movements', tokens.admin, {
-      kind: 'expense', fromNode: bankId, toNode: sinkId, amountKurus: 2000, occurredOn: '2026-12-03', editorId: ids.editor, payableId,
+      kind: 'expense', fromId: bankId, toId: sinkId, amountKurus: 2000, occurredOn: '2026-12-03', editorId: ids.editor, payableId,
       idempotencyKey: `race-${index}-${randomUUID()}`,
     })));
     assert.deepEqual(concurrent.map((response) => response.status).sort(), [201, 409]);
@@ -160,9 +160,9 @@ test('muhasebe: yönler, RLS, ters kayıt, dağıtım, taksit/hak ediş, yarış
       ['transfer', poolIds[1], bankId],
       ['refund', bankId, incomeId],
     ];
-    for (const [index, [kind, fromNode, toNode]] of directionCases.entries()) {
+    for (const [index, [kind, fromId, toId]] of directionCases.entries()) {
       const response = await post(POST_MOVEMENT, '/api/finance/movements', tokens.admin, {
-        kind, fromNode, toNode, amountKurus: 1, occurredOn: '2026-12-03', idempotencyKey: `direction-${index}-${randomUUID()}`,
+        kind, fromId, toId, amountKurus: 1, occurredOn: '2026-12-03', idempotencyKey: `direction-${index}-${randomUUID()}`,
       });
       assert.equal(response.status, 201, `${kind}: ${await response.text()}`);
     }
@@ -176,7 +176,7 @@ test('muhasebe: yönler, RLS, ters kayıt, dağıtım, taksit/hak ediş, yarış
     const distributionReplay = await post(POST_DISTRIBUTE, '/api/finance/distribute', tokens.admin, { cashNodeId: bankId, amountKurus: 101, occurredOn: '2026-12-04', idempotencyKey: distributionKey });
     assert.equal(distributionReplay.status, 200);
 
-    const invalidDirection = await post(POST_MOVEMENT, '/api/finance/movements', tokens.admin, { kind: 'expense', fromNode: incomeId, toNode: bankId, amountKurus: 1, occurredOn: '2026-12-05', idempotencyKey: `invalid-${randomUUID()}` });
+    const invalidDirection = await post(POST_MOVEMENT, '/api/finance/movements', tokens.admin, { kind: 'expense', fromId: incomeId, toId: bankId, amountKurus: 1, occurredOn: '2026-12-05', idempotencyKey: `invalid-${randomUUID()}` });
     assert.equal(invalidDirection.status, 400);
     const wrongRole = await post(POST_MOVEMENT, '/api/finance/movements', tokens.editor, { ...expenseBody, idempotencyKey: `editor-${randomUUID()}` });
     assert.equal(wrongRole.status, 403);
@@ -207,7 +207,7 @@ test('muhasebe: yönler, RLS, ters kayıt, dağıtım, taksit/hak ediş, yarış
     const triggeredPayable = await client.query('select id::text, status from finance_payable where task_id = $1::uuid', [taskId]);
     assert.equal(triggeredPayable.rowCount, 1);
     assert.equal(triggeredPayable.rows[0].status, 'earned');
-    const workExpense = await post(POST_MOVEMENT, '/api/finance/movements', tokens.admin, { kind: 'expense', fromNode: bankId, toNode: planNodeId, amountKurus: 100, occurredOn: '2026-12-06', workId, idempotencyKey: `work-expense-${randomUUID()}` });
+    const workExpense = await post(POST_MOVEMENT, '/api/finance/movements', tokens.admin, { kind: 'expense', fromId: bankId, toId: planNodeId, amountKurus: 100, occurredOn: '2026-12-06', workId, idempotencyKey: `work-expense-${randomUUID()}` });
     assert.equal(workExpense.status, 201);
 
     const summaryResponse = await GET_SUMMARY(request('/api/finance/summary?from=2020-01-01&to=2030-12-31', tokens.admin));
@@ -245,7 +245,7 @@ test('muhasebe: yönler, RLS, ters kayıt, dağıtım, taksit/hak ediş, yarış
     assert.deepEqual([fee.amount, fee.editor], [4500, ids.other]);
     await client.query("update editor_task set status = 'cancelled' where id = $1::uuid", [feeTask]);
     assert.equal((await payableOf()).status, 'cancelled');
-    const payFee = (amountKurus) => post(POST_MOVEMENT, '/api/finance/movements', tokens.admin, { kind: 'expense', fromNode: bankId, toNode: sinkId, amountKurus, occurredOn: '2026-12-07', payableId: fee.id, idempotencyKey: `fee-${randomUUID()}` });
+    const payFee = (amountKurus) => post(POST_MOVEMENT, '/api/finance/movements', tokens.admin, { kind: 'expense', fromId: bankId, toId: sinkId, amountKurus, occurredOn: '2026-12-07', payableId: fee.id, idempotencyKey: `fee-${randomUUID()}` });
     assert.equal((await payFee(1)).status, 409);
     await client.query("update editor_task set status = 'planned' where id = $1::uuid", [feeTask]);
     assert.equal((await payableOf()).status, 'planned');

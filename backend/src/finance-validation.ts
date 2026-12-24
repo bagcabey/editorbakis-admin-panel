@@ -1,4 +1,5 @@
 import { ApiError } from './api-utils.js';
+import { istanbulToday } from './istanbul-date.js';
 
 export const FINANCE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 export const FINANCE_DATE = /^\d{4}-\d{2}-\d{2}$/u;
@@ -84,7 +85,7 @@ export function monthRange(value: string): string {
 }
 
 export function defaultFinanceRange(): { from: string; to: string } {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = istanbulToday();
   return { from: `${today.slice(0, 7)}-01`, to: today };
 }
 

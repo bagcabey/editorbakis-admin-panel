@@ -1,16 +1,7 @@
 import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../../../../db.js';
 import { assertAllowedFields, requestId, requireUuid, requireVersion } from '../../../../../_shared.js';
-import {
-  audit,
-  decryptedValue,
-  encryptedValue,
-  grantProjection,
-  ownerProjection,
-  requireSubmissionFileReady,
-  requireWorkshopOwner,
-  requireWorkshopRead,
-} from '../../../../../_lifecycle.js';
+import { audit, decryptedValue, encryptedValue, grantProjection, ownerProjection, requireSubmissionFileReady, requireWorkshopOwner, requireWorkshopRead, readsWorkshopDetail } from '../../../../../_lifecycle.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string; assignmentId: string; submissionId: string }> };
@@ -57,7 +48,7 @@ export async function GET(request: Request, context: Context) {
     const access = await requireWorkshopRead(query, cohortId, workspaceId, auth.userId);
     const submission = await loadSubmission(cohortId, assignmentId, submissionId);
     if (!submission) throw new ApiError('SUBMISSION_NOT_FOUND', 404);
-    return Response.json({ submission: project(submission, access.isOwner) });
+    return Response.json({ submission: project(submission, readsWorkshopDetail(access)) });
   });
 }
 

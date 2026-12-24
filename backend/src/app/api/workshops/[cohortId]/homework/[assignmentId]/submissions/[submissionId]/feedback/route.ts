@@ -1,15 +1,7 @@
 import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../../../../../db.js';
 import { assertAllowedFields, requestId, requireUuid } from '../../../../../../_shared.js';
-import {
-  audit,
-  decryptedValue,
-  encryptedValue,
-  grantProjection,
-  ownerProjection,
-  requireWorkshopOwner,
-  requireWorkshopRead,
-} from '../../../../../../_lifecycle.js';
+import { audit, decryptedValue, encryptedValue, grantProjection, ownerProjection, requireWorkshopOwner, requireWorkshopRead, readsWorkshopDetail } from '../../../../../../_lifecycle.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string; assignmentId: string; submissionId: string }> };
@@ -61,7 +53,7 @@ export async function GET(request: Request, context: Context) {
     const access = await requireWorkshopRead(query, cohortId, workspaceId, auth.userId);
     const result = await query<FeedbackRow>(
       `${feedbackSelect} and ($4::boolean or fe.visibility = 'student_visible') order by fe.created_at, fe.id`,
-      [submissionId, assignmentId, cohortId, access.isOwner],
+      [submissionId, assignmentId, cohortId, readsWorkshopDetail(access)],
     );
     if (!result.rows.length) {
       const submission = await query<{ id: string }>(
@@ -70,7 +62,7 @@ export async function GET(request: Request, context: Context) {
       );
       if (!submission.rows[0]) throw new ApiError('SUBMISSION_NOT_FOUND', 404);
     }
-    return Response.json({ feedback: result.rows.map((row) => project(row, access.isOwner)) });
+    return Response.json({ feedback: result.rows.map((row) => project(row, readsWorkshopDetail(access))) });
   });
 }
 

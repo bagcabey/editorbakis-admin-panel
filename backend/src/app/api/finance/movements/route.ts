@@ -50,11 +50,11 @@ export async function GET(request: Request) {
     if (cursor) {
       const decoded = decodeCursor(cursor);
       values.push(decoded.createdAt, decoded.id);
-      clauses.push(`(m.created_at, m.id) < ($${values.length - 1}::timestamptz, $${values.length}::uuid)`);
+      clauses.push(`(date_trunc('milliseconds', m.created_at), m.id) < ($${values.length - 1}::timestamptz, $${values.length}::uuid)`);
     }
     values.push(101);
     const result = await query(
-      `${movementSelectSql()} where ${clauses.join(' and ')} order by m.created_at desc, m.id desc limit $${values.length}`,
+      `${movementSelectSql()} where ${clauses.join(' and ')} order by date_trunc('milliseconds', m.created_at) desc, m.id desc limit $${values.length}`,
       values,
     );
     const hasNext = result.rows.length > 100;
@@ -70,10 +70,10 @@ export async function POST(request: Request) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
     requireRole(auth, workspaceId, ['admin']);
     const body = await parseJson(request);
-    allowedFields(body, ['kind', 'fromNode', 'toNode', 'amountKurus', 'occurredOn', 'note', 'workId', 'workshopId', 'editorId', 'installmentId', 'payableId', 'idempotencyKey']);
+    allowedFields(body, ['kind', 'fromId', 'toId', 'amountKurus', 'occurredOn', 'note', 'workId', 'workshopId', 'editorId', 'installmentId', 'payableId', 'idempotencyKey']);
     const movementKind = kind(body.kind);
-    const fromNode = requiredUuid(body.fromNode, 'FINANCE_FROM_NODE_INVALID');
-    const toNode = requiredUuid(body.toNode, 'FINANCE_TO_NODE_INVALID');
+    const fromId = requiredUuid(body.fromId, 'FINANCE_FROM_INVALID');
+    const toId = requiredUuid(body.toId, 'FINANCE_TO_INVALID');
     const amountKurus = requiredAmount(body.amountKurus, 'FINANCE_AMOUNT_INVALID');
     const occurredOn = requiredDate(body.occurredOn, 'FINANCE_OCCURRED_ON_INVALID');
     const note = optionalText(body.note, 'FINANCE_NOTE_INVALID', 4000);
@@ -96,11 +96,11 @@ export async function POST(request: Request) {
           `insert into finance_movement
             (id, workspace_id, kind, from_node, to_node, amount_kurus, occurred_on, work_id, workshop_id, editor_id, installment_id, payable_id, note, idempotency_key, created_by)
            values ($1::uuid, $2::uuid, $3::finance_movement_kind, $4::uuid, $5::uuid, $6, $7::date, $8::uuid, $9::uuid, $10::uuid, $11::uuid, $12::uuid, $13, $14, $15::uuid)`,
-          [id, workspaceId, movementKind, fromNode, toNode, amountKurus, occurredOn, workId, workshopId, editorId, installmentId, payableId, note, idempotencyKey, auth.userId],
+          [id, workspaceId, movementKind, fromId, toId, amountKurus, occurredOn, workId, workshopId, editorId, installmentId, payableId, note, idempotencyKey, auth.userId],
         );
         const movement = await loadMovement(client, workspaceId, id);
         if (!movement) throw new ApiError('FINANCE_MOVEMENT_NOT_FOUND', 500);
-        await appendFinanceAudit(client, workspaceId, auth.userId, 'finance.movement.created', 'finance_movement', id, correlationId(request), ['kind', 'fromNode', 'toNode', 'amountKurus', 'occurredOn', 'workId', 'workshopId', 'editorId', 'installmentId', 'payableId', 'note'], null, null, { kind: movementKind, amountKurus });
+        await appendFinanceAudit(client, workspaceId, auth.userId, 'finance.movement.created', 'finance_movement', id, correlationId(request), ['kind', 'fromId', 'toId', 'amountKurus', 'occurredOn', 'workId', 'workshopId', 'editorId', 'installmentId', 'payableId', 'note'], null, null, { kind: movementKind, amountKurus });
         return { movement, replay: false };
       });
       return jsonResponse({ movement: row.movement }, row.replay ? 200 : 201);

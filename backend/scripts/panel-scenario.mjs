@@ -85,8 +85,8 @@ export async function runScenario(baseUrl, people) {
     const answer = await call(key, 'POST', '/api/auth/login', { email: person.email, password: person.password });
     cookies[key] = answer.headers.getSetCookie().map((value) => value.split(';')[0]).join('; ');
     check(`${key} giriş`, answer.status === 200, answer.status);
-    const me = await must(`${key} kimliği`, key, 'GET', '/api/me');
-    equal(`${key} rolü`, me.role ?? me.user?.role, person.role);
+    const { me } = await must(`${key} kimliği`, key, 'GET', '/api/me');
+    equal(`${key} rolü`, me.role, person.role);
   }
 
   // Uzmanlık: herkes yalnız kendisini tanıtır.
@@ -185,9 +185,9 @@ export async function runScenario(baseUrl, people) {
   equal('kabul edilen iş hak ediş olur', payable?.status, 'earned');
   await must('editöre kısmi ödeme işlenir', 'admin', 'POST', '/api/finance/movements', move('expense', leaf('pool', 'Editör ödemeleri'), leaf('sink', 'Editör ödemeleri'), 400_000, -1, { workId: works.roman.id, editorId: people.e1.id, payableId: payable.id }));
   await denied('hak edişten fazla ödenemez', 'admin', 'POST', '/api/finance/movements', move('expense', leaf('pool', 'Editör ödemeleri'), leaf('sink', 'Editör ödemeleri'), 300_000, 0, { editorId: people.e1.id, payableId: payable.id }), [409]);
-  const wrong = (await must('yanlış gider işlenir', 'admin', 'POST', '/api/finance/movements', move('expense', leaf('pool', 'Reklam'), leaf('sink', 'Google Ads'), 70_000, -2))).movement;
+  const wrong = (await must('yanlış gider işlenir', 'admin', 'POST', '/api/finance/movements', move('expense', leaf('pool', 'Reklam'), leaf('sink', 'Reklam: Google Ads'), 70_000, -2))).movement;
   await must('yanlış gider ters kayıtla düzelir', 'admin', 'POST', `/api/finance/movements/${wrong.id}/reverse`, { note: 'Yanlış tutar' });
-  await must('reklam gideri işlenir', 'admin', 'POST', '/api/finance/movements', move('expense', leaf('pool', 'Reklam'), leaf('sink', 'Google Ads'), 60_000, -2));
+  await must('reklam gideri işlenir', 'admin', 'POST', '/api/finance/movements', move('expense', leaf('pool', 'Reklam'), leaf('sink', 'Reklam: Google Ads'), 60_000, -2));
   await denied('gelirden doğrudan gidere yazılamaz', 'admin', 'POST', '/api/finance/movements', move('expense', leaf('source', 'Diğer gelir'), leaf('sink', 'Diğer gider'), 100, 0), [400, 409, 422]);
 
   books = await summary();
@@ -199,7 +199,7 @@ export async function runScenario(baseUrl, people) {
   const leadBooks = await summary('baş editör muhasebeyi görür', 'lead');
   check('baş editörde düzenleme kapalı', leadBooks.canEdit === false, leadBooks.canEdit);
   equal('baş editör aynı rakamı görür', leadBooks.totals.netKurus, books.totals.netKurus);
-  await denied('baş editör hareket yazamaz', 'lead', 'POST', '/api/finance/movements', move('expense', leaf('pool', 'Reklam'), leaf('sink', 'Google Ads'), 100, 0));
+  await denied('baş editör hareket yazamaz', 'lead', 'POST', '/api/finance/movements', move('expense', leaf('pool', 'Reklam'), leaf('sink', 'Reklam: Google Ads'), 100, 0));
   await denied('baş editör ağacı değiştiremez', 'lead', 'PATCH', `/api/finance/nodes/${bank.id}`, { version: bank.version, name: 'Olmaz' });
   await denied('baş editör anlaşma ekleyemez', 'lead', 'POST', '/api/finance/deals', { workId: null, clientName: 'x', serviceCode: null, description: 'x', totalKurus: 1, agreedOn: day(0), installments: [{ dueOn: day(1), amountKurus: 1 }] });
   for (const path of [`summary?${range}`, `movements?${range}`, 'deals', 'payables']) await denied(`editör muhasebeyi okuyamaz: ${path.split('?')[0]}`, 'e1', 'GET', `/api/finance/${path}`);

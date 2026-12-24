@@ -1,7 +1,7 @@
 import { ApiError, parseJson, requireRole, withAuthenticatedRequest } from '../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../db.js';
 import { assertAllowedFields, assertSessionStatusTransition, busyCalendarKinds, requestId, requireIanaTimezone, requireUuid, requireVersion, requireWindow } from '../../_shared.js';
-import { loadWorkshopAccess } from '../../_lifecycle.js';
+import { loadWorkshopAccess, readsWorkshopDetail } from '../../_lifecycle.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ sessionId: string }> };
@@ -18,7 +18,7 @@ export async function GET(request: Request, context: Context) {
     if (!row) throw new ApiError('SESSION_NOT_FOUND', 404);
     const access = await loadWorkshopAccess(query, row.cohortId, workspaceId, auth.userId);
     if (!access) throw new ApiError('SESSION_NOT_FOUND', 404);
-    if (!access.isOwner) return Response.json({ session: { id: row.id, cohortId: row.cohortId, weekNumber: row.weekNumber, startsAt: row.startsAt, endsAt: row.endsAt, timezone: row.timezone, status: row.status, projection: 'team_summary' } });
+    if (!readsWorkshopDetail(access)) return Response.json({ session: { id: row.id, cohortId: row.cohortId, weekNumber: row.weekNumber, startsAt: row.startsAt, endsAt: row.endsAt, timezone: row.timezone, status: row.status, projection: 'team_summary' } });
     return Response.json({ session: row });
   });
 }

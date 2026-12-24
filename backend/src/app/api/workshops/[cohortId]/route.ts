@@ -1,6 +1,7 @@
 import { ApiError, parseJson, requirePermission, withAuthenticatedRequest } from '../../../../api-utils.js';
 import { query, withTransaction } from '../../../../db.js';
 import { assertAllowedFields, requestId, requireIanaTimezone, requireUuid, requireVersion } from '../_shared.js';
+import { loadWorkshopAccess, readsWorkshopDetail } from '../_lifecycle.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string }> };
@@ -69,7 +70,8 @@ export async function GET(request: Request, context: Context) {
     const cohortId = requireUuid((await context.params).cohortId, 'COHORT_ID_INVALID');
     const cohort = await loadCohort(cohortId, workspaceId, auth.userId);
     if (!cohort) throw new ApiError('WORKSHOP_NOT_FOUND', 404);
-    if (!cohort.canManage) {
+    const access = await loadWorkshopAccess(query, cohortId, workspaceId, auth.userId);
+    if (!access || !readsWorkshopDetail(access)) {
       const sessions = await query(`select id, "weekNumber", "startsAt", "endsAt", timezone, status from eb_security.workspace_workshop_session_summary where "cohortId" = $1 and status <> 'cancelled' order by "weekNumber"`, [cohortId]);
       return Response.json({
         workshop: {
@@ -91,7 +93,7 @@ export async function GET(request: Request, context: Context) {
       query(`select wp.id::text, wp.week_number as "weekNumber", wp.objective, wp.status, wp.xmin::text as version, wp.closed_at as "closedAt" from weekly_plan wp where wp.cohort_id = $1::uuid order by wp.week_number`, [cohortId]),
       query(`select count(*) filter (where status <> 'withdrawn')::int as count from eb_security.student_workshop_safe where cohort_id = $1::uuid`, [cohortId]),
     ]);
-    return Response.json({ workshop: { ...cohort, studentCount: students.rows[0]?.count ?? 0 }, sessions: sessions.rows, plans: plans.rows });
+    return Response.json({ workshop: { ...cohort, canView: true, studentCount: students.rows[0]?.count ?? 0 }, sessions: sessions.rows, plans: plans.rows });
   });
 }
 

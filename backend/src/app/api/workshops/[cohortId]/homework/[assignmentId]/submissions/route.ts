@@ -1,16 +1,7 @@
 import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../../../db.js';
 import { assertAllowedFields, requestId, requireUuid } from '../../../../_shared.js';
-import {
-  audit,
-  decryptedValue,
-  encryptedValue,
-  grantProjection,
-  ownerProjection,
-  requireSubmissionFileReady,
-  requireWorkshopOwner,
-  requireWorkshopRead,
-} from '../../../../_lifecycle.js';
+import { audit, decryptedValue, encryptedValue, grantProjection, ownerProjection, requireSubmissionFileReady, requireWorkshopOwner, requireWorkshopRead, readsWorkshopDetail } from '../../../../_lifecycle.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string; assignmentId: string }> };
@@ -81,7 +72,7 @@ export async function GET(request: Request, context: Context) {
       `${submissionSelect.replace('where hs.id = $1::uuid and ha.id = $2::uuid and wp.cohort_id = $3::uuid', 'where ha.id = $1::uuid and wp.cohort_id = $2::uuid')} order by hs.attempt_number desc, hs.created_at desc`,
       [assignmentId, cohortId],
     );
-    return Response.json({ submissions: result.rows.map((row) => project(row, access.isOwner)) });
+    return Response.json({ submissions: result.rows.map((row) => project(row, readsWorkshopDetail(access))) });
   });
 }
 

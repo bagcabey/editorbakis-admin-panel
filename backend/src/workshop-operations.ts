@@ -8,6 +8,7 @@ import type {
   WorkshopSessionRecord,
   StudentRecord,
 } from './workshop-policy.js';
+import { istanbulToday } from './istanbul-date.js';
 
 /**
  * Pure workshop operations domain.
@@ -559,7 +560,7 @@ function parseOptionalText(value: unknown, max: number): string | undefined {
 
 function parseDateFromNow(now: string): string {
   const date = now.slice(0, 10);
-  return validDate(date) ? date : new Date().toISOString().slice(0, 10);
+  return validDate(date) ? date : istanbulToday();
 }
 
 function cohortFor(state: WorkshopOperationsState, cohortId: string): OperationalCohort | undefined {

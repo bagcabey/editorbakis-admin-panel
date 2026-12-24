@@ -2,6 +2,7 @@ import { ApiError, correlationId, parseJson, requireRole, withAuthenticatedReque
 import { withTransaction } from '../../../../../db.js';
 import { appendFinanceAudit, loadDeal } from '../../../../../finance-service.js';
 import { allowedFields, jsonResponse, optionalText, requiredAmount, requiredDate, requiredText, requiredUuid, requiredVersion, pgFinanceError } from '../../../../../finance-validation.js';
+import { istanbulToday } from '../../../../../istanbul-date.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,7 +31,7 @@ export async function GET(request: Request, routeContext: RouteContext) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
     requireRole(auth, workspaceId, ['admin', 'lead_editor']);
     const id = requiredUuid(dealId, 'FINANCE_DEAL_ID_INVALID');
-    const deal = await withTransaction(async (client) => loadDeal(client, workspaceId, id, new Date().toISOString().slice(0, 10)));
+    const deal = await withTransaction(async (client) => loadDeal(client, workspaceId, id, istanbulToday()));
     if (!deal) throw new ApiError('FINANCE_DEAL_NOT_FOUND', 404);
     return jsonResponse({ canEdit: auth.memberships.some((membership) => membership.workspaceId === workspaceId && membership.role === 'admin'), deal });
   });
@@ -122,7 +123,7 @@ export async function PATCH(request: Request, routeContext: RouteContext) {
           [...values, id, workspaceId, version],
         );
         if (updated.rowCount !== 1) throw new ApiError('VERSION_CONFLICT', 409);
-        const next = await loadDeal(client, workspaceId, id, new Date().toISOString().slice(0, 10));
+        const next = await loadDeal(client, workspaceId, id, istanbulToday());
         if (!next) throw new ApiError('FINANCE_DEAL_NOT_FOUND', 404);
         await appendFinanceAudit(client, workspaceId, auth.userId, 'finance.deal.updated', 'finance_deal', id, correlationId(request), changed, version, next.version, { changed });
         return next;

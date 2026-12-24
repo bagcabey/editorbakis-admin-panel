@@ -3,6 +3,7 @@ import { ApiError, correlationId, parseJson, requireRole, withAuthenticatedReque
 import { query, withTransaction } from '../../../../db.js';
 import { appendFinanceAudit, dealSelectSql, loadDeal } from '../../../../finance-service.js';
 import { allowedFields, jsonResponse, optionalText, optionalUuid, requiredAmount, requiredDate, requiredText, requiredUuid, pgFinanceError } from '../../../../finance-validation.js';
+import { istanbulToday } from '../../../../istanbul-date.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,7 +42,7 @@ export async function GET(request: Request) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
     requireRole(auth, workspaceId, ['admin', 'lead_editor']);
     const result = await query(`${dealSelectSql()} order by d.agreed_on desc, d.created_at desc, d.id`, [workspaceId]);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = istanbulToday();
     const deals = [];
     for (const row of result.rows) {
       const deal = await withTransaction(async (client) => loadDeal(client, workspaceId, String(row.id), today));
@@ -82,7 +83,7 @@ export async function POST(request: Request) {
             [randomUUID(), workspaceId, id, installment.dueOn, installment.amountKurus, sortOrder],
           );
         }
-        const result = await loadDeal(client, workspaceId, id, new Date().toISOString().slice(0, 10));
+        const result = await loadDeal(client, workspaceId, id, istanbulToday());
         if (!result) throw new ApiError('FINANCE_DEAL_NOT_FOUND', 500);
         await appendFinanceAudit(client, workspaceId, auth.userId, 'finance.deal.created', 'finance_deal', id, correlationId(request), ['workId', 'workshopId', 'clientName', 'serviceCode', 'description', 'totalKurus', 'agreedOn', 'installments'], null, 1, { totalKurus, installmentCount: list.length });
         return result;

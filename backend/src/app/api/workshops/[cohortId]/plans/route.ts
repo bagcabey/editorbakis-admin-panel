@@ -1,7 +1,7 @@
 import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../db.js';
 import { assertAllowedFields, assertWorkshopNotArchived, requestId, requireUuid } from '../../_shared.js';
-import { requireWorkshopWrite } from '../../_lifecycle.js';
+import { requireWorkshopWrite, loadWorkshopAccess, readsWorkshopDetail } from '../../_lifecycle.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string }> };
@@ -12,7 +12,8 @@ export async function GET(request: Request, context: Context) {
     const owner = await query<{ owner_id: string }>('select owner_id::text from cohort where id = $1::uuid and workspace_id = $2::uuid', [cohortId, workspaceId]);
     if (!owner.rows[0]) throw new ApiError('WORKSHOP_NOT_FOUND', 404);
     const plans = await query(`select id::text, week_number as "weekNumber", objective, status, xmin::text as version, closed_at as "closedAt" from weekly_plan where cohort_id = $1::uuid order by week_number`, [cohortId]);
-    if (owner.rows[0].owner_id !== auth.userId) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
+    const access = await loadWorkshopAccess(query, cohortId, workspaceId, auth.userId);
+    if (!access || !readsWorkshopDetail(access)) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
     return Response.json({ plans: plans.rows });
   });
 }

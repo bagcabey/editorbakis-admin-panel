@@ -1,16 +1,7 @@
 import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../../db.js';
 import { assertAllowedFields, requestId, requireUuid, requireVersion } from '../../../_shared.js';
-import {
-  audit,
-  decryptedValue,
-  encryptedValue,
-  grantProjection,
-  ownerProjection,
-  optionalIsoDate,
-  requireWorkshopOwner,
-  requireWorkshopRead,
-} from '../../../_lifecycle.js';
+import { audit, decryptedValue, encryptedValue, grantProjection, ownerProjection, optionalIsoDate, requireWorkshopOwner, requireWorkshopRead, readsWorkshopDetail } from '../../../_lifecycle.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string; assignmentId: string }> };
@@ -90,7 +81,7 @@ export async function GET(request: Request, context: Context) {
     const access = await requireWorkshopRead(query, cohortId, workspaceId, auth.userId);
     const assignment = await loadAssignment(cohortId, assignmentId);
     if (!assignment) throw new ApiError('HOMEWORK_NOT_FOUND', 404);
-    return Response.json({ homework: project(assignment, access.isOwner) });
+    return Response.json({ homework: project(assignment, readsWorkshopDetail(access)) });
   });
 }
 

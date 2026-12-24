@@ -16,6 +16,8 @@ export type WorkshopAccess = {
   ownerId: string;
   status: string;
   isOwner: boolean;
+  /** Yönetici ya da baş editör: her şeyi okur, sahibi değilse yazamaz. */
+  isSupervisor: boolean;
   grantRead: boolean;
   grantSensitive: boolean;
   grantWrite: boolean;
@@ -26,6 +28,8 @@ type AccessRow = {
   ownerId: string;
   status: string;
   isOwner: boolean;
+  /** Yönetici ya da baş editör: her şeyi okur, sahibi değilse yazamaz. */
+  isSupervisor: boolean;
   grantRead: boolean;
   grantSensitive: boolean;
   grantWrite: boolean;
@@ -42,6 +46,7 @@ export async function loadWorkshopAccess(
             c.owner_id::text as "ownerId",
             c.status::text as status,
             c.owner_id = $3::uuid as "isOwner",
+            eb_security.has_workspace_role($2::uuid, $3::uuid, array['admin', 'lead_editor']::workspace_role[]) as "isSupervisor",
             eb_security.workshop_access_valid($2::uuid, c.id, 'read_workshop') as "grantRead",
             eb_security.workshop_access_valid($2::uuid, c.id, 'read_student_sensitive') as "grantSensitive",
             eb_security.workshop_access_valid($2::uuid, c.id, 'write_workshop') as "grantWrite"
@@ -57,11 +62,17 @@ export async function loadWorkshopAccess(
         ownerId: row.ownerId,
         status: row.status,
         isOwner: Boolean(row.isOwner),
+        isSupervisor: Boolean(row.isSupervisor),
         grantRead: Boolean(row.grantRead),
         grantSensitive: Boolean(row.grantSensitive),
         grantWrite: Boolean(row.grantWrite),
       }
     : null;
+}
+
+/** Ayrıntılı (kısıtlanmamış) görünümü kimler okur: atölye sahibi, yönetici, baş editör. */
+export function readsWorkshopDetail(access: WorkshopAccess): boolean {
+  return access.isOwner || access.isSupervisor;
 }
 
 export async function requireWorkshopRead(

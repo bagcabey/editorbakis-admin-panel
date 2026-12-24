@@ -1,14 +1,7 @@
 import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../../../db.js';
 import { assertAllowedFields, requestId, requireUuid, requireVersion } from '../../../../_shared.js';
-import {
-  audit,
-  grantProjection,
-  ownerProjection,
-  optionalIsoDate,
-  requireWorkshopOwner,
-  requireWorkshopSensitive,
-} from '../../../../_lifecycle.js';
+import { audit, grantProjection, ownerProjection, optionalIsoDate, requireWorkshopOwner, requireWorkshopSensitive, readsWorkshopDetail } from '../../../../_lifecycle.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string; studentId: string; purpose: string }> };
@@ -68,7 +61,7 @@ export async function GET(request: Request, context: Context) {
     const access = await requireWorkshopSensitive(query, cohortId, workspaceId, auth.userId);
     const row = await load({ cohortId, studentId, purpose }, workspaceId);
     if (!row) throw new ApiError('CONSENT_NOT_FOUND', 404);
-    return Response.json({ consent: project(row, access.isOwner) });
+    return Response.json({ consent: project(row, readsWorkshopDetail(access)) });
   });
 }
 

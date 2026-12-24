@@ -1,14 +1,7 @@
 import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../db.js';
 import { assertAllowedFields, requestId, requireUuid } from '../../_shared.js';
-import {
-  audit,
-  grantProjection,
-  ownerProjection,
-  optionalIsoDate,
-  requireWorkshopOwner,
-  requireWorkshopSensitive,
-} from '../../_lifecycle.js';
+import { audit, grantProjection, ownerProjection, optionalIsoDate, requireWorkshopOwner, requireWorkshopSensitive, readsWorkshopDetail } from '../../_lifecycle.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string }> };
@@ -77,8 +70,8 @@ export async function GET(request: Request, context: Context) {
     const studentId = studentValue ? requireUuid(studentValue, 'STUDENT_ID_INVALID') : null;
     const result = await query<ConsentRow>(consentSelect(), [cohortId, workspaceId, studentId]);
     return Response.json({
-      consents: result.rows.map((row) => project(row, access.isOwner)),
-      projection: access.isOwner ? 'owner_detail' : 'grant_summary',
+      consents: result.rows.map((row) => project(row, readsWorkshopDetail(access))),
+      projection: readsWorkshopDetail(access) ? 'owner_detail' : 'grant_summary',
     });
   });
 }
