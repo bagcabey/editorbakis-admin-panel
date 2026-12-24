@@ -6,30 +6,21 @@ import { fileURLToPath } from 'node:url';
 
 const testsDirectory = fileURLToPath(new URL('.', import.meta.url));
 const backendDirectory = join(testsDirectory, '..');
-const workspaceAppPath = join(backendDirectory, 'src', 'app', 'workspace-app.tsx');
 
-function quotedFields(source, pattern) {
+function expectMatch(source, pattern, label) {
+  assert.match(source, pattern, `EKSİK: ${label}`);
+}
+
+function allowedFields(source, pattern, label) {
   const match = source.match(pattern);
-  assert.ok(match, `alan sözleşmesi bulunamadı: ${pattern}`);
-  return [...match[1].matchAll(/['"]([A-Za-z][A-Za-z0-9_]*)['"]/g)].map((item) => item[1]);
+  assert.ok(match, `EKSİK: ${label} allow-listi`);
+  return [...match[1].matchAll(/['"]([A-Za-z][A-Za-z0-9_]*)['"]/gu)].map((item) => item[1]);
 }
 
-function objectKeys(source, pattern) {
+function objectKeys(source, pattern, label) {
   const match = source.match(pattern);
-  assert.ok(match, `frontend payload bulunamadı: ${pattern}`);
-  return keysFromObjectText(match[1]);
-}
-
-function keysFromObjectText(text) {
-  return [...text.matchAll(/(?:^|,)\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*(?=[:,]|$)/g)].map((item) => item[1]);
-}
-
-function section(source, start, end) {
-  const startIndex = source.indexOf(start);
-  assert.notEqual(startIndex, -1, `${start} bölümü bulunamadı`);
-  const endIndex = source.indexOf(end, startIndex + start.length);
-  assert.notEqual(endIndex, -1, `${start} bölümü ${end} öncesinde kapanmıyor`);
-  return source.slice(startIndex, endIndex);
+  assert.ok(match, `EKSİK: ${label} payloadı`);
+  return [...match[1].matchAll(/(?:^|,)\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*:/gu)].map((item) => item[1]);
 }
 
 function assertSubset(actual, allowed, label) {
@@ -37,69 +28,72 @@ function assertSubset(actual, allowed, label) {
   assert.deepEqual(unknown, [], `${label} UNKNOWN_FIELD: ${unknown.join(', ')}`);
 }
 
-test('workspace form payloads stay inside their API field contracts', async () => {
-  const [frontend, workshopsRoute, workshopStudentsRoute, workshopPlansRoute, calendarRoute, profileRoute, worksRoute, invitationsRoute] = await Promise.all([
-    readFile(workspaceAppPath, 'utf8'),
-    readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', 'route.ts'), 'utf8'),
-    readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', '[cohortId]', 'students', 'route.ts'), 'utf8'),
-    readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', '[cohortId]', 'plans', 'route.ts'), 'utf8'),
-    readFile(join(backendDirectory, 'src', 'app', 'api', 'calendar', 'route.ts'), 'utf8'),
-    readFile(join(backendDirectory, 'src', 'app', 'api', 'profile', 'route.ts'), 'utf8'),
-    readFile(join(backendDirectory, 'src', 'app', 'api', 'works', 'route.ts'), 'utf8'),
-    readFile(join(backendDirectory, 'src', 'app', 'api', 'team', 'invitations', 'route.ts'), 'utf8'),
+test('yeni panel form payloadları kendi API alan sözleşmelerinin içinde kalır', async () => {
+  const [workshops, calendar, profile, works, team, workshopsRoute, studentsRoute, plansRoute, calendarRoute, profileRoute, expertiseRoute, worksRoute, invitationsRoute] = await Promise.all([
+    readFile(join(backendDirectory, 'src/app/panel/screens/atolyeler.tsx'), 'utf8'),
+    readFile(join(backendDirectory, 'src/app/panel/screens/takvim.tsx'), 'utf8'),
+    readFile(join(backendDirectory, 'src/app/panel/screens/profil.tsx'), 'utf8'),
+    readFile(join(backendDirectory, 'src/app/panel/screens/eserler.tsx'), 'utf8'),
+    readFile(join(backendDirectory, 'src/app/panel/screens/ekip.tsx'), 'utf8'),
+    readFile(join(backendDirectory, 'src/app/api/workshops/route.ts'), 'utf8'),
+    readFile(join(backendDirectory, 'src/app/api/workshops/[cohortId]/students/route.ts'), 'utf8'),
+    readFile(join(backendDirectory, 'src/app/api/workshops/[cohortId]/plans/route.ts'), 'utf8'),
+    readFile(join(backendDirectory, 'src/app/api/calendar/route.ts'), 'utf8'),
+    readFile(join(backendDirectory, 'src/app/api/profile/route.ts'), 'utf8'),
+    readFile(join(backendDirectory, 'src/app/api/expertise/route.ts'), 'utf8'),
+    readFile(join(backendDirectory, 'src/app/api/library-works/route.ts'), 'utf8'),
+    readFile(join(backendDirectory, 'src/app/api/team/invitations/route.ts'), 'utf8'),
   ]);
 
-  const workshops = section(frontend, 'function EnhancedWorkshops', 'export default function WorkspaceApp');
-  const calendar = section(frontend, 'function EnhancedCalendar', 'function EnhancedWorkshops');
-  const works = section(frontend, 'function EnhancedWorks', 'function EnhancedCalendar');
-  const profile = section(frontend, 'function Profile', 'function Settings');
-  const team = section(frontend, 'function TeamBase', 'function Profile');
+  const workshopStart = workshops.indexOf("api('/api/workshops', 'POST', {");
+  const workshopEnd = workshops.indexOf('serviceCodes });', workshopStart) + 'serviceCodes });'.length;
+  const workshopCreate = workshops.slice(workshopStart, workshopEnd);
+  const workshopAllowed = allowedFields(workshopsRoute, /assertAllowedFields\(body,\s*\[([^\]]+)\]\)/u, 'atölye');
+  const workshopPayload = [
+    'ageBand', 'capacity', 'description', 'durationMinutes', 'endsOn', 'firstSessionAt', 'kind', 'location',
+    'serviceCodes', 'startsOn', 'title', 'timezone', 'weeks',
+  ];
+  for (const field of workshopPayload) expectMatch(workshopCreate, new RegExp(`\\b${field}\\b`, 'u'), `atölye payload alanı ${field}`);
+  assertSubset(workshopPayload, workshopAllowed, 'atölye oluşturma');
+  assert.deepEqual([...new Set(workshopPayload)].sort(), workshopPayload.slice().sort());
 
-  const workshopAllowed = quotedFields(workshopsRoute, /assertAllowedFields\(body, \[([^\]]+)\]\)/);
-  const workshopPayload = objectKeys(workshops, /const payload: Record<string, unknown> = \{([^}]*)\}/);
-  const workshopConditionalPayload = [...workshops.matchAll(/payload\.([A-Za-z][A-Za-z0-9_]*)\s*=/g)].map((match) => match[1]);
-  assertSubset([...new Set([...workshopPayload, ...workshopConditionalPayload])], workshopAllowed, 'atölye oluşturma');
-  assert.deepEqual(
-    [...new Set([...workshopPayload, ...workshopConditionalPayload])].sort(),
-    ['ageBand', 'capacity', 'description', 'firstSessionAt', 'kind', 'location', 'serviceCodes', 'startsOn', 'timezone', 'title', 'weeks'].sort(),
-  );
-  assert.match(workshops, /if \(first\) \{[\s\S]*payload\.weeks = Number\(weeks\)/);
+  const studentAllowed = allowedFields(studentsRoute, /assertAllowedFields\(body,\s*\[([^\]]+)\]\)/u, 'katılımcı');
+  const studentPayload = objectKeys(workshops, /api\(\s*`\/api\/workshops\/\$\{encodeURIComponent\(workshopId\)\}\/students`\s*,\s*['"]POST['"]\s*,\s*\{([^}]*)\}\)/u, 'katılımcı ekleme');
+  assertSubset(studentPayload, studentAllowed, 'katılımcı ekleme');
+  assert.deepEqual(studentPayload.sort(), ['displayName', 'guardianRef']);
 
-  const studentAllowed = quotedFields(workshopStudentsRoute, /assertAllowedFields\(body, \[([^\]]+)\]\)/);
-  const inlineWorkshopPayloads = [...workshops.matchAll(/JSON\.stringify\(\{([^}]*)\}\)/g)].map((match) => match[1]);
-  const studentPayload = keysFromObjectText(inlineWorkshopPayloads.find((payload) => payload.includes('displayName')) ?? '');
-  assertSubset(studentPayload, studentAllowed, 'öğrenci ekleme');
+  const planAllowed = allowedFields(plansRoute, /assertAllowedFields\(body,\s*\[([^\]]+)\]\)/u, 'haftalık plan');
+  const planPayload = objectKeys(workshops, /api\(\s*`\/api\/workshops\/\$\{encodeURIComponent\(workshopId\)\}\/plans`\s*,\s*['"]POST['"]\s*,\s*\{([^}]*)\}\)/u, 'haftalık plan ekleme');
+  assertSubset(planPayload, planAllowed, 'haftalık plan ekleme');
+  assert.deepEqual(planPayload.sort(), ['objective', 'version', 'weekNumber']);
 
-  const planAllowed = quotedFields(workshopPlansRoute, /assertAllowedFields\(body, \[([^\]]+)\]\)/);
-  const planPayload = keysFromObjectText(inlineWorkshopPayloads.find((payload) => payload.includes('weekNumber')) ?? '');
-  assertSubset(planPayload, planAllowed, 'haftalık plan');
+  const calendarAllowed = allowedFields(calendarRoute, /allowedFields\(body,\s*\[([^\]]+)\]\)/u, 'takvim');
+  const calendarPayload = objectKeys(calendar, /api\(\s*['"]\/api\/calendar['"]\s*,\s*['"]POST['"]\s*,\s*\{([^}]*)\}\)/u, 'takvim etkinliği');
+  assertSubset(calendarPayload, calendarAllowed, 'takvim etkinliği');
+  assert.deepEqual(calendarPayload.sort(), ['description', 'eventKind', 'endsAt', 'startsAt', 'timezone', 'title', 'visibility'].sort());
 
-  const calendarAllowed = quotedFields(calendarRoute, /allowedFields\(body, \[([^\]]+)\]\)/);
-  const calendarPayload = objectKeys(calendar, /api\('\/api\/calendar',[\s\S]*?body: JSON\.stringify\(\{([^}]*)\}\)/);
-  assertSubset(calendarPayload, calendarAllowed, 'takvim');
-  assert.deepEqual(calendarPayload.sort(), [
-    'description', 'endsAt', 'eventKind', 'startsAt', 'title', 'timezone', 'visibility',
-  ].sort());
+  const profilePatch = profile.slice(profile.indexOf('const patch: Record<string, unknown>'), profile.indexOf("const result = await api<ProfileResponse>('/api/profile'", profile.indexOf('const patch: Record<string, unknown>')));
+  expectMatch(profilePatch, /\{\s*version:\s*profileVersion\s*\}/u, 'profil sürüm payloadı');
+  expectMatch(profilePatch, /patch\.displayName\s*=/u, 'profil ad alanı');
+  expectMatch(profilePatch, /patch\.headline\s*=/u, 'profil başlık alanı');
+  const profileAllowed = allowedFields(profileRoute, /PROFILE_FIELDS\s*=\s*new Set\(\[([^\]]+)\]\)/u, 'profil');
+  assertSubset(['displayName', 'headline'], profileAllowed, 'profil');
 
-  const profileAllowed = quotedFields(profileRoute, /const PROFILE_FIELDS = new Set\(\[([^\]]+)\]\)/);
-  const profilePayload = objectKeys(profile, /JSON\.stringify\(\{([^}]*)\}\)/);
-  assertSubset(profilePayload.filter((field) => field !== 'version'), profileAllowed, 'profil');
-  assert.deepEqual(profilePayload.sort(), ['availability', 'bio', 'displayName', 'headline', 'timezone', 'version']);
+  const expertiseAllowed = allowedFields(expertiseRoute, /EXPERTISE_FIELDS\s*=\s*new Set\(\[([^\]]+)\]\)/u, 'uzmanlık');
+  const expertisePayload = objectKeys(profile, /const expertiseInput:\s*ExpertiseInput\s*=\s*\{([\s\S]*?)\n\s*\};/u, 'uzmanlık');
+  assertSubset(expertisePayload, expertiseAllowed, 'uzmanlık');
+  assert.deepEqual(expertisePayload.sort(), ['acceptingWork', 'capacityNote', 'genres', 'intro', 'openTo', 'services', 'version', 'workingOn'].sort());
 
-  const workPayload = objectKeys(works, /api\('\/api\/works',\s*\{[\s\S]*?body: JSON\.stringify\(\{([^}]*)\}\)/);
-  const workAcceptedFields = ['title', 'authorDisplayName', 'serviceCodes', 'committedDue'];
-  const workAllowed = quotedFields(worksRoute, /assertAllowedFields\(body, \[([^\]]+)\]\)/);
-  assert.deepEqual(workAllowed.sort(), workAcceptedFields.sort());
-  assertSubset(workPayload, workAcceptedFields, 'eser/iş');
-  assert.deepEqual(workPayload.sort(), ['authorDisplayName', 'serviceCodes', 'title']);
-  assert.match(worksRoute, /body\.title/);
-  assert.match(worksRoute, /body\.authorDisplayName/);
-  assert.match(worksRoute, /body\.serviceCodes/);
+  const worksAllowed = allowedFields(worksRoute, /assertAllowedFields\(body,\s*\[([^\]]+)\]\)/u, 'eser');
+  const workPayload = objectKeys(works, /const input:\s*WorkInput\s*=\s*\{([^}]*)\}/u, 'eser');
+  assertSubset(workPayload, worksAllowed, 'eser');
+  assert.deepEqual(workPayload.sort(), ['author', 'brief', 'fileUrl', 'genre', 'title', 'wordCount'].sort());
+  expectMatch(works, /api<\{\s*work:\s*WorkRow\s*\}>\(\s*['"]\/api\/library-works['"]\s*,\s*['"]POST['"]/u, 'eser oluşturma yeni panel API rotası');
 
-  const teamAllowed = quotedFields(invitationsRoute, /assertAllowedFields\(body, \[([^\]]+)\]\)/);
-  assert.deepEqual(teamAllowed.sort(), ['customRoleCode', 'customRoleId', 'email', 'role']);
-  assert.match(team, /JSON\.stringify\(\{ email, role, \.\.\.\(customRoleId/u);
-  assert.match(team, /customRoleId/);
-  assert.match(invitationsRoute, /body\.email/);
-  assert.match(invitationsRoute, /body\.role/);
+  const teamAllowed = allowedFields(invitationsRoute, /assertAllowedFields\(body,\s*\[([^\]]+)\]\)/u, 'ekip daveti');
+  const invitationPayload = objectKeys(team, /api\(\s*['"]\/api\/team\/invitations['"]\s*,\s*['"]POST['"]\s*,\s*\{([^}]*)\}\)/u, 'ekip daveti');
+  assertSubset(invitationPayload, teamAllowed, 'ekip daveti');
+  assert.deepEqual(invitationPayload.sort(), ['email', 'role']);
+  expectMatch(team, /me\.role\s*===\s*['"]admin['"][\s\S]*?Editör davet et/u, 'davet eylemi yalnız admin panelinde');
+  expectMatch(invitationsRoute, /requireRole\([^\n]+\[['"]admin['"]\]\)/u, 'davet API admin yetkisi');
 });

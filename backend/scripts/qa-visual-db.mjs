@@ -99,7 +99,7 @@ async function login(page, user) {
   await email.fill(user.email);
   await page.locator('input[type="password"]').fill(user.password);
   await page.getByRole('button', { name: 'Giriş yap', exact: true }).click();
-  await page.waitForSelector('.app-shell', { state: 'visible', timeout: 30_000 });
+  await page.waitForSelector('.kabuk', { state: 'visible', timeout: 30_000 });
 }
 
 async function runScreen(page, role, account, theme, [screen, label], width, knownEnumValues) {
@@ -351,8 +351,8 @@ async function runScreen(page, role, account, theme, [screen, label], width, kno
         && !button.getAttribute('title')?.trim()
         && !labelledText.trim();
       }).length,
-      appShell: Boolean(document.querySelector('.app-shell')),
-      loadingVisible: Boolean(document.querySelector('.loading-screen, [aria-busy="true"]')),
+      appShell: Boolean(document.querySelector('.kabuk')),
+      loadingVisible: Boolean(document.querySelector('.yukleniyor, [aria-busy="true"]')),
       emptyVisible: Boolean(document.querySelector('.empty')),
       errorVisible: Boolean(document.querySelector('[role="alert"].resource-state-error, [role="alert"].form-error')),
       theme: document.documentElement.dataset.theme ?? '',

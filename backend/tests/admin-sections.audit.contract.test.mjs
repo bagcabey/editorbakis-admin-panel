@@ -6,174 +6,197 @@ import { fileURLToPath } from 'node:url';
 
 const testsDirectory = fileURLToPath(new URL('.', import.meta.url));
 const backendDirectory = join(testsDirectory, '..');
-const appPath = join(backendDirectory, 'src', 'app', 'workspace-app.tsx');
-const apiPath = (...parts) => join(backendDirectory, 'src', 'app', 'api', ...parts);
+const panelDirectory = join(backendDirectory, 'src', 'app', 'panel');
 
-function section(source, start, end) {
-  const startIndex = source.indexOf(start);
-  assert.notEqual(startIndex, -1, `${start} bölümü bulunamadı`);
-  const endIndex = source.indexOf(end, startIndex + start.length);
-  assert.notEqual(endIndex, -1, `${start} bölümü ${end} öncesinde kapanmıyor`);
-  return source.slice(startIndex, endIndex);
-}
+const normalize = (source) => source.replaceAll(/\r\n?/gu, '\n');
+const read = (relativePath) => readFile(join(backendDirectory, relativePath), 'utf8').then(normalize);
+const readPanel = (relativePath) => readFile(join(panelDirectory, relativePath), 'utf8').then(normalize);
 
-function keysFromObjectText(text) {
-  return [...text.matchAll(/(?:^|,)\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*(?=[:,]|$)/g)].map((match) => match[1]);
-}
-
-function payloadKeys(source, pattern) {
-  const match = source.match(pattern);
-  assert.ok(match, `payload bulunamadı: ${pattern}`);
-  return keysFromObjectText(match[1]);
-}
-
-test('İşler, Ekip, Profilim ve Ayarlar frontend sözleşmeleri route sınırlarıyla uyumlu', async () => {
-  const [frontend, worksRoute, teamRoute, memberRoute, invitationsRoute, profileRoute, authMeRoute, authLogoutRoute] = await Promise.all([
-    readFile(appPath, 'utf8'),
-    readFile(apiPath('works', 'route.ts'), 'utf8'),
-    readFile(apiPath('team', 'route.ts'), 'utf8'),
-    readFile(apiPath('team', 'members', '[memberId]', 'route.ts'), 'utf8'),
-    readFile(apiPath('team', 'invitations', 'route.ts'), 'utf8'),
-    readFile(apiPath('profile', 'route.ts'), 'utf8'),
-    readFile(apiPath('auth', 'me', 'route.ts'), 'utf8'),
-    readFile(apiPath('auth', 'logout', 'route.ts'), 'utf8'),
+test('Eserler, Ekip, Profilim ve Ayarlar yeni panel sözleşmeleri kendi route sınırlarıyla uyumlu', async () => {
+  const [panel, works, team, profile, settings, worksRoute, teamRoute, memberRoute, invitationsRoute, profileRoute, expertiseRoute, authMeRoute, authLogoutRoute] = await Promise.all([
+    readPanel('panel-app.tsx'),
+    readPanel('screens/eserler.tsx'),
+    readPanel('screens/ekip.tsx'),
+    readPanel('screens/profil.tsx'),
+    readPanel('screens/ayarlar.tsx'),
+    read('src/app/api/library-works/route.ts'),
+    read('src/app/api/team/route.ts'),
+    read('src/app/api/team/members/[memberId]/route.ts'),
+    read('src/app/api/team/invitations/route.ts'),
+    read('src/app/api/profile/route.ts'),
+    read('src/app/api/expertise/route.ts'),
+    read('src/app/api/auth/me/route.ts'),
+    read('src/app/api/auth/logout/route.ts'),
   ]);
 
-  const works = section(frontend, 'function EnhancedWorks', 'type CalendarMode');
-  const team = section(frontend, 'function TeamBase', 'function Profile');
-  const profile = section(frontend, 'function Profile', 'function Settings');
-  const settings = section(frontend, 'function Settings', 'export default function WorkspaceApp');
+  assert.match(panel, /import EserlerScreen from ['"]\.\/screens\/eserler\.js['"]/u);
+  assert.match(panel, /import EkipScreen from ['"]\.\/screens\/ekip\.js['"]/u);
+  assert.match(panel, /import ProfilScreen from ['"]\.\/screens\/profil\.js['"]/u);
+  assert.match(panel, /import AyarlarScreen from ['"]\.\/screens\/ayarlar\.js['"]/u);
 
-  assert.deepEqual(
-    payloadKeys(works, /await api\('\/api\/works', \{ method: 'POST', body: JSON\.stringify\(\{([^}]*)\}\)/).sort(),
-    ['authorDisplayName', 'serviceCodes', 'title'],
-  );
-  assert.match(worksRoute, /body\.title/);
-  assert.match(worksRoute, /body\.authorDisplayName/);
-  assert.match(worksRoute, /body\.serviceCodes/);
-  assert.match(works, /await refresh\(\)/, 'iş oluşturma sonrası workspace state yenilenmiyor');
+  assert.match(works, /const input:\s*WorkInput\s*=\s*\{\s*title:\s*cleanTitle,\s*author:\s*cleanAuthor,\s*genre:\s*genre \|\| null,\s*wordCount:\s*count,\s*brief:\s*brief\.trim\(\),\s*fileUrl:\s*fileUrl\.trim\(\) \|\| null\s*\}/u);
+  assert.match(works, /api<\{ work: WorkRow \}>\(['"]\/api\/library-works['"],\s*['"]POST['"],\s*input\)/u);
+  assert.match(worksRoute, /export async function POST\s*\(request: Request\)[\s\S]*requireRole\(auth, workspaceId, \['admin'\]\)/u);
+  assert.match(works, /if \(busy\) return/u);
+  assert.match(works, /worksApi\.reload\(\);\s*notify\(`\$\{work\.title\} eklendi`\);\s*go\('eser', work\.id\)/u);
 
-  assert.match(team, /JSON\.stringify\(\{ email, role, \.\.\.\(customRoleId/u);
-  assert.match(invitationsRoute, /assertAllowedFields\(body, \['email', 'role', 'customRoleId', 'customRoleCode'\]\)/u);
-  assert.match(invitationsRoute, /body\.email/);
-  assert.match(invitationsRoute, /body\.role/);
-  assert.match(team, /customRoleId/);
-  assert.match(invitationsRoute, /requireRole\(context, workspaceId, \['admin'\]\)/);
-  assert.match(team, /Detaylar gizli/);
-  assert.match(team, /ÜYELİK YÖNETİMİ/);
-  assert.match(team, /updateMember/);
-  assert.match(team, /removeMember/);
-  assert.match(team, /member\.id !== data\.user\.id/);
-  assert.match(memberRoute, /export async function PATCH/);
-  assert.match(memberRoute, /export async function DELETE/);
-  assert.match(memberRoute, /requireRole\(context, workspaceId, \['admin'\]\)/);
-  assert.match(memberRoute, /SELF_MEMBER_CHANGE_NOT_ALLOWED/);
-  assert.match(memberRoute, /SELF_MEMBER_REMOVE_NOT_ALLOWED/);
-  assert.match(memberRoute, /ADMIN_ROLE_LOCKED/);
-  assert.match(team, /await refresh\(\)/, 'davet sonrası ekip state yenilenmiyor');
+  assert.match(team, /const invitations = useApi<InvitationsResponse>\(me\.role === 'admin' \? ['"]\/api\/team\/invitations\?limit=100['"] : null\)/u);
+  assert.match(team, /me\.role === 'admin' \? <button[\s\S]*?>Editör davet et/u);
+  assert.match(team, /api\(['"]\/api\/team\/invitations['"],\s*['"]POST['"],\s*\{ email: inviteEmail\.trim\(\), role: inviteRole \}\)/u);
+  assert.match(team, /invitations\.reload\(\)/u);
+  assert.match(teamRoute, /export async function POST\s*\(request: Request\)[\s\S]*requireRole\(context, workspaceId, \['admin'\]\)/u);
+  assert.match(teamRoute, /POST as createInvitation/u);
+  assert.match(invitationsRoute, /requireRole\(context, workspaceId, \['admin'\]\)/u);
+  assert.match(team, /me\.role === 'admin' && member\.role === 'editor'/u);
+  assert.match(memberRoute, /export async function PATCH/u);
+  assert.match(memberRoute, /export async function DELETE/u);
+  assert.match(memberRoute, /SELF_MEMBER_CHANGE_NOT_ALLOWED/u);
+  assert.match(memberRoute, /SELF_MEMBER_REMOVE_NOT_ALLOWED/u);
+  assert.match(memberRoute, /ADMIN_ROLE_LOCKED/u);
+  assert.doesNotMatch(team, /member\.email|inviteUrl|navigator\.clipboard|password|token|guardianRef|opaqueRef/iu);
 
-  const profilePayload = payloadKeys(profile, /JSON\.stringify\(\{([^}]*)\}\)/).sort();
-  assert.deepEqual(profilePayload, ['availability', 'bio', 'displayName', 'headline', 'timezone', 'version']);
-  assert.match(profileRoute, /const PROFILE_FIELDS = new Set\(\['displayName', 'headline', 'bio', 'timezone', 'availability'\]\)/);
-  assert.match(profileRoute, /const AVAILABILITY_FIELDS = new Set\(\['id', 'weekday', 'startsLocal', 'endsLocal', 'label', 'isActive'\]\)/);
-  assert.match(profileRoute, /ep\.workspace_id = \$1::uuid and ep\.user_id = \$2::uuid/);
-  assert.match(profile, /Yalnızca sen düzenleyebilirsin/);
-  assert.match(profile, /AvatarDisplay displayName=\{displayName\} src=\{avatarSrc\}/, 'profil fotoğrafı profil başlığında kullanılmıyor');
-  assert.match(profile, /await refresh\(\)/, 'profil kaydı sonrası workspace state yenilenmiyor');
+  assert.match(profile, /if \(!isOwn \|\| saving \|\| !editor \|\| expertiseVersion === null\) return/u);
+  assert.match(profile, /const patch: Record<string, unknown> = \{ version: profileVersion \}/u);
+  assert.match(profile, /api<ProfileResponse>\(['"]\/api\/profile['"],\s*['"]PATCH['"],\s*patch\)/u);
+  assert.match(profile, /api\(['"]\/api\/expertise['"],\s*['"]PUT['"],\s*expertiseInput\)/u);
+  assert.match(profile, /expertiseState\.reload\(\);[\s\S]*profileState\.reload\(\)/u);
+  assert.match(profileRoute, /export async function PATCH\s*\(request: Request\)[\s\S]*VERSION_CONFLICT/u);
+  assert.match(expertiseRoute, /assertAllowedFields\(body\)[\s\S]*version/u);
+  assert.match(profile, /\{isOwn \? <form className="profil-layout"/u);
+  assert.match(profile, /<button type="submit" className="dg ana" disabled=\{!dirty \|\| saving\}/u);
 
-  assert.match(frontend, /\/api\/auth\/logout/);
-  assert.match(authMeRoute, /withAuthenticatedRequest|authenticateRequest/);
-  assert.match(authLogoutRoute, /clearSessionCookie|auth_session/);
-  assert.match(settings, /Güvenli çıkış/);
+  assert.match(settings, /useApi<\{ preferences: Preference \}>\(['"]\/api\/notifications\/preferences['"]\)/u);
+  assert.match(settings, /useApi<\{ sessions: Session\[\] \}>\(['"]\/api\/settings\/sessions['"]\)/u);
+  assert.match(settings, /useApi<\{ leaveRequests: LeaveRequest\[\] \}>\(['"]\/api\/leave-requests\?scope=mine['"]\)/u);
+  assert.match(settings, /<Loadable loading=\{state\.loading\} error=\{state\.error\} onRetry=\{state\.reload\}/u);
+  assert.match(panel, /api\(['"]\/api\/auth\/logout['"],\s*['"]POST['"],\s*\{\}\)/u);
+  assert.match(authMeRoute, /authenticateRequest\(request\)[\s\S]*cache-control['"]:\s*['"]no-store/u);
+  assert.match(authLogoutRoute, /clearSessionCookie\(/u);
 });
 
-test('ortak admin görünümü özel iş/takvim/atölye ayrıntılarını projeksiyon seviyesinde sınırlar', async () => {
-  const [frontend, workspaceRoute, sql, roleLockMigration, worksDetailRoute, calendarDetailRoute] = await Promise.all([
-    readFile(appPath, 'utf8'),
-    readFile(apiPath('workspace', 'route.ts'), 'utf8'),
-    readFile(join(backendDirectory, '004_identity_profiles.sql'), 'utf8'),
-    readFile(join(backendDirectory, '047_role_lock.sql'), 'utf8'),
-    readFile(apiPath('works', '[workId]', 'route.ts'), 'utf8'),
-    readFile(apiPath('calendar', '[eventId]', 'route.ts'), 'utf8'),
+test('ortak görünüm yeni panelde özel kayıt ayrıntılarını ve yazma sınırlarını projeksiyon seviyesinde sınırlar', async () => {
+  const [panel, works, board, calendar, workshops, team, workspaceRoute, sql, roleLockMigration, worksDetailRoute, calendarDetailRoute] = await Promise.all([
+    readPanel('panel-app.tsx'),
+    readPanel('screens/eserler.tsx'),
+    readPanel('screens/pano.tsx'),
+    readPanel('screens/takvim.tsx'),
+    readPanel('screens/atolyeler.tsx'),
+    readPanel('screens/ekip.tsx'),
+    read('src/app/api/workspace/route.ts'),
+    read('004_identity_profiles.sql'),
+    read('047_role_lock.sql'),
+    read('src/app/api/works/[workId]/route.ts'),
+    read('src/app/api/calendar/[eventId]/route.ts'),
   ]);
 
-  const calendar = section(frontend, 'function PersonalCalendar', 'type WorkshopTab');
-  const workshops = section(frontend, 'function EnhancedWorkshops', 'export default function WorkspaceApp');
-  const team = section(frontend, 'function Team', 'function Profile');
+  assert.match(panel, /admin:\s*\[BOARD, WORKS, CALENDAR, WORKSHOPS, TEAM, FINANCE, \{ view: 'yonetim'/u);
+  assert.match(panel, /lead_editor:\s*\[BOARD, WORKS, CALENDAR, WORKSHOPS, TEAM, FINANCE, INFO\]/u);
+  assert.match(panel, /editor:\s*\[\{ view: 'islerim'/u);
+  const editorStart = panel.indexOf("editor: [{ view: 'islerim'");
+  const editorMenu = panel.slice(editorStart, panel.indexOf('\n  };', editorStart));
+  assert.doesNotMatch(editorMenu, /TEAM|FINANCE|yonetim/u);
 
-  assert.match(workspaceRoute, /from eb_security\.workspace_work_summary/);
-  assert.match(workspaceRoute, /from eb_security\.workspace_calendar_summary/);
-  assert.match(workspaceRoute, /from eb_security\.workspace_workshop_summary/);
-  assert.match(workspaceRoute, /row\.ownerId === context\.userId/);
-  assert.match(workspaceRoute, /"authorDisplayName"/);
-  assert.match(workspaceRoute, /"canManage"/);
-  assert.match(worksDetailRoute, /if \(canManage\)/, 'iş operasyonları owner kontrolü olmadan dönüyor');
-  assert.match(worksDetailRoute, /WORK_OWNER_REQUIRED/);
-  assert.match(calendarDetailRoute, /CALENDAR_OWNER_REQUIRED/);
-  assert.match(calendarDetailRoute, /workspace_calendar_projection/);
+  assert.match(works, /const canAssign = detail\.canEdit && me\.role === 'admin'/u);
+  assert.match(works, /detail\.canEdit \? <form[\s\S]*Aşamaları kaydet/u);
+  assert.match(board, /const canAssign = mode === 'board' && me\.role === 'admin' && board\.data\?\.canAssign === true/u);
+  assert.match(board, /const mine = board\.data\.tasks\.filter\(\(task\) => task\.editorId === me\.id/u);
+  assert.match(board, /api<\{ task: BoardTask \}>\(`\/api\/board\/\$\{encodeURIComponent\(task\.id\)\}`, 'PATCH'/u);
 
-  assert.match(sql, /case when p\.primary_editor_id = eb_security\.request_user_id\(\) then w\.title else 'Çalışma' end as title/);
-  assert.match(roleLockMigration, /w\.author_display_name as "authorDisplayName"/);
-  assert.match(sql, /case when p\.primary_editor_id = eb_security\.request_user_id\(\) then p\.primary_editor_id::text else null end/);
-  assert.match(sql, /case when ce\.owner_id = eb_security\.request_user_id\(\) then ce\.description else null end as description/);
-  assert.match(sql, /ce\.owner_id = eb_security\.request_user_id\(\) or ce\.visibility in \('team_summary', 'workspace'\)/);
-  assert.match(sql, /case when c\.owner_id = eb_security\.request_user_id\(\) then c\.description else null end as description/);
+  assert.match(calendar, /const canCreate = me\.role === 'admin'/u);
+  assert.match(calendar, /const detailCanManage = selectedEvent\?\.ownerId === me\.id && me\.role === 'admin'/u);
+  assert.match(calendar, /function EventReadDialog\(\{ event, canManage/u);
+  assert.match(calendar, /\{canManage \? <div className="pa">/u);
 
-  assert.match(calendar, /Salt okunur/);
-  assert.match(calendar, /event\.description/);
-  assert.match(workshops, /öğrenci verisi gizlidir/);
-  assert.match(workshops, /workshop\.ownerId === data\.user\.id/);
-  assert.doesNotMatch(team, /member\.email|inviteUrl|clipboard|navigator\.clipboard|password|token|guardianRef|opaqueRef/iu);
+  assert.match(workshops, /const canManage = detail\.data\?\.workshop\.canManage === true/u);
+  assert.match(workshops, /const students = useApi<StudentsResponse>\(canView \?/u);
+  assert.match(workshops, /const canEdit = canManage && workshop\.status !== 'archived'/u);
+  assert.match(workshops, /Katılımcı bilgilerini yalnız eğitmen, yönetici, baş editör ve izin verilen kişiler görür/u);
+  assert.match(workshops, /Bu atölyenin katılımcı listesi senin hesabına açık değil/u);
+  assert.match(team, /type TeamMember = \{[\s\S]*displayName: string;[\s\S]*role: Role;/u);
+  assert.doesNotMatch(team, /member\.email|member\.phone|guardianRef|opaqueRef|navigator\.clipboard/u);
+
+  assert.match(workspaceRoute, /from eb_security\.workspace_work_summary/u);
+  assert.match(workspaceRoute, /from eb_security\.workspace_calendar_summary/u);
+  assert.match(workspaceRoute, /from eb_security\.workspace_workshop_summary/u);
+  assert.match(workspaceRoute, /row\.ownerId === context\.userId/u);
+  assert.match(workspaceRoute, /"authorDisplayName"/u);
+  assert.match(workspaceRoute, /"canManage"/u);
+  assert.match(worksDetailRoute, /if \(canManage\)/u);
+  assert.match(worksDetailRoute, /WORK_SERVICE_OWNER_REQUIRED/u);
+  assert.match(calendarDetailRoute, /CALENDAR_OWNER_REQUIRED/u);
+  assert.match(calendarDetailRoute, /workspace_calendar_projection/u);
+
+  assert.match(sql, /case when p\.primary_editor_id = eb_security\.request_user_id\(\) then w\.title else 'Çalışma' end as title/u);
+  assert.match(roleLockMigration, /w\.author_display_name as "authorDisplayName"/u);
+  assert.match(sql, /case when p\.primary_editor_id = eb_security\.request_user_id\(\) then p\.primary_editor_id::text else null end/u);
+  assert.match(sql, /case when ce\.owner_id = eb_security\.request_user_id\(\) then ce\.description else null end as description/u);
+  assert.match(sql, /ce\.owner_id = eb_security\.request_user_id\(\) or ce\.visibility in \('team_summary', 'workspace'\)/u);
+  assert.match(sql, /case when c\.owner_id = eb_security\.request_user_id\(\) then c\.description else null end as description/u);
 });
 
-test('dört bölümde hata, boş durum ve refresh kancaları kaybolmaz', async () => {
-  const frontend = await readFile(appPath, 'utf8');
-  const works = section(frontend, 'function EnhancedWorks', 'type CalendarMode');
-  const team = section(frontend, 'function Team', 'function Profile');
-  const profile = section(frontend, 'function Profile', 'function Settings');
-  const settings = section(frontend, 'function Settings', 'export default function WorkspaceApp');
-
-  assert.match(works, /Henüz eser yok/);
-  assert.match(works, /setError\(/);
-  assert.match(team, /Ekip kapasitesi/);
-  assert.match(team, /Detaylar gizli/);
-  assert.match(profile, /Profil bulunamadı/);
-  assert.match(profile, /Uygunluk tanımlanmadı/);
-  assert.match(profile, /form-error/);
-  assert.match(settings, /VERİ KORUMA/);
-  assert.match(frontend, /global-error/);
-  assert.match(frontend, /Yeniden dene/);
-});
-
-test('iş ve atölye denetim geçmişi güvenli projeksiyon üzerinden gerçekten bağlı', async () => {
-  const [frontend, workRoute, workshopRoute, migration, runner, productionVerifier] = await Promise.all([
-    readFile(appPath, 'utf8'),
-    readFile(apiPath('works', '[workId]', 'audit', 'route.ts'), 'utf8'),
-    readFile(apiPath('workshops', '[cohortId]', 'audit', 'route.ts'), 'utf8'),
-    readFile(join(backendDirectory, '028_safe_audit_projections.sql'), 'utf8'),
-    readFile(join(backendDirectory, 'scripts', 'migrate.mjs'), 'utf8'),
-    readFile(join(backendDirectory, 'scripts', 'verify-production.mjs'), 'utf8'),
+test('yeni panel ekranları hata, boş durum ve yenileme kancalarını korur', async () => {
+  const [panel, ui, works, team, profile, settings, workshops, calendar, management] = await Promise.all([
+    readPanel('panel-app.tsx'),
+    readPanel('ui.tsx'),
+    readPanel('screens/eserler.tsx'),
+    readPanel('screens/ekip.tsx'),
+    readPanel('screens/profil.tsx'),
+    readPanel('screens/ayarlar.tsx'),
+    readPanel('screens/atolyeler.tsx'),
+    readPanel('screens/takvim.tsx'),
+    readPanel('screens/yonetim.tsx'),
   ]);
-  const works = section(frontend, 'function EnhancedWorks', 'type CalendarMode');
-  const workshops = section(frontend, 'function EnhancedWorkshops', 'export default function WorkspaceApp');
 
-  assert.match(workRoute, /withAuthenticatedRequest/);
-  assert.match(workRoute, /work_audit_summary/);
-  assert.match(workRoute, /changedFields/);
+  assert.match(panel, /session\.status === 'loading'[\s\S]*role="status"/u);
+  assert.match(panel, /session\.status === 'failed'[\s\S]*Panele ulaşılamadı[\s\S]*Yeniden dene/u);
+  assert.match(ui, /export function useApi<T>\(path: string \| null\)[\s\S]*loading:[\s\S]*reload/u);
+  assert.match(ui, /export function Loadable[\s\S]*role="alert"[\s\S]*Yeniden dene/u);
+
+  assert.match(works, /Henüz eser yok\.[\s\S]*Eser ekle/u);
+  assert.match(works, /Loadable loading=\{worksApi\.loading\} error=\{worksApi\.error\} onRetry=\{worksApi\.reload\}/u);
+  assert.match(team, /Bu süzgece uyan ekip üyesi yok/u);
+  assert.match(team, /Loadable loading=\{loading\} error=\{error\} onRetry=\{reloadAll\}/u);
+  assert.match(profile, /Bu profil bulunamadı/u);
+  assert.match(profile, /profileError[\s\S]*onRetry=\{retryProfile\}/u);
+  assert.match(profile, /saveError \? <p className="uyari profil-save-error" role="alert"/u);
+  assert.match(settings, /Açık oturum bulunamadı/u);
+  assert.match(settings, /Henüz izin isteği yok/u);
+  assert.match(workshops, /Henüz aktif atölye yok/u);
+  assert.match(workshops, /Loadable loading error=\{list\.error\} onRetry=\{reload\}/u);
+  assert.match(calendar, /Bu ay için kayıt yok/u);
+  assert.match(calendar, /Loadable loading error=\{calendar\.error \|\|/u);
+  assert.match(management, /Henüz hizmet kaydı yok/u);
+  assert.match(management, /SectionState loading=\{state\.loading\} error=\{state\.error\} reload=\{state\.reload\}/u);
+});
+
+test('iş ve atölye denetim geçmişi güvenli projeksiyon üzerinden bağlıdır', async () => {
+  const [worksScreen, workshopsScreen, workRoute, workshopRoute, migration, runner, productionVerifier] = await Promise.all([
+    readPanel('screens/eserler.tsx'),
+    readPanel('screens/atolyeler.tsx'),
+    read('src/app/api/works/[workId]/audit/route.ts'),
+    read('src/app/api/workshops/[cohortId]/audit/route.ts'),
+    read('028_safe_audit_projections.sql'),
+    read('scripts/migrate.mjs'),
+    read('scripts/verify-production.mjs'),
+  ]);
+
+  assert.match(workRoute, /withAuthenticatedRequest/u);
+  assert.match(workRoute, /work_audit_summary/u);
+  assert.match(workRoute, /changedFields/u);
   assert.match(workRoute, /cache-control['"]:\s*['"]no-store/u);
   assert.match(workRoute, /vary:\s*['"]cookie/u);
-  assert.match(workshopRoute, /withAuthenticatedRequest/);
-  assert.match(workshopRoute, /workshop_audit_summary/);
+  assert.match(workshopRoute, /withAuthenticatedRequest/u);
+  assert.match(workshopRoute, /workshop_audit_summary/u);
   assert.match(workshopRoute, /cache-control['"]:\s*['"]no-store/u);
   assert.match(workshopRoute, /vary:\s*['"]cookie/u);
   assert.match(migration, /security definer/iu);
   assert.match(migration, /grant execute on function eb_security\.work_audit_summary/iu);
   assert.match(migration, /grant execute on function eb_security\.workshop_audit_summary/iu);
   assert.doesNotMatch(migration, /select\s+ae\.before_data|select\s+ae\.after_data/iu);
-  assert.match(runner, /028_safe_audit_projections\.sql/);
-  assert.match(productionVerifier, /028_safe_audit_projections\.sql/);
-  assert.match(works, /\/api\/works\/\$\{selected\.id\}\/audit/);
-  assert.match(workshops, /\/api\/workshops\/\$\{selected\.id\}\/audit/);
-  assert.doesNotMatch(works, /Audit sekmesi bağlı değil/);
-  assert.doesNotMatch(workshops, /Audit sekmesi bağlı değil/);
+  assert.match(runner, /028_safe_audit_projections\.sql/u);
+  assert.match(productionVerifier, /028_safe_audit_projections\.sql/u);
+
+  // Eser ve atölye ayrıntısından audit projeksiyonuna ulaşmak yeni panelde de korunmalı.
+  assert.match(worksScreen, /\/api\/(?:library-works|works)\/\$\{[^}]+\}\/audit/u);
+  assert.match(workshopsScreen, /\/api\/workshops\/\$\{[^}]+\}\/audit/u);
 });

@@ -78,7 +78,9 @@ export async function PATCH(request: Request, routeContext: RouteContext) {
           const byId = new Map(currentInstallments.rows.map((row) => [String(row.id), row as Record<string, unknown>]));
           const used = new Set<string>();
           for (const [index, item] of nextInstallments.entries()) {
-            const existing = item.id ? byId.get(item.id) : currentInstallments.rows[index] as Record<string, unknown> | undefined;
+            // Kimliksiz satır her zaman yeni taksittir; sıraya göre eşlemek başka bir taksidin üstüne yazardı.
+            const existing = item.id ? byId.get(item.id) : undefined;
+            if (item.id && (!existing || used.has(item.id))) throw new ApiError('FINANCE_INSTALLMENT_ID_INVALID', 400);
             if (existing) {
               const existingId = String(existing.id);
               used.add(existingId);
@@ -102,7 +104,7 @@ export async function PATCH(request: Request, routeContext: RouteContext) {
           }
           for (const row of currentInstallments.rows) {
             const existingId = String(row.id);
-            if (used.has(existingId) || nextInstallments.some((item) => !item.id && currentInstallments.rows.indexOf(row) < nextInstallments!.length)) continue;
+            if (used.has(existingId)) continue;
             if (Number(row.paid) > 0 || Boolean(row.has_movement)) throw new ApiError('PAID_INSTALLMENT_IMMUTABLE', 409);
             await client.query(`delete from finance_installment where id = $1::uuid and workspace_id = $2::uuid`, [existingId, workspaceId]);
           }

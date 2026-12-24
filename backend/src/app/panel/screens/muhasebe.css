@@ -200,3 +200,10 @@
 @media (prefers-reduced-motion: reduce) {
   .muhasebe .finance-edge, .muhasebe .finance-node { transition: none; }
 }
+
+.muhasebe .finance-edit { margin-top: 10px; }
+.muhasebe .finance-payable-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.finance-form .finance-edit-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; padding: 10px 0; border-bottom: 1px solid var(--cizgi); }
+.finance-form .finance-edit-row > small, .finance-form .finance-edit-row > p { grid-column: 1 / -1; margin: 0; }
+.finance-form .finance-edit-total { display: flex; justify-content: space-between; gap: 12px; padding-top: 12px; font-weight: 700; }
+@media (max-width: 620px) { .finance-form .finance-edit-row { grid-template-columns: 1fr; } }

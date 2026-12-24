@@ -8,8 +8,18 @@ import { assertSameOrigin, CsrfError } from '../dist/security/csrf.js';
 const testsDirectory = fileURLToPath(new URL('.', import.meta.url));
 const backendDirectory = join(testsDirectory, '..');
 const apiDirectory = join(backendDirectory, 'src', 'app', 'api');
-const appPath = join(backendDirectory, 'src', 'app', 'workspace-app.tsx');
+const panelDirectory = join(backendDirectory, 'src', 'app', 'panel');
 const expectedOrigin = 'https://admin.example.test';
+
+async function panelSource(relativePath) {
+  const source = await readFile(join(panelDirectory, relativePath), 'utf8');
+  return source.replaceAll(/\r\n?/gu, '\n');
+}
+
+async function source(relativePath) {
+  const sourceText = await readFile(join(backendDirectory, relativePath), 'utf8');
+  return sourceText.replaceAll(/\r\n?/gu, '\n');
+}
 
 function request(path, method, headers = {}) {
   return new Request(`${expectedOrigin}${path}`, { method, headers });
@@ -61,57 +71,65 @@ test('QA route matrisi: korumalı mutation route\'ları ortak auth/CSRF sınır�
   const missingBoundary = [];
   const authBoundary = [];
   for (const file of files) {
-    const source = await readFile(file, 'utf8');
-    const mutates = /export\s+async\s+function\s+(?:POST|PATCH|PUT|DELETE)\s*\(/u.test(source);
+    const routeSource = await source(relative(backendDirectory, file));
+    const mutates = /export\s+async\s+function\s+(?:POST|PATCH|PUT|DELETE)\s*\(/u.test(routeSource);
     if (!mutates) continue;
     const relativeRoute = relative(apiDirectory, file).replaceAll('\\', '/');
     if (relativeRoute.startsWith('auth/')) {
-      if (!/assertSameOrigin\s*\(/u.test(source)) authBoundary.push(relativeRoute);
+      if (!/assertSameOrigin\s*\(/u.test(routeSource)) authBoundary.push(relativeRoute);
       continue;
     }
-    if (!/withAuthenticatedRequest\s*\(/u.test(source)) missingBoundary.push(relativeRoute);
+    if (!/withAuthenticatedRequest\s*\(/u.test(routeSource)) missingBoundary.push(relativeRoute);
   }
 
   assert.deepEqual(missingBoundary, [], `korumalı mutation route ortak auth/CSRF sınırını atlıyor: ${missingBoundary.join(', ')}`);
   assert.deepEqual(authBoundary, [], `auth mutation route açık CSRF sınırı taşımıyor: ${authBoundary.join(', ')}`);
 
   const [apiUtils, auth] = await Promise.all([
-    readFile(join(backendDirectory, 'src', 'api-utils.ts'), 'utf8'),
-    readFile(join(backendDirectory, 'src', 'auth.ts'), 'utf8'),
+    source('src/api-utils.ts'),
+    source('src/auth.ts'),
   ]);
   assert.match(apiUtils, /withAuthenticatedRequest[\s\S]*authenticateRequest\(request\)/u);
   assert.match(auth, /export async function authenticateRequest[\s\S]*assertSameOrigin\(request\)/u);
 });
 
 test('QA UI durum matrisi: global yükleme, hata/yenileme ve ana modüllerin boş durumları korunmalı', async () => {
-  const frontend = await readFile(appPath, 'utf8');
+  const sources = await Promise.all([
+    panelSource('panel-app.tsx'),
+    panelSource('ui.tsx'),
+    panelSource('screens/eserler.tsx'),
+    panelSource('screens/ekip.tsx'),
+    panelSource('screens/atolyeler.tsx'),
+    panelSource('screens/takvim.tsx'),
+    panelSource('screens/yonetim.tsx'),
+  ]);
+  const frontend = sources.join('\n');
   const requiredMarkers = [
-    ['global yükleme', /loading-screen" role="status" aria-live="polite" aria-busy="true"/u],
-    ['global hata', /if \(!data\) return <main className="loading-screen" role="alert"/u],
-    ['global retry', /Çalışma alanı yüklenemedi[\s\S]*Yeniden dene/u],
-    ['global refresh stale temizliği', /setData\(null\); setError\(caught instanceof Error/u],
-    ['ResourceState loading', /function ResourceState[\s\S]*loading/u],
-    ['ResourceState error', /function ResourceState[\s\S]*error/u],
-    ['ResourceState retry', /Yeniden dene[\s\S]*window\.location\.reload\(\)/u],
-    ['iş boş', /Henüz eser yok\./u],
-    ['atölye boş', /Atölye kaydı yok/u],
-    ['takvim boş', /Bu görünümde etkinlik yok/u],
-    ['ekip state', /Ekip kapasitesi/u],
-    ['katalog boş', /Katalog kalemi yok/u],
+    ['global yükleme', /session\.status === 'loading'[\s\S]*role="status"/u],
+    ['global hata', /session\.status === 'failed'[\s\S]*Panele ulaşılamadı/u],
+    ['global retry', /session\.status === 'failed'[\s\S]*Yeniden dene/u],
+    ['ortak loading', /export function useApi<T>[\s\S]*loading:[\s\S]*reload/u],
+    ['ortak hata', /export function Loadable[\s\S]*role="alert"/u],
+    ['ortak retry', /export function Loadable[\s\S]*Yeniden dene[\s\S]*onRetry/u],
+    ['iş boş', /Henüz eser yok\.[\s\S]*Eser ekle/u],
+    ['atölye boş', /Henüz aktif atölye yok/u],
+    ['takvim boş', /Bu ay için kayıt yok/u],
+    ['ekip state', /Bu süzgece uyan ekip üyesi yok/u],
+    ['katalog boş', /Henüz hizmet kaydı yok/u],
   ];
   for (const [label, pattern] of requiredMarkers) assert.match(frontend, pattern, `${label} sözleşmesi eksik`);
 });
 
 test('QA kritik integration matrisi: yetkisiz, sürüm yarışı ve CSRF kanıtı izlenebilir', async () => {
   const checks = [
-    ['works', 'tests/works.services.integration.mjs', [/WORK_OWNER_REQUIRED/u, /status, 409/u, /sameOriginHeaders/u]],
+    ['works', 'tests/works.services.integration.mjs', [/forbiddenOperationPatch/u, /stalePatch\.status, 409/u, /sameOriginHeaders/u]],
     ['calendar', 'tests/calendar.ownership.integration.mjs', [/CALENDAR_OWNER_REQUIRED/u, /Promise\.all/u, /sameOriginHeaders|origin:/u]],
     ['workshop', 'tests/workshops.ownership.integration.mjs', [/WORKSHOP_OWNER_REQUIRED/u, /Promise\.all/u, /origin|referer/u]],
     ['archive', 'tests/archive-recovery.integration.mjs', [/WORK_ARCHIVED/u, /WORKSHOP_ARCHIVED/u, /status, 409/u, /sameOriginHeaders/u]],
     ['profile', 'tests/profile-availability.integration.mjs', [/VERSION_CONFLICT/u, /sameOriginHeaders/u]],
   ];
   for (const [label, file, patterns] of checks) {
-    const source = await readFile(join(backendDirectory, file), 'utf8');
-    for (const pattern of patterns) assert.match(source, pattern, `${label}: ${pattern} kanıtı eksik`);
+    const sourceText = await source(file);
+    for (const pattern of patterns) assert.match(sourceText, pattern, `${label}: ${pattern} kanıtı eksik`);
   }
 });

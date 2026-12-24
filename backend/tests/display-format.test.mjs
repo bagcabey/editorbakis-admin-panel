@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatDate, formatDateRange, formatDateTime, labelEnum } from '../dist/app/display-format.js';
+import { dayText, genreName, momentText, money, roleName, stageName } from '../dist/app/panel/format.js';
 
-test('ortak görüntü biçimlendirici İstanbul saat dilimi ve Türkçe aralık üretir', () => {
-  assert.equal(formatDate('2027-01-27'), '27 Oca 2027');
-  assert.equal(formatDateRange('2027-01-27', '2027-01-28'), '27–28 Ocak 2027');
-  assert.match(formatDateTime('2027-01-27T21:00:00.000Z'), /^28 Oca 2027/u);
+test('panel ortak görüntü biçimlendiricisi İstanbul saat dilimi ve Türkçe tarih üretir', () => {
+  assert.equal(dayText('2027-01-27'), '27 Ocak');
+  assert.equal(dayText('2027-01-27', true), '27 Ocak 2027');
+  assert.equal(momentText('2027-01-27T21:00:00.000Z'), '28 Ocak 00:00');
+  assert.equal(money(125050), '1.250,50 TL');
 });
-
-test('ortak enum etiketi kullanıcıya kaynak kod göstermeden Türkçeleştirir', () => {
-  assert.equal(labelEnum('pending'), 'Bekliyor');
-  assert.equal(labelEnum('editorial.first_read'), 'İlk okuma');
-  assert.equal(labelEnum('active: 1'), 'active: 1');
+test('panel enum biçimlendiricisi kullanıcıya kaynak kod yerine Türkçe etiket verir', () => {
+  assert.equal(roleName('admin'), 'Yönetici');
+  assert.equal(roleName('lead_editor'), 'Baş editör');
+  assert.equal(genreName('roman'), 'Roman');
+  assert.equal(stageName('on_degerlendirme'), 'Ön değerlendirme');
+  assert.equal(stageName('bilinmeyen'), 'bilinmeyen');
 });

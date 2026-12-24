@@ -6,39 +6,51 @@ import { fileURLToPath } from 'node:url';
 
 const testsDirectory = fileURLToPath(new URL('.', import.meta.url));
 const backendDirectory = join(testsDirectory, '..');
+const panelDirectory = join(backendDirectory, 'src', 'app', 'panel');
 
-const read = (relativePath) => readFile(join(backendDirectory, relativePath), 'utf8');
+const normalize = (source) => source.replaceAll(/\r\n?/gu, '\n');
+const read = (relativePath) => readFile(join(backendDirectory, relativePath), 'utf8').then(normalize);
+const readPanel = (relativePath) => readFile(join(panelDirectory, relativePath), 'utf8').then(normalize);
 
-function section(source, start, end) {
-  const startIndex = source.indexOf(start);
-  assert.notEqual(startIndex, -1, `${start} bölümü bulunamadı`);
-  const endIndex = source.indexOf(end, startIndex + start.length);
-  assert.notEqual(endIndex, -1, `${start} bölümü ${end} öncesinde kapanmıyor`);
-  return source.slice(startIndex, endIndex);
-}
-
-test('CEO, baş editör ve editör rol yüzeyi UI ile API arasında aynı sınırları taşır', async () => {
-  const [frontend, teamRoute, invitations, memberRoute, roleAuthority] = await Promise.all([
-    read('src/app/workspace-app.tsx'),
+test('Yönetici, baş editör ve editör yeni panelde aynı yetki sınırlarını taşır', async () => {
+  const [panel, team, board, works, calendar, workshops, muhasebe, teamRoute, invitations, memberRoute, roleAuthority] = await Promise.all([
+    readPanel('panel-app.tsx'),
+    readPanel('screens/ekip.tsx'),
+    readPanel('screens/pano.tsx'),
+    readPanel('screens/eserler.tsx'),
+    readPanel('screens/takvim.tsx'),
+    readPanel('screens/atolyeler.tsx'),
+    readPanel('screens/muhasebe.tsx'),
     read('src/app/api/team/route.ts'),
     read('src/app/api/team/invitations/route.ts'),
     read('src/app/api/team/members/[memberId]/route.ts'),
     read('src/security/workspace-role-authority.ts'),
   ]);
-  const team = section(frontend, 'function TeamBase', 'function Profile');
 
   for (const role of ['editor', 'lead_editor', 'admin']) {
-    assert.match(roleAuthority, new RegExp(`'${role}'`, 'u'));
-    assert.match(memberRoute, new RegExp(`isManagedWorkspaceRole\\(body\\.role\\)`, 'u'));
+    assert.match(roleAuthority, new RegExp(`['"]${role}['"]`, 'u'));
+    assert.match(memberRoute, /isManagedWorkspaceRole\(body\.role\)/u);
   }
-  assert.match(team, /Ekip & yetki/u);
-  assert.match(team, /value="editor">Editör/u);
-  assert.match(team, /value="lead_editor">Baş editör/u);
-  assert.match(team, /value="admin">CEO/u);
-  assert.match(team, /const canInvite = activeRole === 'admin'/u);
-  assert.match(team, /const canGrantAdmin = activeRole === 'admin'/u);
-  assert.ok(team.includes('/api/team/invitations'));
-  assert.ok(team.includes('/api/team/members/${member.id}'));
+
+  assert.match(panel, /admin:\s*\[BOARD, WORKS, CALENDAR, WORKSHOPS, TEAM, FINANCE, \{ view: 'yonetim'/u);
+  assert.match(panel, /lead_editor:\s*\[BOARD, WORKS, CALENDAR, WORKSHOPS, TEAM, FINANCE, INFO\]/u);
+  assert.match(panel, /editor:\s*\[\{ view: 'islerim'/u);
+  const editorStart = panel.indexOf("editor: [{ view: 'islerim'");
+  const editorMenu = panel.slice(editorStart, panel.indexOf('\n  };', editorStart));
+  assert.doesNotMatch(editorMenu, /TEAM|FINANCE|yonetim/u);
+
+  // Ortak kayıt daveti ve üyelik durumu yalnız yöneticinin düğmeleridir.
+  assert.match(team, /const invitations = useApi<InvitationsResponse>\(me\.role === 'admin' \? ['"]\/api\/team\/invitations\?limit=100['"] : null\)/u);
+  assert.match(team, /me\.role === 'admin' \? <button[\s\S]*?>Editör davet et/u);
+  assert.match(team, /me\.role === 'admin' && member\.role === 'editor'/u);
+  assert.match(team, /team\.data\.leadEditorSlotOpen === true/u);
+  assert.doesNotMatch(team, /value="admin"|name="role"|customRoleId|customRoleCode/u);
+  assert.match(board, /const canAssign = mode === 'board' && me\.role === 'admin'/u);
+  assert.match(works, /const canAssign = detail\.canEdit && me\.role === 'admin'/u);
+  assert.match(calendar, /const canCreate = me\.role === 'admin'/u);
+  assert.match(calendar, /selectedEvent\?\.ownerId === me\.id && me\.role === 'admin'/u);
+  assert.match(workshops, /const canManage = detail\.data\?\.workshop\.canManage === true/u);
+  assert.match(muhasebe, /const canEdit = summary\.data\?\.canEdit === true/u);
 
   assert.match(teamRoute, /withAuthenticatedRequest/u);
   assert.match(teamRoute, /POST as createInvitation/u);
@@ -50,11 +62,14 @@ test('CEO, baş editör ve editör rol yüzeyi UI ile API arasında aynı sını
   assert.match(memberRoute, /SELF_MEMBER_CHANGE_NOT_ALLOWED/u);
   assert.match(memberRoute, /ADMIN_ROLE_LOCKED/u);
   assert.match(memberRoute, /ADMIN_ROLE_REQUIRES_ADMIN/u);
+  assert.match(roleAuthority, /actorRole === 'admin' && \(targetRole === 'editor' \|\| targetRole === 'lead_editor'\)/u);
 });
 
-test('rol yönetimi normal, boş, loading, hata, yetkisiz ve eşzamanlı durumlarını fail-closed taşır', async () => {
-  const [frontend, memberRoute, teamShared, migration, memberDetailMigration, memberVisibilityMigration, reactivationVisibilityMigration, adminSecurity, rbac] = await Promise.all([
-    read('src/app/workspace-app.tsx'),
+test('rol yönetimi yeni panelde normal, boş, loading, hata, yetkisiz ve eşzamanlı durumlarını fail-closed taşır', async () => {
+  const [panel, yonetim, team, memberRoute, teamShared, migration, memberDetailMigration, memberVisibilityMigration, reactivationVisibilityMigration, adminSecurity, rbac] = await Promise.all([
+    readPanel('panel-app.tsx'),
+    readPanel('screens/yonetim.tsx'),
+    readPanel('screens/ekip.tsx'),
     read('src/app/api/team/members/[memberId]/route.ts'),
     read('src/app/api/team/_shared.ts'),
     read('032_role_authority_concurrency.sql'),
@@ -64,13 +79,15 @@ test('rol yönetimi normal, boş, loading, hata, yetkisiz ve eşzamanlı durumla
     read('021_admin_security_rbac.sql'),
     read('src/security/admin-rbac.ts'),
   ]);
-  const team = section(frontend, 'function TeamBase', 'function Profile');
 
-  assert.match(team, /Davetler yükleniyor…/u);
-  assert.match(team, /Henüz davet yok\./u);
-  assert.match(team, /form-error.*role="alert"/su);
-  assert.match(team, /disabled=\{memberBusyNow\}/u);
-  assert.match(team, /disabled=\{busy\}/u);
+  assert.match(yonetim, /Yönetim ekranına erişim yetkin yok/u);
+  assert.match(team, /Loadable loading=\{loading\} error=\{error\} onRetry=\{reloadAll\}/u);
+  assert.match(team, /Bu süzgece uyan ekip üyesi yok/u);
+  assert.match(team, /inviteError \? <p className="uyari" role="alert"/u);
+  assert.match(team, /actionError \? <div className="uyari ekip-uyari" role="alert"/u);
+  assert.match(team, /disabled=\{memberBusy === member\.id\}/u);
+  assert.match(team, /disabled=\{inviteBusy\}/u);
+  assert.match(team, /disabled=\{memberBusy === `invite:\$\{invitation\.id\}`\}/u);
 
   assert.match(memberRoute, /withAuthenticatedRequest/u);
   assert.match(memberRoute, /assertAllowedFields\(body, \['role', 'status', 'version', 'customRoleId', 'customRoleCode'\]\)/u);

@@ -35,7 +35,7 @@ test('arşiv/kurtarma sözleşmesi: action rotaları, sürüm kilidi, RBAC, audi
 
   for (const [source, markers] of [
     [workRoute, ['WORK_ARCHIVE_USE_ACTION', 'WORK_ARCHIVED', 'work.archived', 'archived_from_status', 'version + 1']],
-    [workRestore, ['hasRole', 'WORK_OWNER_REQUIRED', 'WORK_NOT_ARCHIVED', "if (row.version !== expectedVersion) throw new ApiError('VERSION_CONFLICT', 409)", 'work.restored', 'idempotency-key']],
+    [workRestore, ["requireRole(auth, workspaceId, ['admin'])", 'WORK_NOT_ARCHIVED', "if (row.version !== expectedVersion) throw new ApiError('VERSION_CONFLICT', 409)", 'work.restored', 'idempotency-key']],
     [workshopRoute, ['WORKSHOP_ARCHIVE_USE_ACTION', 'WORKSHOP_ARCHIVED', 'workshop.archived', 'archived_from_status', 'version + 1']],
     [workshopRestore, ['hasRole', 'WORKSHOP_OWNER_REQUIRED', 'WORKSHOP_NOT_ARCHIVED', "if (row.version !== expectedVersion) throw new ApiError('VERSION_CONFLICT', 409)", 'workshop.restored', 'idempotency-key']],
   ]) {

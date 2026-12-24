@@ -10,7 +10,8 @@ const testsDirectory = fileURLToPath(new URL('.', import.meta.url));
 const backendDirectory = join(testsDirectory, '..');
 
 async function source(relativePath) {
-  return readFile(join(backendDirectory, relativePath), 'utf8');
+  const text = await readFile(join(backendDirectory, relativePath), 'utf8');
+  return text.replaceAll(/\r\n?/gu, '\n');
 }
 
 test('Editör 4 auth and visibility flow has owner and redacted-summary gates', async () => {
@@ -87,13 +88,13 @@ test('negative contract: only an administrator may start an editor invitation an
   );
 });
 
-test('negative runtime contract: coordinator cannot start an editor invitation', () => {
+test('negative runtime contract: baş editör cannot start an editor invitation', () => {
   const workspaceId = 'workspace-c9-auth-01';
-  const coordinator = { memberships: [{ workspaceId, role: 'coordinator' }] };
+  const leadEditor = { memberships: [{ workspaceId, role: 'lead_editor' }] };
   const admin = { memberships: [{ workspaceId, role: 'admin' }] };
 
   assert.throws(
-    () => assertInvitationRoleAllowed(coordinator, workspaceId, 'editor'),
+    () => assertInvitationRoleAllowed(leadEditor, workspaceId, 'editor'),
     (error) => error?.message === 'INSUFFICIENT_ROLE',
   );
   assert.doesNotThrow(() => assertInvitationRoleAllowed(admin, workspaceId, 'editor'));
@@ -101,13 +102,13 @@ test('negative runtime contract: coordinator cannot start an editor invitation',
 
 test('negative contract: raw invite URL is not returned, rendered, or copied by the UI', async () => {
   const invitationRoute = await source('src/app/api/team/invitations/route.ts');
-  const frontend = await source('src/app/workspace-app.tsx');
+  const frontend = await source('src/app/panel/screens/ekip.tsx');
   const responseLine = invitationRoute.split('\n').find((line) => line.includes('return Response.json')) ?? '';
-  const teamSection = frontend.slice(frontend.indexOf('function Team'), frontend.indexOf('function Profile'));
 
   assert.doesNotMatch(responseLine, /inviteUrl|token/u);
-  assert.doesNotMatch(teamSection, /inviteUrl|clipboard|navigator\.clipboard/u);
-  assert.match(teamSection, /Davet e-postası gönderildi/u);
+  assert.doesNotMatch(frontend, /inviteUrl|clipboard|navigator\.clipboard/u);
+  assert.match(frontend, /notify\(inviteRole === 'lead_editor' \? 'Baş editör daveti gönderildi\.' : 'Editör daveti gönderildi\.'\)/u);
+  assert.match(frontend, /tek kullanımlık hesap açma bağlantısı gönderilir/u);
 });
 
 test('Calendar integrity: linked resources require owner, primary editor, assignee, or explicit active grant', async () => {

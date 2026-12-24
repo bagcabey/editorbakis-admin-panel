@@ -1,7 +1,7 @@
 import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../../db.js';
 import { assertAllowedFields, assertWorkshopNotArchived, requestId, requireUuid, requireVersion } from '../../../_shared.js';
-import { requireWorkshopWrite } from '../../../_lifecycle.js';
+import { loadWorkshopAccess, readsWorkshopDetail, requireWorkshopWrite } from '../../../_lifecycle.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string; planId: string }> };
@@ -87,7 +87,8 @@ export async function GET(request: Request, context: Context) {
     const planId = requireUuid(params.planId, 'PLAN_ID_INVALID');
     const plan = await loadPlan(planId, cohortId, workspaceId);
     if (!plan) throw new ApiError('PLAN_NOT_FOUND', 404);
-    if (plan.ownerId !== auth.userId) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
+    const access = await loadWorkshopAccess(query, cohortId, workspaceId, auth.userId);
+    if (!access || !readsWorkshopDetail(access)) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
     return Response.json({ plan });
   });
 }

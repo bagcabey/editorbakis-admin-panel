@@ -3,52 +3,34 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { calendarFormValuesFromFormData, calendarLocalDateTimeToIso, calendarLocalWindowToIso } from '../dist/app/workspace-app.js';
 
 const backendDirectory = fileURLToPath(new URL('..', import.meta.url));
+const panelDirectory = join(backendDirectory, 'src', 'app', 'panel');
 
-test('calendar form exposes native date/time controls and serializes the profile timezone contract', async () => {
-  const source = await readFile(join(backendDirectory, 'src', 'app', 'workspace-app.tsx'), 'utf8');
-  assert.match(source, /type="date"/);
-  assert.match(source, /type="time"/);
-  assert.match(source, /calendarLocalWindowToIso\(startsOn, startsTime, endsOn, endsTime, timezone\)/);
-  assert.match(source, /name="startsOn"/);
-  assert.match(source, /name="startsTime"/);
-  assert.match(source, /onChange=\{\(event\) => setStartsOn\(event\.target\.value\)\}/);
-  assert.match(source, /onChange=\{\(event\) => setStartsTime\(event\.target\.value\)\}/);
-  assert.match(source, /<label>Başlangıç tarihi<input name="startsOn" type="date"/);
-  assert.match(source, /<label>Bitiş saati<input name="endsTime" type="time"/);
+async function readPanelSource(file) {
+  return readFile(join(panelDirectory, file), 'utf8');
+}
+
+test('yeni panel takvim formu native tarih-saat alanlarını ve profil saat dilimini taşır', async () => {
+  const source = await readPanelSource('screens/takvim.tsx');
+  assert.match(source, /const ZONE\s*=\s*['"]Europe\/Istanbul['"]/);
+  assert.match(source, /<input\s+type="date"\s+value=\{form\.day\}\s+onChange=\{\(event\) => update\('day', event\.target\.value\)\}/);
+  assert.match(source, /<input\s+type="time"\s+value=\{form\.startsAt\}\s+onChange=\{\(event\) => update\('startsAt', event\.target\.value\)\}/);
+  assert.match(source, /<input\s+type="time"\s+value=\{form\.endsAt\}\s+onChange=\{\(event\) => update\('endsAt', event\.target\.value\)\}/);
+  assert.match(source, /api\(\s*['"]\/api\/calendar['"]\s*,\s*['"]POST['"]\s*,\s*\{[\s\S]*?timezone:\s*ZONE[\s\S]*?startsAt:\s*isoAt\(value\.day, value\.startsAt\)[\s\S]*?endsAt:\s*isoAt\(value\.day, value\.endsAt\)/);
 });
 
-test('calendar submission reads the current native input values before serializing', () => {
-  const fields = {
-    title: 'Kediler çalışma bloğu',
-    eventKind: 'work',
-    startsOn: '2026-12-17',
-    startsTime: '10:00',
-    endsOn: '2026-12-17',
-    endsTime: '11:00',
-    description: 'Klavye ile girildi',
-  };
-  const snapshot = calendarFormValuesFromFormData({ get: (name) => fields[name] ?? null });
-  assert.deepEqual(snapshot, fields);
-  assert.deepEqual(calendarFormValuesFromFormData({ get: () => ({}) }), {
-    title: '',
-    eventKind: '',
-    startsOn: '',
-    startsTime: '',
-    endsOn: '',
-    endsTime: '',
-    description: '',
-  });
+test('takvim gönderimi kontrollü alanların güncel değerlerini gönderir', async () => {
+  const source = await readPanelSource('screens/takvim.tsx');
+  assert.match(source, /const \[form, setForm\] = useState\(initial\)/);
+  assert.match(source, /const update = \(field: keyof typeof form, value: string\) => setForm\(\(current\) => \(\{ \.\.\.current, \[field\]: value \}\)\)/);
+  assert.match(source, /onSubmit\(\{ \.\.\.form, title: form\.title\.trim\(\) \}\)/);
+  assert.match(source, /onSubmit: \(value: typeof initial\) => Promise<void>/);
 });
 
-test('calendar local wall-clock conversion is deterministic and rejects invalid input', () => {
-  const window = calendarLocalWindowToIso('2026-12-17', '10:00', '2026-12-17', '11:00', 'Europe/Istanbul');
-  assert.equal(window.startsAt, '2026-12-17T07:00:00.000Z');
-  assert.equal(window.endsAt, '2026-12-17T08:00:00.000Z');
-  assert.equal(calendarLocalDateTimeToIso('2026-12-17', '10:00', 'UTC'), '2026-12-17T10:00:00.000Z');
-  assert.throws(() => calendarLocalDateTimeToIso('', '10:00', 'Europe/Istanbul'), /CALENDAR_LOCAL_TIME_REQUIRED/);
-  assert.throws(() => calendarLocalDateTimeToIso('2026-12-17', '10:00', 'Not/AZone'), /CALENDAR_TIMEZONE_INVALID/);
-  assert.throws(() => calendarLocalWindowToIso('2026-12-17', '11:00', '2026-12-17', '10:00', 'Europe/Istanbul'), /CALENDAR_TIME_RANGE_INVALID/);
+test('takvim yerel saat serileştirmesini ve zorunlu aralık doğrulamasını korur', async () => {
+  const source = await readPanelSource('screens/takvim.tsx');
+  assert.match(source, /function isoAt\(day: string, time: string\): string\s*\{\s*return `\$\{day\}T\$\{time\}:00\+03:00`;\s*\}/);
+  assert.match(source, /if \(!form\.title\.trim\(\) \|\| !form\.day \|\| !form\.startsAt \|\| !form\.endsAt\)\s*\{\s*setError\('Başlık, gün ve başlangıç-bitiş saatleri gerekli\.'\);\s*return;/);
+  assert.match(source, /if \(form\.endsAt <= form\.startsAt\)\s*\{\s*setError\('Bitiş saati başlangıç saatinden sonra olmalı\.'\);\s*return;/);
 });

@@ -15,6 +15,7 @@ import {
   ReverseDialog,
   TransferDialog,
 } from './muhasebe/dialoglar.js';
+import { EditDealDialog, EditPayableDialog } from './muhasebe/duzenle.js';
 import { FlowDetails, FlowGraph } from './muhasebe/akis.js';
 import {
   DealsTab,
@@ -33,6 +34,8 @@ type DialogTarget = {
   node?: FinanceNode;
   movement?: FinanceMovement;
   payableId?: string;
+  deal?: FinanceDeal;
+  payable?: FinancePayable;
 };
 
 export default function MuhasebeScreen() {
@@ -52,6 +55,8 @@ export default function MuhasebeScreen() {
   const [dialogNode, setDialogNode] = useState<FinanceNode | null>(null);
   const [dialogMovement, setDialogMovement] = useState<FinanceMovement | null>(null);
   const [dialogPayableId, setDialogPayableId] = useState<string | null>(null);
+  const [dialogDeal, setDialogDeal] = useState<FinanceDeal | null>(null);
+  const [dialogPayable, setDialogPayable] = useState<FinancePayable | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const summaryPath = `/api/finance/summary?from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}`;
@@ -60,7 +65,7 @@ export default function MuhasebeScreen() {
   const needsPayables = tab === 'payables' || dialog === 'payment';
   const deals = useApi<{ canEdit: boolean; deals: FinanceDeal[] }>(needsDeals ? '/api/finance/deals' : null);
   const payables = useApi<{ canEdit: boolean; payables: FinancePayable[] }>(needsPayables ? '/api/finance/payables' : null);
-  const catalog = useApi<CatalogResponse>(dialog === 'deal' ? '/api/works/catalog' : null);
+  const catalog = useApi<CatalogResponse>(dialog === 'deal' || dialog === 'edit-deal' ? '/api/works/catalog' : null);
   const libraryWorks = useApi<LibraryWorksResponse>(dialog === 'deal' ? '/api/library-works' : null);
   const canEdit = summary.data?.canEdit === true;
   const data = summary.data;
@@ -69,6 +74,8 @@ export default function MuhasebeScreen() {
     setDialogNode(target.node ?? null);
     setDialogMovement(target.movement ?? null);
     setDialogPayableId(target.payableId ?? null);
+    setDialogDeal(target.deal ?? null);
+    setDialogPayable(target.payable ?? null);
     setDialog(name);
   };
 
@@ -77,6 +84,8 @@ export default function MuhasebeScreen() {
     setDialogNode(null);
     setDialogMovement(null);
     setDialogPayableId(null);
+    setDialogDeal(null);
+    setDialogPayable(null);
   };
 
   const changed = (message: string) => {
@@ -185,8 +194,8 @@ export default function MuhasebeScreen() {
       <section className="finance-tab-panel" role="tabpanel">
         {tab === 'flow' ? <div className="finance-flow-layout"><FlowGraph summary={data} selectedId={selectedId} onSelect={setSelectedId} collapsed={collapsed} onToggle={toggle} canEdit={canEdit} onIncome={() => openDialog('income')} /><FlowDetails key={`${selectedId ?? 'none'}-${refreshKey}`} summary={data} selectedId={selectedId} canEdit={canEdit} onEdit={(node) => openDialog('edit-node', { node })} onAddNode={(node) => openDialog('add-node', { node })} onTransfer={() => openDialog('transfer')} /></div> : null}
         {tab === 'movements' ? <MovementTab key={`${range.from}-${range.to}-${refreshKey}`} range={range} canEdit={canEdit} onReverse={(movement) => openDialog('reverse', { movement })} /> : null}
-        {tab === 'deals' ? <DealsTab data={deals.data} loading={deals.loading} error={deals.error} onRetry={deals.reload} /> : null}
-        {tab === 'payables' ? <PayablesTab data={payables.data} loading={payables.loading} error={payables.error} onRetry={payables.reload} canEdit={canEdit} onPay={(payable) => openDialog('payment', { payableId: payable.id })} /> : null}
+        {tab === 'deals' ? <DealsTab data={deals.data} loading={deals.loading} error={deals.error} onRetry={deals.reload} canEdit={canEdit} onEdit={(deal) => openDialog('edit-deal', { deal })} /> : null}
+        {tab === 'payables' ? <PayablesTab data={payables.data} loading={payables.loading} error={payables.error} onRetry={payables.reload} canEdit={canEdit} onPay={(payable) => openDialog('payment', { payableId: payable.id })} onEdit={(payable) => openDialog('edit-payable', { payable })} /> : null}
         {tab === 'works' ? <WorkProfitability rows={data.works} /> : null}
         {tab === 'monthly' ? <Monthly summary={data} /> : null}
       </section>
@@ -198,6 +207,8 @@ export default function MuhasebeScreen() {
       {dialog === 'payment' ? <PaymentDialog nodes={data.nodes} payables={payables.data?.payables ?? []} payablesLoading={payables.loading} payablesError={payables.error} onRetryPayables={payables.reload} initialPayableId={dialogPayableId} onClose={closeDialog} onSuccess={changed} /> : null}
       {dialog === 'deal' ? <DealDialog works={libraryWorks.data?.works ?? []} worksLoading={libraryWorks.loading} worksError={libraryWorks.error} onRetryWorks={libraryWorks.reload} services={catalog.data?.services ?? []} servicesLoading={catalog.loading} servicesError={catalog.error} onRetryServices={catalog.reload} onClose={closeDialog} onSuccess={changed} /> : null}
       {dialog === 'refund' ? <RefundDialog nodes={data.nodes} deals={deals.data?.deals ?? []} dealsLoading={deals.loading} dealsError={deals.error} onRetryDeals={deals.reload} onClose={closeDialog} onSuccess={changed} /> : null}
+      {dialog === 'edit-deal' && dialogDeal ? <EditDealDialog deal={dialogDeal} services={catalog.data?.services ?? []} servicesLoading={catalog.loading} servicesError={catalog.error} onRetryServices={catalog.reload} onClose={closeDialog} onSuccess={changed} /> : null}
+      {dialog === 'edit-payable' && dialogPayable ? <EditPayableDialog payable={dialogPayable} onClose={closeDialog} onSuccess={changed} /> : null}
       {dialog === 'add-node' && dialogNode ? <NodeDialog parent={dialogNode} onClose={closeDialog} onSuccess={changed} /> : null}
       {dialog === 'edit-node' && dialogNode ? <EditNodeDialog node={dialogNode} onClose={closeDialog} onSuccess={changed} /> : null}
       {dialog === 'reverse' && dialogMovement ? <ReverseDialog movement={dialogMovement} onClose={closeDialog} onSuccess={changed} /> : null}

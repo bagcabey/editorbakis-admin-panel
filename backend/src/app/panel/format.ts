@@ -3,8 +3,9 @@ import { GENRES, STAGES, type GenreCode, type Role, type StageCode } from './typ
 const ZONE = 'Europe/Istanbul';
 export const todayIso = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: ZONE }).format(new Date());
 const noon = (day: string): Date => new Date(`${day.slice(0, 10)}T12:00:00Z`);
-export const dayText = (day: string | null, withYear = false): string => day ? noon(day).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', ...(withYear ? { year: 'numeric' as const } : {}), timeZone: 'UTC' }) : 'Tarih yok';
-export const momentText = (iso: string): string => new Date(iso).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: ZONE });
+const valid = (date: Date): boolean => !Number.isNaN(date.getTime());
+export const dayText = (day: string | null | undefined, withYear = false): string => day && valid(noon(day)) ? noon(day).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', ...(withYear ? { year: 'numeric' as const } : {}), timeZone: 'UTC' }) : 'Tarih yok';
+export const momentText = (iso: string | null | undefined): string => iso && valid(new Date(iso)) ? new Date(iso).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: ZONE }) : 'Tarih yok';
 export const daysUntil = (day: string): number => Math.round((noon(day).getTime() - noon(todayIso()).getTime()) / 86_400_000);
 export const dueText = (day: string): string => {
   const left = daysUntil(day);

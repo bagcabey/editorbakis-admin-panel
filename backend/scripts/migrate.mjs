@@ -88,6 +88,8 @@ const migrationFiles = [
   '048_expertise.sql',
   '049_board.sql',
   '050_finance.sql',
+  '051_workshop_readers.sql',
+  '052_audit_readers.sql',
 ];
 const bootstrapMigrations = new Set([
   '001_core.sql',

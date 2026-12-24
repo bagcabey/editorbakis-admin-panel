@@ -8,9 +8,6 @@ import { Pool } from 'pg';
 import { sameOriginHeaders } from './helpers/csrf-test.mjs';
 
 const databaseUrl = process.env.EDITORBAKIS_DATABASE_URL ?? process.env.DATABASE_URL;
-const integrationOptions = databaseUrl
-  ? {}
-  : { skip: 'EDITORBAKIS_DATABASE_URL veya DATABASE_URL yok; UNKNOWN_FIELD regresyonu çalıştırılmadı' };
 const backendDirectory = fileURLToPath(new URL('..', import.meta.url));
 
 function tokenHash(token) {
@@ -33,7 +30,7 @@ async function json(response) {
   return response.json().catch(() => null);
 }
 
-test('QA regression: the editor workshop payload must not return UNKNOWN_FIELD', integrationOptions, async () => {
+test('QA regression: the admin panel workshop payload must not return UNKNOWN_FIELD', async () => {
   assert.ok(databaseUrl);
   const pool = new Pool({ connectionString: databaseUrl });
   const fixture = {
@@ -52,6 +49,7 @@ test('QA regression: the editor workshop payload must not return UNKNOWN_FIELD',
     firstSessionAt: '2032-04-05T10:00:00+03:00',
     weeks: 2,
     durationMinutes: 90,
+    serviceCodes: ['education.group_five'],
     location: 'Zoom',
     description: 'QA açıklaması',
   };
@@ -61,12 +59,12 @@ test('QA regression: the editor workshop payload must not return UNKNOWN_FIELD',
     await pool.query('insert into workspace (id, name) values ($1::uuid, $2)', [fixture.workspaceId, 'QA UNKNOWN_FIELD workspace']);
     await pool.query(
       `insert into app_user (id, external_subject, display_name, email, status)
-       values ($1::uuid, $2, 'QA Editör', $3, 'active')`,
+       values ($1::uuid, $2, 'QA Yönetici', $3, 'active')`,
       [fixture.userId, `qa-unknown-field:${fixture.userId}`, `qa-${fixture.userId}@example.test`],
     );
     await pool.query(
       `insert into workspace_membership (workspace_id, user_id, role)
-       values ($1::uuid, $2::uuid, 'editor')`,
+       values ($1::uuid, $2::uuid, 'admin')`,
       [fixture.workspaceId, fixture.userId],
     );
     await pool.query(
@@ -135,16 +133,19 @@ test('QA contract: an actually unknown workshop field is rejected once as UNKNOW
   );
 });
 
-test('QA regression contract: every workshop field emitted by the editor UI is accepted by the route allow-list', async () => {
+test('QA regression contract: every workshop field emitted by the new panel is accepted by the route allow-list', async () => {
   const [frontendSource, routeSource] = await Promise.all([
-    readFile(join(backendDirectory, 'src', 'app', 'workspace-app.tsx'), 'utf8'),
+    readFile(join(backendDirectory, 'src', 'app', 'panel', 'screens', 'atolyeler.tsx'), 'utf8'),
     readFile(join(backendDirectory, 'src', 'app', 'api', 'workshops', 'route.ts'), 'utf8'),
   ]);
-  assert.match(frontendSource, /api\('\/api\/workshops'/);
-  assert.match(frontendSource, /const payload: Record<string, unknown> = \{[^}]*title,[\s\S]*ageBand:[\s\S]*serviceCodes,[\s\S]*location, description, timezone\s*\}/s);
+  const createCall = frontendSource.match(/await api\(\s*['"]\/api\/workshops['"][\s\S]*?serviceCodes\s*\}\s*\);/s)?.[0] ?? '';
+  assert.notEqual(createCall, '', 'Yeni panel atölye oluşturma payloadı bulunamadı');
+  for (const field of ['title', 'kind', 'ageBand', 'location', 'description', 'startsOn', 'endsOn', 'timezone', 'capacity', 'firstSessionAt', 'weeks', 'durationMinutes', 'serviceCodes']) {
+    assert.match(createCall, new RegExp(`\\b${field}\\s*(?::|,|\\})`), `Yeni panel atölye payloadında alan eksik: ${field}`);
+  }
   const allowList = routeSource.match(/assertAllowedFields\(body,\s*\[([\s\S]*?)\]\)/)?.[1] ?? '';
   const routeFields = [...allowList.matchAll(/'([^']+)'/g)].map((match) => match[1]);
-  for (const field of ['title', 'kind', 'ageBand', 'serviceCodes', 'startsOn', 'capacity', 'timezone', 'firstSessionAt', 'weeks', 'durationMinutes', 'location', 'description']) {
+  for (const field of ['title', 'kind', 'ageBand', 'serviceCodes', 'startsOn', 'endsOn', 'capacity', 'timezone', 'firstSessionAt', 'weeks', 'durationMinutes', 'location', 'description']) {
     assert.ok(routeFields.includes(field), `Atölye alanı allow-list'te eksik: ${field}`);
   }
 });

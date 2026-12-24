@@ -94,7 +94,7 @@ export function MovementTab({
   );
 }
 
-export function DealsTab({ data, loading, error, onRetry }: { data: { deals: FinanceDeal[] } | null; loading: boolean; error: string; onRetry: () => void }) {
+export function DealsTab({ data, loading, error, onRetry, canEdit, onEdit }: { data: { deals: FinanceDeal[] } | null; loading: boolean; error: string; onRetry: () => void; canEdit: boolean; onEdit: (deal: FinanceDeal) => void }) {
   if (loading) return <Loadable loading error="" onRetry={onRetry} />;
   if (error) return <Loadable loading={false} error={error} onRetry={onRetry} />;
   if (!data?.deals.length) return <div className="finance-empty"><strong>Henüz anlaşma yok.</strong><p>İlk anlaşmayı eklediğinde taksit planı ve tahsilat durumu burada görünür.</p></div>;
@@ -107,6 +107,7 @@ export function DealsTab({ data, loading, error, onRetry }: { data: { deals: Fin
             <h3>{deal.clientName}</h3>
             <p>{deal.workTitle ?? deal.description} · {dayText(deal.agreedOn, true)}</p>
             <span className={`finance-status ${deal.status}`}>{DEAL_LABEL[deal.status]}</span>
+            {canEdit ? <button type="button" className="dg finance-edit" onClick={() => onEdit(deal)}>Anlaşmayı düzenle</button> : null}
           </div>
           <strong>{money(deal.receivedKurus)} / {money(deal.totalKurus)}</strong>
           <div className="finance-installments">
@@ -130,6 +131,7 @@ export function PayablesTab({
   onRetry,
   canEdit,
   onPay,
+  onEdit,
 }: {
   data: { canEdit: boolean; payables: FinancePayable[] } | null;
   loading: boolean;
@@ -137,6 +139,7 @@ export function PayablesTab({
   onRetry: () => void;
   canEdit: boolean;
   onPay: (payable: FinancePayable) => void;
+  onEdit: (payable: FinancePayable) => void;
 }) {
   if (loading) return <Loadable loading error="" onRetry={onRetry} />;
   if (error) return <Loadable loading={false} error={error} onRetry={onRetry} />;
@@ -149,7 +152,12 @@ export function PayablesTab({
           <div><strong>{payable.editorName}</strong><p>{payable.description}{payable.workTitle ? ` · ${payable.workTitle}` : ''}</p></div>
           <strong>{money(payable.paidKurus)} / {money(payable.amountKurus)}</strong>
           <span className={`finance-status ${payable.status}`}>{PAYABLE_LABEL[payable.status]}</span>
-          {canEdit && payable.status !== 'paid' && payable.status !== 'cancelled' ? <button type="button" className="dg ana" onClick={() => onPay(payable)}>Ödeme kaydet</button> : null}
+          {canEdit && payable.status !== 'paid' && payable.status !== 'cancelled' ? (
+            <div className="finance-payable-actions">
+              <button type="button" className="dg ana" onClick={() => onPay(payable)}>Ödeme kaydet</button>
+              <button type="button" className="dg" onClick={() => onEdit(payable)}>Düzenle</button>
+            </div>
+          ) : null}
         </article>
       ))}
     </div>
@@ -160,6 +168,7 @@ export function WorkProfitability({ rows }: { rows: FinanceWorkRow[] }) {
   if (!rows.length) return <div className="finance-empty"><strong>Henüz eser kârlılığı yok.</strong><p>Anlaşmalar ve giderler eserlerle ilişkilendirildikçe kârlılık burada hesaplanır.</p></div>;
   return (
     <div className="finance-table-wrap">
+      <p className="silik">Bu tablo seçili tarih aralığını değil, eserin tüm zamanlarını gösterir.</p>
       <table className="finance-table">
         <thead><tr><th>Eser</th><th className="para">Anlaşılan</th><th className="para">Alınan</th><th className="para">Editör maliyeti</th><th className="para">Diğer gider</th><th className="para">Kâr</th></tr></thead>
         <tbody>{rows.map((row) => <tr key={row.workId}><td>{row.title}</td><td className="para">{money(row.agreedKurus)}</td><td className="para">{money(row.receivedKurus)}</td><td className="para">{money(row.editorCostKurus)}</td><td className="para">{money(row.otherCostKurus)}</td><td className="para"><strong>{money(row.profitKurus)}</strong></td></tr>)}</tbody>

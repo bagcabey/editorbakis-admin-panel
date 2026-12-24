@@ -32,7 +32,7 @@ export async function GET(request: Request, context: Context) {
     const workId = requireUuid((await context.params).workId, 'WORK_ID_INVALID');
     const access = await query<{ can_manage: boolean; is_admin: boolean }>(
       `select "canManage" as can_manage,
-              eb_security.has_workspace_role($2::uuid, $3::uuid, array['admin'::workspace_role]) as is_admin
+              eb_security.has_workspace_role($2::uuid, $3::uuid, array['admin'::workspace_role, 'lead_editor'::workspace_role]) as is_admin
          from eb_security.workspace_work_summary
         where id = $1`,
       [workId, workspaceId, auth.userId],

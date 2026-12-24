@@ -20,6 +20,8 @@ export type DialogName =
   | 'distribute'
   | 'payment'
   | 'deal'
+  | 'edit-deal'
+  | 'edit-payable'
   | 'refund'
   | 'add-node'
   | 'edit-node'

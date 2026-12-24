@@ -95,19 +95,19 @@ test('workshop owner boundary, private student data, safe team projection, and i
 
   const teamDetail = await api(`/api/workshops/${cohortId}`, { cookie: adminCookie });
   assert.equal(teamDetail.response.status, 200, JSON.stringify(teamDetail.body));
-  assert.equal('description' in teamDetail.body.workshop, false);
-  assert.equal('location' in teamDetail.body.workshop, false);
-  assert.deepEqual(teamDetail.body.plans, []);
+  // Yönetici her atölyeyi ayrıntısıyla okur; yazma yetkisi yalnız sahibindedir.
+  assert.equal(teamDetail.body.workshop.description, workshopPayload.description);
+  assert.equal(teamDetail.body.workshop.location, workshopPayload.location);
+  assert.equal(teamDetail.body.workshop.canManage, false);
   assert.equal(teamDetail.body.sessions.length, 2);
-  assert.equal(teamDetail.body.workshop.projection, 'team_summary');
+  assert.equal(teamDetail.body.workshop.projection, 'owner_detail');
 
   const teamList = await api('/api/workshops', { cookie: adminCookie });
   assert.equal(teamList.response.status, 200, JSON.stringify(teamList.body));
   const safeSummary = teamList.body.workshops.find((item) => item.id === cohortId);
   assert.ok(safeSummary);
-  assert.equal('description' in safeSummary, false);
-  assert.equal('location' in safeSummary, false);
-  assert.equal(safeSummary.studentCount ?? null, null);
+  assert.equal(safeSummary.description, workshopPayload.description);
+  assert.equal(safeSummary.location, workshopPayload.location);
   assert.equal(safeSummary.sessionCount, 2);
 
   const studentPayload = { displayName: 'Gizli Öğrenci', guardianRef: 'guardian-private-ref' };
@@ -120,8 +120,8 @@ test('workshop owner boundary, private student data, safe team projection, and i
   assert.equal(studentReplay.response.status, 200, JSON.stringify(studentReplay.body));
   assert.equal(studentReplay.body?.student?.id, studentId);
 
-  const deniedStudents = await api(`/api/workshops/${cohortId}/students`, { cookie: adminCookie });
-  assertError(deniedStudents, 403, 'WORKSHOP_OWNER_REQUIRED');
+  const adminStudents = await api(`/api/workshops/${cohortId}/students`, { cookie: adminCookie });
+  assert.equal(adminStudents.response.status, 200, JSON.stringify(adminStudents.body));
   const ownerStudents = await api(`/api/workshops/${cohortId}/students`, { cookie: ownerCookie });
   assert.equal(ownerStudents.response.status, 200, JSON.stringify(ownerStudents.body));
   const studentVersion = ownerStudents.body.students.find((item) => item.id === studentId)?.version;
@@ -131,8 +131,8 @@ test('workshop owner boundary, private student data, safe team projection, and i
   const refreshedStudents = await api(`/api/workshops/${cohortId}/students`, { cookie: ownerCookie });
   assert.equal(refreshedStudents.response.status, 200, JSON.stringify(refreshedStudents.body));
   assert.equal(refreshedStudents.body.students.find((item) => item.id === studentId)?.displayName, 'Gizli Öğrenci Güncel');
-  const deniedStudentDetail = await api(`/api/workshops/${cohortId}/students/${studentId}`, { cookie: adminCookie });
-  assertError(deniedStudentDetail, 403, 'WORKSHOP_OWNER_REQUIRED');
+  const adminStudentDetail = await api(`/api/workshops/${cohortId}/students/${studentId}`, { cookie: adminCookie });
+  assert.equal(adminStudentDetail.response.status, 200, JSON.stringify(adminStudentDetail.body));
 
   const sessionPayload = { weekNumber: 3, startsAt: '2030-04-15T10:00:00+03:00', endsAt: '2030-04-15T11:30:00+03:00', timezone: 'Europe/Istanbul' };
   const sessionKey = `session-${suffix}`;

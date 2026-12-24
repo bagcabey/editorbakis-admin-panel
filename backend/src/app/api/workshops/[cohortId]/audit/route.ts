@@ -33,7 +33,7 @@ export async function GET(request: Request, context: Context) {
     const access = await query<{ can_manage: boolean }>(
       `select (
                 c.owner_id = $2::uuid
-                or eb_security.has_workspace_role($1::uuid, $2::uuid, array['admin'::workspace_role])
+                or eb_security.has_workspace_role($1::uuid, $2::uuid, array['admin'::workspace_role, 'lead_editor'::workspace_role])
               ) as can_manage
          from cohort c
         where c.id = $3::uuid and c.workspace_id = $1::uuid`,

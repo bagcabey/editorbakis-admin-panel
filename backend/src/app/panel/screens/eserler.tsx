@@ -5,6 +5,7 @@ import { api, errorText } from '../api.js';
 import { dayText, daysUntil, dueText, genreName, momentText, stageName } from '../format.js';
 import { Avatar, Badge, Cover, Dialog, Empty, Loadable, PageHead, useApi, usePanel } from '../ui.js';
 import { GENRES, type BoardTask, type BoardWork, type GenreCode, type StageCode, type StageStatus, type TaskStatus, type WorkDetailResponse, type WorkInput, type WorkMessage, type WorkPatch, type WorkRow, type WorksResponse } from '../types.js';
+import { IslemGecmisi } from './gecmis.js';
 import { GorevVerDialog } from './gorev-ver.js';
 import './eserler.css';
 
@@ -330,6 +331,7 @@ function WorkDetail({ workId }: { workId: string }) {
         </section>
       </div>
     </div>
+    <IslemGecmisi path={`/api/works/${detail.work.id}/audit`} />
     {editing ? <WorkDialog work={detail.work} onClose={() => setEditing(false)} onDone={() => { setEditing(false); detailApi.reload(); notify('Eser güncellendi'); }} /> : null}
     {assignment ? <WorkAssignment work={detail.work} {...(assignment.task ? { task: assignment.task } : {})} onClose={() => setAssignment(null)} onDone={() => { setAssignment(null); detailApi.reload(); notify('Görev güncellendi'); }} /> : null}
   </>;

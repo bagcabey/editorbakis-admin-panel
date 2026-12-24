@@ -13,7 +13,9 @@ test('works PATCH contract keeps the owner-only boundary and supports versioned 
   assert.match(source, /const operations = operationUpdatesFrom\(body\.operations\)/u);
   assert.match(source, /if \(operations !== undefined\) await writeOperationUpdates\(client, owner\.project_id, auth\.userId, operations\)/u);
   assert.match(source, /if \(work\.primaryEditorId !== auth\.userId\)/u);
-  assert.match(source, /if \(!row\.canManage\) throw new Error\('WORK_OWNER_REQUIRED'\)/u);
+  for (const method of ['PATCH', 'DELETE']) {
+    assert.match(source, new RegExp(`export async function ${method}\\([^)]*\\) \\{\\s*return withAuthenticatedRequest\\(request, async \\(auth, workspaceId\\) => \\{\\s*requireRole\\(auth, workspaceId, \\['admin'\\]\\);`, 'u'));
+  }
   assert.match(source, /where id = \$2::uuid and version = \$4/u);
   assert.match(source, /update editor_task/u);
   assert.match(source, /throw new Error\('VERSION_CONFLICT'\)/u);
