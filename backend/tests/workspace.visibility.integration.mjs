@@ -184,10 +184,10 @@ test('workspace visibility route keeps team summaries safe for owner and teammat
     assert.equal(ownerBody.team.find((member) => member.id === ids.owner).workshopCount, 1);
 
     const work = ownerBody.works.find((item) => item.id === ids.safeWork);
-    assert.equal(Object.hasOwn(work, 'authorDisplayName'), false);
+    assert.equal(work.authorDisplayName, 'PRIVATE_CLIENT_NAME');
     assert.equal(work.services[0].name, 'İzinli editoryal hizmet');
     assert.equal(ownerBody.services.some((service) => service.code.includes('visibility.sensitive.')), false);
-    assert.equal(JSON.stringify(ownerBody).includes('PRIVATE_CLIENT_NAME'), false);
+    assert.equal(JSON.stringify(ownerBody).includes('PRIVATE_CLIENT_NAME'), true);
     assert.equal(JSON.stringify(ownerBody).includes('TEAM_PRIVATE_COHORT_DESCRIPTION'), false);
 
     const ownWorkshop = ownerBody.workshops.find((item) => item.id === ids.ownerCohort);

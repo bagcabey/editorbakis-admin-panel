@@ -107,7 +107,7 @@ export async function PATCH(request: Request, routeContext: RouteContext) {
   const { authorId } = await routeContext.params;
   if (!UUID_PATTERN.test(authorId)) return Response.json({ error: 'AUTHOR_ID_INVALID' }, { status: 400 });
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
-    requireRole(context, workspaceId, ['admin', 'lead_editor']);
+    requireRole(context, workspaceId, ['admin']);
     const body = await readBody(request);
     assertAllowedFields(body, ['version', 'displayName', 'email', 'phone', 'privateNotes']);
     const expectedVersion = Number(requireVersion(body.version));
@@ -201,7 +201,7 @@ export async function DELETE(request: Request, routeContext: RouteContext) {
   const { authorId } = await routeContext.params;
   if (!UUID_PATTERN.test(authorId)) return Response.json({ error: 'AUTHOR_ID_INVALID' }, { status: 400 });
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
-    requireRole(context, workspaceId, ['admin', 'lead_editor']);
+    requireRole(context, workspaceId, ['admin']);
     const body = await readBody(request);
     assertAllowedFields(body, ['version']);
     const expectedVersion = Number(requireVersion(body.version));

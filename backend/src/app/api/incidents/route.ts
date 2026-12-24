@@ -1,4 +1,4 @@
-import { ApiError, correlationId, parseJson, withAuthenticatedRequest } from '../../../api-utils.js';
+import { ApiError, correlationId, parseJson, requireRole, withAuthenticatedRequest } from '../../../api-utils.js';
 import { withTransaction, query } from '../../../db.js';
 import {
   allowedFields,
@@ -75,6 +75,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
+    requireRole(context, workspaceId, ['admin', 'editor']);
     const body = await parseJson(request);
     allowedFields(body, ['title', 'summary', 'severity', 'status', 'containmentSummary', 'resolutionSummary', 'links', 'timeline', 'evidence']);
     const title = incidentTitle(body.title);

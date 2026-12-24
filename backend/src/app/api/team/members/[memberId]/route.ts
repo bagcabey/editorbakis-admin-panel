@@ -1,4 +1,4 @@
-import { correlationId, errorResponse, parseJson, requireRole, withAuthenticatedRequest } from '../../../../../api-utils.js';
+import { ApiError, correlationId, errorResponse, parseJson, requireRole, withAuthenticatedRequest } from '../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../db.js';
 import { assertAllowedFields } from '../../../workshops/_shared.js';
 import type { WorkspaceRole } from '../../../../../types.js';
@@ -56,6 +56,7 @@ export async function PATCH(request: Request, routeContext: { params: Promise<{ 
       const nextRole = body.role === undefined ? null : isManagedWorkspaceRole(body.role) ? body.role : null;
       const nextStatus = body.status === undefined ? null : statuses.includes(body.status as (typeof statuses)[number]) ? body.status as (typeof statuses)[number] : null;
       if (body.role !== undefined && !nextRole) return Response.json({ error: 'MEMBER_ROLE_INVALID' }, { status: 400 });
+      if (nextRole === 'admin') return Response.json({ error: 'ADMIN_ROLE_LOCKED' }, { status: 403 });
       if (body.status !== undefined && !nextStatus) return Response.json({ error: 'MEMBER_STATUS_INVALID' }, { status: 400 });
       if (!nextRole && !nextStatus && !customRoleReference.provided) return Response.json({ error: 'MEMBER_PATCH_EMPTY' }, { status: 400 });
       const actorRole = context.memberships.find((membership) => membership.workspaceId === workspaceId)?.role;
@@ -90,15 +91,11 @@ export async function PATCH(request: Request, routeContext: { params: Promise<{ 
         if (expectedVersion !== null && before.version !== expectedVersion) {
           throw new Error('MEMBER_VERSION_CONFLICT');
         }
-        if (before.role === 'admin' && nextRole && nextRole !== 'admin') {
-          const admins = await client.query<{ count: string }>(
-            `select count(*)::text as count from workspace_membership wm
-              join app_user au on au.id = wm.user_id
-             where wm.workspace_id = $1::uuid and wm.role = 'admin'::workspace_role and wm.membership_status = 'active'`,
-            [workspaceId],
-          );
-          if (Number(admins.rows[0]?.count ?? 0) <= 1) throw new Error('LAST_ADMIN_REQUIRED');
-        }
+        if (before.role === 'admin' && (
+          (nextRole !== null)
+          || (nextStatus !== null && nextStatus !== before.status)
+          || customRoleReference.provided
+        )) throw new ApiError('ADMIN_ROLE_LOCKED', 409);
         const role = nextRole ?? before.role;
         const status = nextStatus ?? before.status;
         const resolvedCustomRole = customRoleReference.provided
@@ -173,14 +170,7 @@ export async function DELETE(request: Request, routeContext: { params: Promise<{
         );
         const before = current.rows[0];
         if (!before) return null;
-        if (before.role === 'admin') {
-          const admins = await client.query<{ count: string }>(
-            `select count(*)::text as count from workspace_membership
-              where workspace_id = $1::uuid and role = 'admin'::workspace_role and membership_status = 'active'`,
-            [workspaceId],
-          );
-          if (Number(admins.rows[0]?.count ?? 0) <= 1) throw new Error('LAST_ADMIN_REQUIRED');
-        }
+        if (before.role === 'admin') throw new ApiError('ADMIN_ROLE_LOCKED', 409);
         await client.query(`delete from workspace_membership where workspace_id = $1::uuid and user_id = $2::uuid`, [workspaceId, memberId]);
         await client.query(
           `update auth_session set revoked_at = coalesce(revoked_at, now())

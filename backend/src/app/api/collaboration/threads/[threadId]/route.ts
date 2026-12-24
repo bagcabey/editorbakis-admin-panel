@@ -1,4 +1,4 @@
-import { ApiError, correlationId, errorResponse, parseJson, withAuthenticatedRequest } from '../../../../../api-utils.js';
+import { ApiError, correlationId, errorResponse, parseJson, requireRole, withAuthenticatedRequest } from '../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../db.js';
 import {
   assertAllowedFields,
@@ -15,6 +15,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request, routeContext: { params: Promise<{ threadId: string }> }) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
     try {
+      requireRole(context, workspaceId, ['admin', 'editor']);
       const threadId = requireUuid((await routeContext.params).threadId, 'THREAD_ID_INVALID');
       const result = await query<Record<string, unknown>>(
         `select t.id::text as id, t.kind, t.subject, t.status,

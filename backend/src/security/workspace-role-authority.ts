@@ -5,7 +5,7 @@ export const MANAGED_WORKSPACE_ROLES = ['editor', 'lead_editor', 'admin'] as con
 export type ManagedWorkspaceRole = (typeof MANAGED_WORKSPACE_ROLES)[number];
 
 export const WORKSPACE_ROLE_LABELS: Record<ManagedWorkspaceRole, string> = {
-  admin: 'CEO',
+  admin: 'Yönetici',
   lead_editor: 'Baş editör',
   editor: 'Editör',
 };
@@ -15,5 +15,5 @@ export function isManagedWorkspaceRole(value: unknown): value is ManagedWorkspac
 }
 
 export function mayAssignWorkspaceRole(actorRole: WorkspaceRole, targetRole: ManagedWorkspaceRole): boolean {
-  return actorRole === 'admin' && MANAGED_WORKSPACE_ROLES.includes(targetRole);
+  return actorRole === 'admin' && (targetRole === 'editor' || targetRole === 'lead_editor');
 }

@@ -80,7 +80,7 @@ async function cleanup(client, workspaceId, userIds) {
   }
 }
 
-test('works route creates catalog-backed owner chain and redacts shared metadata', integrationOptions, async () => {
+test('works route creates catalog-backed owner chain and shares the author display name', integrationOptions, async () => {
   assert.ok(databaseUrl, 'EDITORBAKIS_REQUIRE_POSTGRES_INTEGRATION=1 iken EDITORBAKIS_DATABASE_URL zorunludur');
   const pool = new Pool({ connectionString: databaseUrl });
   const client = await pool.connect();
@@ -201,7 +201,7 @@ test('works route creates catalog-backed owner chain and redacts shared metadata
     const teamDetail = await teamDetailResponse.json();
     assert.equal(teamDetail.work.canManage, false);
     assert.equal(teamDetail.work.title, 'Çalışma');
-    assert.equal(teamDetail.work.authorDisplayName, null);
+    assert.equal(teamDetail.work.authorDisplayName, 'Deniz Aras');
     assert.equal('operations' in teamDetail, false);
     assert.equal('progressNote' in teamDetail, false);
     assert.equal('blocker' in teamDetail, false);

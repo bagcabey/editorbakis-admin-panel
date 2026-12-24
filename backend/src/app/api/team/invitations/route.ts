@@ -10,8 +10,8 @@ import { parseCustomRoleReference, resolveActiveCustomRole } from '../../../../s
 
 export const dynamic = 'force-dynamic';
 
-export function assertInvitationRoleAllowed(context: AuthContext, workspaceId: string, role: 'editor' | 'lead_editor' | 'admin'): void {
-  if (role === 'admin') requireRole(context, workspaceId, ['admin']);
+export function assertInvitationRoleAllowed(context: AuthContext, workspaceId: string, role: 'editor' | 'lead_editor'): void {
+  requireRole(context, workspaceId, ['admin']);
 }
 
 /**
@@ -27,6 +27,12 @@ export function isInvitationDeliveryPersistenceError(error: unknown): boolean {
 }
 
 function invitationErrorResponse(error: unknown): Response {
+  if (error && typeof error === 'object' && (error as { code?: unknown }).code === '23505') {
+    const constraint = String((error as { constraint?: unknown }).constraint ?? '');
+    if (constraint === 'workspace_invitation_one_pending_lead_editor') {
+      return Response.json({ error: 'LEAD_EDITOR_SLOT_UNAVAILABLE' }, { status: 409 });
+    }
+  }
   if (isInvitationDeliveryPersistenceError(error)) {
     const code = (error as { code?: unknown }).code;
     console.error('Invitation delivery dependency unavailable', { code });
@@ -129,7 +135,8 @@ export async function GET(request: Request) {
       const status = url.searchParams.get('status');
       const allowedStatuses = new Set(['pending', 'accepted', 'cancelled', 'expired', 'failed', 'sent']);
       if (status && !allowedStatuses.has(status)) return Response.json({ error: 'INVITATION_STATUS_INVALID' }, { status: 400 });
-      const result = await query<Record<string, unknown>>(
+      const [result, slot] = await Promise.all([
+        query<Record<string, unknown>>(
         `select wi.id::text as id, wi.email, wi.role::text as role,
                 wi.custom_role_id::text as "customRoleId", cr.code as "customRoleCode", cr.label as "customRoleLabel",
                 wi.invited_by::text as "invitedBy", inviter.display_name as "inviterName",
@@ -155,8 +162,31 @@ export async function GET(request: Request) {
           order by wi.created_at desc
           limit $3`,
         [workspaceId, status, limit],
+        ),
+        query<{ occupied: boolean }>(
+          `select exists (
+             select 1
+               from workspace_membership wm
+              where wm.workspace_id = $1::uuid
+                and wm.role = 'lead_editor'::workspace_role
+                and wm.membership_status = 'active'
+           )
+           or exists (
+             select 1
+               from workspace_invitation wi
+              where wi.workspace_id = $1::uuid
+                and wi.role = 'lead_editor'::workspace_role
+                and wi.accepted_at is null
+                and wi.cancelled_at is null
+                and wi.expires_at > now()
+           ) as occupied`,
+          [workspaceId],
+        ),
+      ]);
+      return Response.json(
+        { invitations: result.rows.map(safeInvitation), leadEditorSlotOpen: slot.rows[0]?.occupied !== true },
+        { headers: { 'cache-control': 'no-store', vary: 'Cookie' } },
       );
-      return Response.json({ invitations: result.rows.map(safeInvitation) }, { headers: { 'cache-control': 'no-store' } });
     } catch (error) {
       return invitationErrorResponse(error);
     }

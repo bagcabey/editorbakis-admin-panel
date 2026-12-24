@@ -1,4 +1,4 @@
-import { ApiError, correlationId, parseJson, withAuthenticatedRequest } from '../../../../../api-utils.js';
+import { ApiError, correlationId, parseJson, requireRole, withAuthenticatedRequest } from '../../../../../api-utils.js';
 import { withTransaction } from '../../../../../db.js';
 import { allowedFields, expectedVersion, parseEvidenceEntries, requireIncident, requireUuid } from '../../_shared.js';
 
@@ -7,6 +7,7 @@ type Context = { params: Promise<{ incidentId: string }> };
 
 export async function POST(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    requireRole(auth, workspaceId, ['admin', 'editor']);
     const incidentId = requireUuid((await context.params).incidentId);
     const body = await parseJson(request);
     allowedFields(body, ['version', 'evidenceType', 'label', 'reference', 'sha256']);

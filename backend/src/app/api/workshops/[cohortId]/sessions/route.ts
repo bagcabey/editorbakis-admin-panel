@@ -1,4 +1,4 @@
-import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../api-utils.js';
+import { ApiError, parseJson, requireRole, withAuthenticatedRequest } from '../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../db.js';
 import { assertAllowedFields, assertWorkshopNotArchived, busyCalendarKinds, optionalUuid, requestId, requireIanaTimezone, requireUuid, requireWindow } from '../../_shared.js';
 import { loadWorkshopAccess } from '../../_lifecycle.js';
@@ -31,6 +31,7 @@ export async function GET(request: Request, context: Context) {
 
 export async function POST(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    requireRole(auth, workspaceId, ['admin', 'editor']);
     const cohortId = requireUuid((await context.params).cohortId, 'COHORT_ID_INVALID');
     const body = await parseJson(request);
     assertAllowedFields(body, ['id', 'weekNumber', 'startsAt', 'endsAt', 'timezone', 'recurrenceSeriesId']);

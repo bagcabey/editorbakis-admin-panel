@@ -1,4 +1,4 @@
-import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../api-utils.js';
+import { ApiError, parseJson, requireRole, withAuthenticatedRequest } from '../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../db.js';
 import { assertAllowedFields, assertSessionStatusTransition, busyCalendarKinds, requestId, requireIanaTimezone, requireUuid, requireVersion, requireWindow } from '../../_shared.js';
 import { loadWorkshopAccess } from '../../_lifecycle.js';
@@ -25,6 +25,7 @@ export async function GET(request: Request, context: Context) {
 
 export async function PATCH(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    requireRole(auth, workspaceId, ['admin', 'editor']);
     const sessionId = requireUuid((await context.params).sessionId, 'SESSION_ID_INVALID');
     const body = await parseJson(request);
     assertAllowedFields(body, ['startsAt', 'endsAt', 'timezone', 'scope', 'status', 'version']);
@@ -80,6 +81,7 @@ export async function PATCH(request: Request, context: Context) {
 
 export async function DELETE(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    requireRole(auth, workspaceId, ['admin', 'editor']);
     const sessionId = requireUuid((await context.params).sessionId, 'SESSION_ID_INVALID');
     const version = requireVersion(new URL(request.url).searchParams.get('version') ?? request.headers.get('if-match')?.replace(/^W\/?"|"$/g, ''));
     const result = await withTransaction(async (client) => {

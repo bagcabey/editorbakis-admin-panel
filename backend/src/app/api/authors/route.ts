@@ -70,7 +70,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
-    requireRole(context, workspaceId, ['admin', 'lead_editor']);
+    requireRole(context, workspaceId, ['admin']);
     const body = await readBody(request);
     assertAllowedFields(body, ['displayName', 'email', 'phone', 'privateNotes']);
     const displayName = requiredText(body.displayName, 160);

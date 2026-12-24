@@ -397,6 +397,9 @@ export async function registerWithInvitation(input: {
     );
     const invitationRow = invitation.rows[0];
     if (!invitationRow) throw authError('INVITATION_INVALID_OR_EXPIRED');
+    if (invitationRow.role !== 'editor' && invitationRow.role !== 'lead_editor') {
+      throw authError('INVITATION_ROLE_INVALID');
+    }
     if (invitationRow.custom_role_id && (!invitationRow.custom_role_active || !invitationRow.custom_role_code)) {
       throw authError('INVITATION_CUSTOM_ROLE_UNAVAILABLE');
     }
@@ -404,21 +407,6 @@ export async function registerWithInvitation(input: {
     const existing = await client.query('select id from app_user where lower(email) = $1 limit 1', [email]);
     if (existing.rows[0]) throw authError('EMAIL_ALREADY_EXISTS');
 
-    const user = await client.query<{ id: string }>(
-      `insert into app_user (external_subject, display_name, email, status, password_hash, password_updated_at)
-       values ($1, $2, $3, 'active', $4, now()) returning id::text`,
-      [`password:${email}`, displayName, email, passwordHash],
-    );
-    const userId = user.rows[0]!.id;
-    await client.query(
-      `insert into workspace_membership (workspace_id, user_id, role, custom_role_id)
-       values ($1::uuid, $2::uuid, $3::workspace_role, $4::uuid)`,
-      [invitationRow.workspace_id, userId, invitationRow.role, invitationRow.custom_role_id],
-    );
-    await client.query(
-      `insert into editor_profile (workspace_id, user_id, display_name, timezone) values ($1::uuid, $2::uuid, $3, 'Europe/Istanbul')`,
-      [invitationRow.workspace_id, userId, displayName],
-    );
     const accepted = await client.query(
       `update workspace_invitation
        set accepted_at = now()
@@ -427,6 +415,31 @@ export async function registerWithInvitation(input: {
       [invitationRow.id],
     );
     if (accepted.rowCount !== 1) throw authError('INVITATION_INVALID_OR_EXPIRED');
+
+    const user = await client.query<{ id: string }>(
+      `insert into app_user (external_subject, display_name, email, status, password_hash, password_updated_at)
+       values ($1, $2, $3, 'active', $4, now()) returning id::text`,
+      [`password:${email}`, displayName, email, passwordHash],
+    );
+    const userId = user.rows[0]!.id;
+    try {
+      await client.query(
+        `insert into workspace_membership (workspace_id, user_id, role, custom_role_id)
+         values ($1::uuid, $2::uuid, $3::workspace_role, $4::uuid)`,
+        [invitationRow.workspace_id, userId, invitationRow.role, invitationRow.custom_role_id],
+      );
+    } catch (error) {
+      const code = error && typeof error === 'object' ? (error as { code?: unknown }).code : undefined;
+      const constraint = error && typeof error === 'object' ? (error as { constraint?: unknown }).constraint : undefined;
+      if (code === '23505' && (constraint === 'workspace_membership_one_active_lead_editor' || constraint === 'workspace_invitation_one_pending_lead_editor')) {
+        throw authError('LEAD_EDITOR_SLOT_UNAVAILABLE');
+      }
+      throw error;
+    }
+    await client.query(
+      `insert into editor_profile (workspace_id, user_id, display_name, timezone) values ($1::uuid, $2::uuid, $3, 'Europe/Istanbul')`,
+      [invitationRow.workspace_id, userId, displayName],
+    );
     return { userId, workspaceId: invitationRow.workspace_id, role: invitationRow.role, customRoleId: invitationRow.custom_role_id };
   });
 }
@@ -484,6 +497,7 @@ function authStatus(code: string): number {
   if (code === 'BOOTSTRAP_ALREADY_COMPLETE' || code === 'EMAIL_ALREADY_EXISTS') return 409;
   if (code === 'INVITATION_INVALID_OR_EXPIRED') return 410;
   if (code === 'INVITATION_CUSTOM_ROLE_UNAVAILABLE') return 410;
+  if (code === 'LEAD_EDITOR_SLOT_UNAVAILABLE') return 409;
   if (code === 'INVALID_CREDENTIALS') return 401;
   if (code === 'INVALID_BOOTSTRAP_INPUT' || code === 'PASSWORD_POLICY_INVALID' || code === 'INVALID_DISPLAY_NAME' || code === 'REGISTRATION_INPUT_INVALID' || code === 'INVALID_REQUEST_BODY') return 400;
   if (code === 'SESSION_TOKEN_INVALID' || code === 'INTERNAL_ERROR') return 500;

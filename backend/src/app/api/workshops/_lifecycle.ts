@@ -82,6 +82,11 @@ export async function requireWorkshopOwner(
   workspaceId: string,
   userId: string,
 ): Promise<WorkshopAccess> {
+  const writer = await runQuery<{ allowed: boolean }>(db,
+    `select eb_security.can_write_shared($1::uuid, $2::uuid) as allowed`,
+    [workspaceId, userId],
+  );
+  if (writer.rows[0]?.allowed !== true) throw new ApiError('INSUFFICIENT_ROLE', 403);
   const access = await loadWorkshopAccess(db, cohortId, workspaceId, userId);
   if (!access) throw new ApiError('WORKSHOP_NOT_FOUND', 404);
   if (!access.isOwner) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
@@ -107,6 +112,11 @@ export async function requireWorkshopWrite(
   workspaceId: string,
   userId: string,
 ): Promise<WorkshopAccess> {
+  const writer = await runQuery<{ allowed: boolean }>(db,
+    `select eb_security.can_write_shared($1::uuid, $2::uuid) as allowed`,
+    [workspaceId, userId],
+  );
+  if (writer.rows[0]?.allowed !== true) throw new ApiError('INSUFFICIENT_ROLE', 403);
   const access = await loadWorkshopAccess(db, cohortId, workspaceId, userId);
   if (!access) throw new ApiError('WORKSHOP_NOT_FOUND', 404);
   if (!access.isOwner && !access.grantWrite) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);

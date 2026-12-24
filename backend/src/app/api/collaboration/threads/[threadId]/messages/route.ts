@@ -1,4 +1,4 @@
-import { ApiError, correlationId, errorResponse, parseJson, withAuthenticatedRequest } from '../../../../../../api-utils.js';
+import { ApiError, correlationId, errorResponse, parseJson, requireRole, withAuthenticatedRequest } from '../../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../../db.js';
 import {
   assertAllowedFields,
@@ -22,6 +22,7 @@ async function assertThreadMember(workspaceId: string, userId: string, threadId:
 export async function GET(request: Request, routeContext: { params: Promise<{ threadId: string }> }) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
     try {
+      requireRole(context, workspaceId, ['admin', 'editor']);
       const threadId = requireUuid((await routeContext.params).threadId, 'THREAD_ID_INVALID');
       await assertThreadMember(workspaceId, context.userId, threadId);
       const url = new URL(request.url);

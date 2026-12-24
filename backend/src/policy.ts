@@ -30,8 +30,8 @@ export function decideEditorTaskRead(session: Session, task: EditorTaskRecord): 
     };
   }
 
-  const isOwner = task.assigneeId === session.userId || task.projectOwnerId === session.userId;
-  if (isOwner) {
+  const isAssignee = task.assigneeId === session.userId;
+  if (isAssignee) {
     return {
       allowed: true,
       reasonCode: 'TASK_OWNER',
@@ -41,22 +41,12 @@ export function decideEditorTaskRead(session: Session, task: EditorTaskRecord): 
     };
   }
 
-  if (membership.role === 'lead_editor' || membership.role === 'admin') {
-    return {
-      allowed: true,
-      reasonCode: 'TEAM_SUMMARY',
-      visibleFields: summaryFields,
-      redaction: 'team_summary',
-      auditRequired: false,
-    };
-  }
-
   return {
-    allowed: false,
-    reasonCode: 'TASK_OWNER_REQUIRED',
-    visibleFields: [],
-    redaction: 'safe_denial',
-    auditRequired: true,
+    allowed: true,
+    reasonCode: 'TEAM_SUMMARY',
+    visibleFields: summaryFields,
+    redaction: 'team_summary',
+    auditRequired: false,
   };
 }
 
@@ -72,7 +62,7 @@ export function decideEditorTaskUpdate(session: Session, task: EditorTaskRecord)
     };
   }
 
-  if (task.assigneeId !== session.userId) {
+  if (task.assigneeId !== session.userId && membership.role !== 'admin') {
     return {
       allowed: false,
       reasonCode: 'TASK_ASSIGNEE_REQUIRED',
@@ -84,7 +74,7 @@ export function decideEditorTaskUpdate(session: Session, task: EditorTaskRecord)
 
   return {
     allowed: true,
-    reasonCode: 'TASK_ASSIGNEE',
+    reasonCode: membership.role === 'admin' ? 'WORKSPACE_ADMIN' : 'TASK_ASSIGNEE',
     visibleFields: ownerFields,
     redaction: 'none',
     auditRequired: true,

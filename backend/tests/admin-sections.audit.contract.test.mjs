@@ -69,7 +69,7 @@ test('İşler, Ekip, Profilim ve Ayarlar frontend sözleşmeleri route sınırla
   assert.match(memberRoute, /requireRole\(context, workspaceId, \['admin'\]\)/);
   assert.match(memberRoute, /SELF_MEMBER_CHANGE_NOT_ALLOWED/);
   assert.match(memberRoute, /SELF_MEMBER_REMOVE_NOT_ALLOWED/);
-  assert.match(memberRoute, /LAST_ADMIN_REQUIRED/);
+  assert.match(memberRoute, /ADMIN_ROLE_LOCKED/);
   assert.match(team, /await refresh\(\)/, 'davet sonrası ekip state yenilenmiyor');
 
   const profilePayload = payloadKeys(profile, /JSON\.stringify\(\{([^}]*)\}\)/).sort();
@@ -88,10 +88,11 @@ test('İşler, Ekip, Profilim ve Ayarlar frontend sözleşmeleri route sınırla
 });
 
 test('ortak admin görünümü özel iş/takvim/atölye ayrıntılarını projeksiyon seviyesinde sınırlar', async () => {
-  const [frontend, workspaceRoute, sql, worksDetailRoute, calendarDetailRoute] = await Promise.all([
+  const [frontend, workspaceRoute, sql, roleLockMigration, worksDetailRoute, calendarDetailRoute] = await Promise.all([
     readFile(appPath, 'utf8'),
     readFile(apiPath('workspace', 'route.ts'), 'utf8'),
     readFile(join(backendDirectory, '004_identity_profiles.sql'), 'utf8'),
+    readFile(join(backendDirectory, '047_role_lock.sql'), 'utf8'),
     readFile(apiPath('works', '[workId]', 'route.ts'), 'utf8'),
     readFile(apiPath('calendar', '[eventId]', 'route.ts'), 'utf8'),
   ]);
@@ -104,14 +105,15 @@ test('ortak admin görünümü özel iş/takvim/atölye ayrıntılarını projek
   assert.match(workspaceRoute, /from eb_security\.workspace_calendar_summary/);
   assert.match(workspaceRoute, /from eb_security\.workspace_workshop_summary/);
   assert.match(workspaceRoute, /row\.ownerId === context\.userId/);
-  assert.match(workspaceRoute, /work\.canManage/);
+  assert.match(workspaceRoute, /"authorDisplayName"/);
+  assert.match(workspaceRoute, /"canManage"/);
   assert.match(worksDetailRoute, /if \(canManage\)/, 'iş operasyonları owner kontrolü olmadan dönüyor');
   assert.match(worksDetailRoute, /WORK_OWNER_REQUIRED/);
   assert.match(calendarDetailRoute, /CALENDAR_OWNER_REQUIRED/);
   assert.match(calendarDetailRoute, /workspace_calendar_projection/);
 
   assert.match(sql, /case when p\.primary_editor_id = eb_security\.request_user_id\(\) then w\.title else 'Çalışma' end as title/);
-  assert.match(sql, /case when p\.primary_editor_id = eb_security\.request_user_id\(\) then w\.author_display_name else null end/);
+  assert.match(roleLockMigration, /w\.author_display_name as "authorDisplayName"/);
   assert.match(sql, /case when p\.primary_editor_id = eb_security\.request_user_id\(\) then p\.primary_editor_id::text else null end/);
   assert.match(sql, /case when ce\.owner_id = eb_security\.request_user_id\(\) then ce\.description else null end as description/);
   assert.match(sql, /ce\.owner_id = eb_security\.request_user_id\(\) or ce\.visibility in \('team_summary', 'workspace'\)/);

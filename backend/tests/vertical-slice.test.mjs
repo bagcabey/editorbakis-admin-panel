@@ -90,7 +90,7 @@ test('lead editor GET receives team summary without private fields', async () =>
   assert.equal('blocker' in body.data, false);
 });
 
-test('ordinary editor GET cannot inspect another editor task', async () => {
+test('ordinary editor GET receives the shared task summary without private fields', async () => {
   const repository = new MemoryEditorTaskRepository();
   repository.tasks.set('task-1', task({ progressNote: 'Özel ilerleme notu' }));
   const response = await handleGetEditorTask(
@@ -99,10 +99,11 @@ test('ordinary editor GET cannot inspect another editor task', async () => {
     deps(repository, zeynep),
   );
 
-  assert.equal(response.status, 404);
-  assert.deepEqual(await response.json(), { error: 'NOT_FOUND' });
-  assert.equal(repository.auditEvents.at(-1).action, 'editor_task.read.denied');
-  assert.equal(repository.auditEvents.at(-1).allowed, false);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(Object.keys(body.data).sort(), ['id', 'progress', 'projectId', 'status', 'version'].sort());
+  assert.equal('progressNote' in body.data, false);
+  assert.equal('blocker' in body.data, false);
 });
 
 test('another editor gets safe 404 and denial audit; no data leak', async () => {
