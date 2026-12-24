@@ -84,6 +84,7 @@ const migrationFiles = [
   '044_custom_role_announcement_creator_read.sql',
   '045_membership_admin_read_policy.sql',
   '046_collaboration_thread_rls_fix.sql',
+  '048_expertise.sql',
 ];
 const bootstrapMigrations = new Set([
   '001_core.sql',
