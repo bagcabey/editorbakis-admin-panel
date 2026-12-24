@@ -1,5 +1,5 @@
-import WorkspaceApp from './workspace-app.js';
+import PanelApp from './panel/panel-app.js';
 
 export default function Page() {
-  return <WorkspaceApp />;
+  return <PanelApp />;
 }

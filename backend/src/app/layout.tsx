@@ -1,6 +1,10 @@
 import type { ReactNode } from 'react';
 import type { Metadata } from 'next';
-import './globals.css';
+import { Hanken_Grotesk, Literata } from 'next/font/google';
+import './panel/panel.css';
+
+const govde = Hanken_Grotesk({ subsets: ['latin', 'latin-ext'], variable: '--font-govde', display: 'swap' });
+const kitap = Literata({ subsets: ['latin', 'latin-ext'], weight: '600', variable: '--font-kitap', display: 'swap' });
 
 const themeInitScript = `(() => {
   try {
@@ -17,13 +21,13 @@ const themeInitScript = `(() => {
 })();`;
 
 export const metadata: Metadata = {
-  title: 'Editör Bakış Admin Paneli',
+  title: 'Editör Bakış Panel',
   description: 'Editör Bakış ekibinin atölye, işler ve ortak çalışma süreçlerini yönettiği çalışma alanı.',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="tr" suppressHydrationWarning>
+    <html lang="tr" className={`${govde.variable} ${kitap.variable}`} suppressHydrationWarning>
       <head>
         <script id="theme-init" dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>

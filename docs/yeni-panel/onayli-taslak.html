@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Editör Bakış paneli, yeni tasarım taslağı</title>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=Literata:opsz,wght@7..72,600&display=swap" rel="stylesheet">
+<style>
+:root{--masa:#dfe6eb;--sutun:#ccd6dd;--kagit:#fff;--cizgi:#bac7cf;--murekkep:#132630;--kursun:#4a5b65;--mavi:#1b55a8;--mavi-koyu:#134183;--mavi-acik:#e2ecf9;--kirmizi:#bd2b27;--kirmizi-acik:#fbe4e2;--yesil:#1d6a47;--yesil-acik:#dcf0e5;--sari-acik:#fdeec4;--sari:#6e4c00}
+*{box-sizing:border-box}
+body{margin:0;background:var(--masa);color:var(--murekkep);font:400 16px/1.45 "Hanken Grotesk",system-ui,sans-serif}
+h1,h2,h3,p,ul,ol{margin:0;padding:0}ul,ol{list-style:none}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--mavi);outline-offset:2px}#m:focus{outline:0}
+.kabuk{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:calc(100vh - 60px)}
+/* yan menü */
+.yan{background:var(--murekkep);color:#fff;padding:22px 14px;display:flex;flex-direction:column;position:sticky;top:60px;height:calc(100vh - 60px)}
+.marka{font:600 21px/1.2 Literata,serif;padding:0 12px 24px}
+.menu{display:grid;gap:4px}
+.menu button{display:flex;align-items:center;gap:12px;min-height:50px;padding:0 12px;border:0;border-radius:8px;background:none;color:#d3dee4;font-weight:600;text-align:left}
+.menu button:hover{background:#213a47}.menu button[aria-current]{background:#fff;color:var(--murekkep)}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.rol{margin-top:auto;border-top:1px solid #2f4854;padding-top:16px;display:grid;gap:10px}
+.rol p{padding:0 12px;color:#d3dee4}.rol b{color:#fff;display:block}
+.oniz{position:sticky;top:0;z-index:6;min-height:60px;background:#fdeec4;color:#4d3600;padding:8px 20px;display:flex;gap:8px 18px;align-items:center;flex-wrap:wrap;font-weight:600}.onb{display:flex;gap:6px;flex-wrap:wrap}.onb button{min-height:44px;border:1.5px solid #b08a2c;border-radius:8px;background:#fff;padding:0 14px;font-weight:700}.onb [aria-pressed=true]{background:#4d3600;border-color:#4d3600;color:#fff}
+/* sayfa */
+main{padding:26px 30px 60px;min-width:0}
+.bas{display:flex;gap:16px 24px;align-items:center;flex-wrap:wrap;margin-bottom:22px}
+.bas>div:first-child{flex:1 1 340px}
+h1{font-size:30px;line-height:1.2;font-weight:700;letter-spacing:-.01em}h2{font-size:19px;font-weight:700}h3{font-size:17px;font-weight:700}
+.bas p,.silik{color:var(--kursun)}
+.dgl{display:flex;gap:10px;flex-wrap:wrap}
+.dg{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 18px;border-radius:8px;border:1.5px solid var(--cizgi);background:#fff;font-weight:700}
+.dg:hover{border-color:var(--mavi);color:var(--mavi)}
+.dg.ana{background:var(--mavi);border-color:var(--mavi);color:#fff}.dg.ana:hover{background:var(--mavi-koyu)}
+.dg[aria-disabled=true]{background:#c6d1d8;border-color:#c6d1d8;color:#4a5b65;cursor:not-allowed}
+.dg.tam{width:100%}
+/* kapak ve kişi */
+.kapak{width:50px;height:72px;border-radius:2px 5px 5px 2px;background:var(--k);color:#fff;flex:none;display:flex;align-items:flex-end;padding:6px 5px 6px 10px;font:600 21px/1 Literata,serif;box-shadow:inset 5px 0 0 rgba(0,0,0,.22)}
+.kapak.b{width:104px;height:150px;font-size:42px;padding:12px 10px 12px 20px;box-shadow:inset 10px 0 0 rgba(0,0,0,.22)}
+.av{width:40px;height:40px;border-radius:50%;background:var(--k);color:#fff;font-weight:700;display:grid;place-items:center;flex:none}
+/* pano */
+.pano{display:grid;grid-template-columns:repeat(var(--n),minmax(200px,1fr));gap:14px;overflow-x:auto;padding-bottom:8px;align-items:stretch}
+.sut{background:var(--sutun);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;min-height:calc(100vh - 262px);border:2px dashed transparent}
+.sut.ustunde{border-color:var(--mavi);background:var(--mavi-acik)}
+.sbas{display:flex;gap:10px;align-items:center;min-height:46px}.sbas div>span{display:block;color:#33444e;font-size:15px}
+.kart{background:var(--kagit);border-radius:9px;padding:12px;display:grid;gap:11px;border:1.5px solid #fff}
+.kart[draggable=true]{cursor:grab}.kart:hover{border-color:var(--mavi)}.kart.suruk{opacity:.45}
+.kust{display:flex;gap:12px;min-width:0}.kust>div{min-width:0}
+.ad{border:0;background:none;padding:0;text-align:left;font-weight:700;font-size:17px;line-height:1.25;overflow-wrap:anywhere;min-height:28px}.ad:hover{color:var(--mavi);text-decoration:underline}
+.rz{display:inline-block;border-radius:5px;padding:3px 8px;font-weight:600;font-size:15px;background:#e9eef1}
+.rz.gec{background:var(--kirmizi-acik);color:#98201d}.rz.tes{background:var(--yesil-acik);color:#14573a}.rz.yok{background:var(--sari-acik);color:var(--sari)}
+.rzl{display:flex;gap:6px;flex-wrap:wrap}
+.arti{min-height:48px;border:1.5px dashed #738792;border-radius:9px;background:none;font-weight:700;color:#24404f}.arti:hover{background:#fff;border-color:var(--mavi);color:var(--mavi)}
+/* tablo */
+.kutu{background:#fff;border-radius:12px;padding:20px}
+.arac{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+input,select,textarea{border:1.5px solid #8b9ca6;border-radius:8px;min-height:46px;padding:9px 12px;background:#fff;width:100%}
+.arac input{flex:1 1 260px;width:auto}
+.sec{display:flex;background:#fff;border:1.5px solid #8b9ca6;border-radius:8px;overflow:hidden}.sec button{border:0;background:none;min-height:44px;padding:0 15px;font-weight:600}.sec [aria-pressed=true]{background:var(--murekkep);color:#fff}
+.liste{display:grid;gap:8px}
+.str{background:#fff;border:1.5px solid #fff;border-radius:10px;padding:12px 16px;display:grid;grid-template-columns:minmax(230px,1.6fr) minmax(170px,1fr) minmax(200px,1.1fr) 160px;gap:18px;align-items:center}.str:hover{border-color:var(--mavi)}
+.psat{display:flex;gap:12px 20px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--masa);padding:14px 0 6px}
+.kim{display:flex;gap:10px;align-items:center}
+/* eser */
+.geri{border:0;background:none;font-weight:700;min-height:44px;padding:0;color:var(--mavi);margin-bottom:6px}
+.eser{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}.eser>div{display:grid;gap:16px}
+.tanit{display:flex;gap:22px;align-items:center}
+.yol{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
+.yol li{border-radius:8px;background:#edf1f4;padding:12px;font-weight:700}.yol span{display:block;font-weight:500;font-size:15px}
+.yol .ok{background:var(--yesil-acik);color:#14573a}.yol .simdi{background:var(--mavi);color:#fff}
+.isk{display:flex;gap:14px 20px;align-items:center;flex-wrap:wrap;margin-top:14px}.isk>.kim{flex:1 1 220px}
+.msj{display:grid;gap:10px;margin:14px 0}.msj li{background:#edf1f4;border-radius:4px 12px 12px 12px;padding:10px 14px;max-width:88%;overflow-wrap:anywhere}.msj .ben{background:var(--mavi-acik);justify-self:end;border-radius:12px 4px 12px 12px}.msj b{display:block;font-size:15px}
+.yaz{display:flex;gap:8px}.yaz input{flex:1;min-width:0}
+dl{margin:12px 0 0;display:grid;grid-template-columns:96px 1fr;gap:9px}dt{color:var(--kursun)}dd{margin:0;font-weight:600}
+/* takvim */
+.ay{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.ay>b{padding:4px 8px}
+.gun{background:#fff;border:1.5px solid #fff;border-radius:9px;min-height:122px;padding:8px;display:flex;flex-direction:column;gap:5px;min-width:0}.gun:hover{border-color:var(--mavi)}.gun.dis{background:#edf1f4;border-color:#edf1f4}.gun.bugun{border-color:var(--kirmizi)}
+.gs{display:flex;justify-content:space-between;align-items:center;font-weight:700;min-height:32px}.gun.bugun .gs>span{background:var(--kirmizi);color:#fff;border-radius:6px;padding:2px 8px}
+.gs button{border:0;background:#e9eef1;border-radius:7px;width:44px;height:32px;font-weight:700;font-size:20px;line-height:1}.gs button:hover{background:var(--mavi);color:#fff}
+.ol{border:0;border-radius:6px;background:color-mix(in srgb,var(--k) 15%,#fff);box-shadow:inset 4px 0 0 var(--k);text-align:left;padding:6px 8px 6px 12px;font-size:15px;line-height:1.25;font-weight:600;overflow-wrap:anywhere;width:100%}.ol:hover{text-decoration:underline}
+/* kartlı ızgara */
+.izg{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:16px}.izg .kutu{display:grid;gap:16px;align-content:start}
+.dolu{height:12px;border-radius:6px;background:#dbe2e7;overflow:hidden}.dolu i{display:block;height:100%;background:var(--mavi)}
+.elde{display:grid;gap:8px}.elde button{display:flex;justify-content:space-between;gap:12px;align-items:center;width:100%;min-height:46px;border:0;border-radius:8px;background:#edf1f4;padding:6px 12px;text-align:left;font-weight:600}.elde button:hover{background:var(--mavi-acik)}
+@media(pointer:coarse){.gs button{height:44px}.ol{min-height:44px}.ad{min-height:44px}}
+/* pencere */
+dialog{border:0;border-radius:14px;padding:0;width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - 32px);color:inherit;overflow:auto}dialog.genis{width:min(1120px,calc(100vw - 32px))}dialog::backdrop{background:rgba(10,25,33,.62)}
+.pb{display:flex;justify-content:space-between;align-items:center;padding:18px 24px 6px}.pb h2{font-size:24px}.pb button{border:0;background:#e9eef1;border-radius:8px;min-height:44px;padding:0 16px;font-weight:700}
+.pg{padding:12px 24px 20px;display:grid;gap:16px}.pg label{font-weight:700;display:grid;gap:6px}
+.pa{position:sticky;bottom:0;background:var(--masa);padding:16px 24px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}.pa p{flex:1 1 300px;font-size:18px;font-weight:600}
+.uc{padding:12px 24px 24px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+fieldset{border:0;padding:0;margin:0;display:grid;gap:8px;align-content:start;min-width:0}legend{font-weight:700;font-size:18px;padding:0 0 10px}
+.sc{display:flex!important;gap:12px!important;align-items:center;border:1.5px solid #a9b8c1;border-radius:9px;padding:9px 12px;cursor:pointer;min-height:58px;font-weight:600}.sc:hover{border-color:var(--mavi)}.sc:has(:checked){border-color:var(--mavi);background:var(--mavi-acik);box-shadow:inset 0 0 0 1.5px var(--mavi)}.sc:has(:focus-visible){outline:3px solid var(--mavi);outline-offset:2px}
+.sc input{width:20px;height:20px;min-height:0;accent-color:var(--mavi);flex:none;margin:0}.sc small{display:block;font-size:15px;font-weight:400;color:var(--kursun)}.sc .kapak{width:32px;height:44px;font-size:15px;padding:4px 3px 4px 8px}.kisa{min-height:48px}
+.kay{max-height:400px;overflow:auto;display:grid;gap:8px;padding:3px}
+#bildirim{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--murekkep);color:#fff;border-radius:10px;padding:10px 12px 10px 20px;display:flex;gap:16px;align-items:center;font-weight:600;z-index:9;max-width:calc(100vw - 24px)}#bildirim[hidden]{display:none}#bildirim button{border:0;border-radius:7px;min-height:44px;padding:0 14px;background:#fff;color:var(--murekkep);font-weight:700;flex:none}
+.bos{padding:20px 12px;text-align:center;color:#33444e}
+@media(min-width:1800px){body{font-size:18px}.kabuk{grid-template-columns:270px minmax(0,1fr)}main{padding:34px 44px 70px}h1{font-size:36px}.ad{font-size:19px}.rz,.sbas div>span,.ol,.yol span{font-size:16px}.pano{gap:18px}.kart{padding:16px}.kapak:not(.b){width:60px;height:86px}.gun{min-height:160px}.eser{grid-template-columns:minmax(0,1fr) 520px}dialog.genis{width:1280px}}
+@media(max-width:1080px){.eser{grid-template-columns:1fr}.str{grid-template-columns:1fr 1fr}}
+@media(max-width:760px){.kabuk{display:block}.yan{height:auto;top:0;padding:10px 16px;flex-direction:row;align-items:center;z-index:5}.marka{padding:0;flex:1}.rol{margin:0;border:0;padding:0}.rol p{padding:0;text-align:right;font-size:15px}.oniz{position:static;padding:8px 16px}.onb{width:100%}.onb button{flex:1;padding:0 6px}
+.menu{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--murekkep);display:flex;gap:2px;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}.menu button{flex:1;flex-direction:column;gap:2px;font-size:13px;padding:6px 2px;justify-content:center;min-height:56px}
+main{padding:20px 16px 110px}h1{font-size:26px}.bas .dgl{width:100%}.bas .dg{flex:1 1 auto}.pano{display:flex;flex-direction:column}.sut{min-height:0}.surukle{display:none}
+.str{grid-template-columns:1fr;gap:12px}.sec{width:100%}.sec button{flex:1;padding:0 6px}.tanit{align-items:flex-start;gap:16px}.kapak.b{width:76px;height:110px;font-size:30px}.yol{grid-template-columns:1fr 1fr}.izg{grid-template-columns:1fr}
+.ay{grid-template-columns:1fr}.ay>b,.gun.dis,.gun.tenha{display:none}.gun{min-height:0}.gs button{height:44px}.ol{min-height:44px}
+.uc{grid-template-columns:1fr;padding:12px 16px 20px}.kay{max-height:none}.pb,.pg,.pa{padding-left:16px;padding-right:16px}.pa .dg{width:100%}.pa p{flex-basis:100%;font-size:16px}#bildirim{bottom:88px;width:calc(100vw - 24px);justify-content:space-between}.ad{min-height:44px}.geri{min-height:48px}}
+</style></head><body>
+<div class="oniz"><p>Yalnız taslakta var, gerçek panelde yok. Kimin ekranına bakıyorsun?</p><div class="onb"></div></div>
+<div class="kabuk"><header class="yan"><div class="marka">Editör Bakış</div><nav class="menu" aria-label="Ana menü"></nav><div class="rol"></div></header><main id="m" tabindex="-1"></main></div>
+<dialog id="p" aria-labelledby="pbas"></dialog><div id="bildirim" role="status" hidden></div>
+<script>
+const $=s=>document.querySelector(s),BUGUN='2026-12-25',ISLER=['İlk okuma','Editörlük','Redaksiyon','Son okuma'];
+const h=t=>String(t??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const D=t=>new Date(t+'T12:00'),iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+const gun=t=>D(t).toLocaleDateString('tr-TR',{day:'numeric',month:'long'}),fark=t=>Math.round((D(t)-D(BUGUN))/864e5);
+const KISI={d:{ad:'Defne Uysal',k:'#7a3f74'},s:{ad:'Selin Aras',k:'#0f6b70'},m:{ad:'Mert Kaya',k:'#94501a'},e:{ad:'Ece Tunç',k:'#3f5a9c'}};
+let V={eser:[
+{id:1,ad:'Annemin Defteri',yazar:'Hale Yurt',tur:'Anı, 212 sayfa',k:'#a23b4a',kisi:null,is:null,tarih:null,durum:'bos',biten:[],msj:[]},
+{id:2,ad:'Kış Bahçesi',yazar:'Orhan Tekin',tur:'Şiir, 96 sayfa',k:'#37687d',kisi:null,is:null,tarih:null,durum:'bos',biten:['İlk okuma'],msj:[]},
+{id:3,ad:'Tuz Yolu',yazar:'Kerem Dağlı',tur:'Roman, 340 sayfa',k:'#8a5a12',kisi:'m',is:'Editörlük',tarih:'2026-12-22',durum:'basladi',biten:['İlk okuma'],msj:[{k:'m',t:'Son üç bölüm kaldı.'}]},
+{id:4,ad:'Kuyudaki Saat',yazar:'Leyla Sönmez',tur:'Roman, 288 sayfa',k:'#2f4a3c',kisi:'d',is:'Son okuma',tarih:'2026-12-26',durum:'teslim',biten:['İlk okuma','Editörlük','Redaksiyon'],msj:[{k:'d',t:'Son okuma bitti, dosyayı teslim ettim.'}]},
+{id:5,ad:'Sessiz Harfler',yazar:'Baran Ilgaz',tur:'Öykü, 164 sayfa',k:'#5a4a86',kisi:'s',is:'Redaksiyon',tarih:'2027-01-04',durum:'basladi',biten:['İlk okuma','Editörlük'],msj:[]},
+{id:6,ad:'Kırlangıç Apartmanı',yazar:'Nil Ersoy',tur:'Roman, 256 sayfa',k:'#b0522f',kisi:'s',is:'İlk okuma',tarih:'2027-01-11',durum:'verildi',biten:[],msj:[]}],
+olay:[{ad:'Yazar görüşmesi, Hale Yurt',tarih:'2026-12-25',saat:'16.00'},{ad:'Öykü atölyesi',tarih:'2026-12-27',saat:'20.00'}],
+atolye:[{id:1,ad:'Öykü atölyesi',zaman:'Pazar 20.00',yer:12,kisi:['Aylin Er','Cem Oral','Derya Su','Emre Can','Fulya Ak','Gizem Tan','Hakan Öz','İpek Ay','Kaan Er'],gelen:[]},{id:2,ad:'Romana başlangıç',zaman:'Çarşamba 19.30',yer:10,kisi:['Lale Koç','Murat Eş','Naz Işık','Onur Bal'],gelen:[]}],
+davet:[]};
+let S='pano',E=null,K='s',ROL='y',F='hepsi',Q='',AY='2026-12-01',ONCE=null,ZT;const BEN='s';
+const e$=id=>V.eser.find(x=>x.id==id),ilk=a=>a.split(' ').map(x=>x[0]).slice(0,2).join('');
+const kapak=(x,b='')=>`<span class="kapak ${b}" style="--k:${x.k}" aria-hidden="true">${h(x.ad[0])}</span>`;
+const av=k=>`<span class="av" style="--k:${KISI[k].k}" aria-hidden="true">${ilk(KISI[k].ad)}</span>`;
+const dg=(a,t,c='',v='')=>`<button class="dg ${c}" data-a="${a}" data-v="${v}">${t}</button>`;
+const eldeki=k=>V.eser.filter(x=>x.kisi==k);
+const IK={pano:'<path d="M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z"/>',eserler:'<path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h12"/>',takvim:'<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>',atolye:'<path d="M3 5h18v11H3zM12 16v4M8 20h8"/>',profil:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 3.500-7.500 8-7.500s8 2.500 8 7.500"/>',isler:'<path d="M5 4h14v17H5zM9 9h6M9 13h6M9 17h3"/>',ekip:'<circle cx="9" cy="8" r="3.5"/><path d="M2.500 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2.300.8 3.500 2.800 3.500 5.500"/>'};
+function rozet(x){if(x.durum=='bitti')return '<span class="rz tes">Yayına hazır</span>';if(x.durum=='bos')return '<span class="rz yok">Kimsede değil</span>';
+ const f=fark(x.tarih),t=x.durum=='teslim'?'<span class="rz tes">Teslim edildi</span>':f<0?`<span class="rz gec">${-f} gün gecikti</span>`:`<span class="rz">${f==0?'Bugün':f==1?'Yarın':gun(x.tarih)} teslim</span>`;return `<span class="rz">${x.is}</span>${t}`}
+function kart(x){const b=ROL!='y'?dg('eser','Aç','tam',x.id):x.durum=='bos'?dg('gorev','Görev ver','ana tam',x.id):x.durum=='teslim'?dg('eser','Teslimi incele','tam',x.id):dg('gorev','Görevi değiştir','tam',x.id);
+ return `<li class="kart" ${ROL=='y'?'draggable="true"':''} data-id="${x.id}"><div class="kust">${kapak(x)}<div><button class="ad" data-a="eser" data-v="${x.id}">${h(x.ad)}</button><p class="silik">${h(x.yazar)}</p></div></div><div class="rzl">${x.durum=='bos'?`<span class="rz">${x.biten.length?x.biten.at(-1)+' tamam':'Yeni geldi'}</span>`:rozet(x)}</div>${b}</li>`}
+const bas=(t,a,d)=>`<div class="bas"><div><h1>${t}</h1>${a?`<p>${a}</p>`:''}</div><div class="dgl">${d||''}</div></div>`;
+const EK={
+pano(){const b=V.eser.filter(x=>x.durum=='bos');const y=ROL=='y';return bas(y?'İş panosu':'Ekibin işleri',!y?'Kimde ne iş var, buradan izlersin. Görevleri Ömer verir.':'<span class="surukle">Eseri vermek istediğin kişinin sütununa sürükle ya da </span>Görev ver düğmesine bas.',y?dg('yeni','Eser ekle')+dg('gorev','Görev ver','ana'):'')+
+ `<div class="pano" style="--n:${1+Object.keys(KISI).length}"><section class="sut" data-k=""><div class="sbas"><div><h2>Kimsede değil</h2><span>${b.length} eser</span></div></div><ul class="liste">${b.map(kart).join('')||'<li class="bos">Bütün eserler dağıtıldı.</li>'}</ul>${y?'<button class="arti" data-a="yeni">Eser ekle</button>':''}</section>`+
+ Object.keys(KISI).map(k=>{const l=eldeki(k);return `<section class="sut" data-k="${k}"><div class="sbas">${av(k)}<div><h2><button class="ad" data-a="kisi" data-v="${k}">${KISI[k].ad}</button></h2><span>${l.length?l.length+' iş':'Elinde iş yok'}</span></div></div><ul class="liste">${l.map(kart).join('')}</ul>${y?`<button class="arti" data-a="kisiye" data-v="${k}">${KISI[k].ad.split(' ')[0]} için görev ver</button>`:''}</section>`}).join('')+'</div>'},
+eserler(){const l=V.eser.filter(x=>(F=='hepsi'||F=='bos'&&x.durum=='bos'||F=='gec'&&x.tarih&&x.durum!='teslim'&&fark(x.tarih)<0||F=='tes'&&x.durum=='teslim')&&(x.ad+' '+x.yazar).toLocaleLowerCase('tr').includes(Q.toLocaleLowerCase('tr')));
+ return bas('Eserler','',ROL=='y'?dg('yeni','Eser ekle','ana'):'')+`<div class="arac"><input id="ara" name="ara" type="search" placeholder="Eser veya yazar ara" aria-label="Eser veya yazar ara" value="${h(Q)}"><div class="sec">${[['hepsi','Hepsi'],['bos','Kimsede değil'],['gec','Geciken'],['tes','Teslim edilen']].map(([k,t])=>`<button data-a="suz" data-v="${k}" aria-pressed="${F==k}">${t}</button>`).join('')}</div></div><ul class="liste">`+
+ (l.map(x=>`<li class="str"><div class="kust">${kapak(x)}<div><button class="ad" data-a="eser" data-v="${x.id}">${h(x.ad)}</button><p class="silik">${h(x.yazar)}</p></div></div><div class="kim">${x.kisi?av(x.kisi)+KISI[x.kisi].ad:'<span class="silik">Editör seçilmedi</span>'}</div><div class="rzl">${rozet(x)}</div>${x.durum=='bos'&&ROL=='y'?dg('gorev','Görev ver','ana',x.id):dg('eser','Aç','',x.id)}</li>`).join('')||'<li class="kutu bos">Bu aramaya uyan eser yok.</li>')+'</ul>'},
+eser(){const x=e$(E),y=ROL=='y',benim=ROL=='e'&&x.kisi==BEN,oku=y||ROL=='b'||benim;const is=x.durum=='bitti'?'<p class="isk">Dört aşama da tamamlandı.</p>':x.durum=='bos'?`<div class="isk"><p class="kim">Bu eser şu an kimsede değil.</p>${y?dg('gorev','Görev ver','ana',x.id):''}</div>`:
+ `<div class="isk"><div class="kim">${av(x.kisi)}<div><b>${KISI[x.kisi].ad}</b><div class="rzl">${rozet(x)}</div></div></div><div class="dgl">${y?(x.durum=='teslim'?dg('geri','Geri gönder','',x.id)+dg('kabul','Teslimi kabul et','ana',x.id):dg('gorev','Görevi değiştir','ana',x.id)):benim?edDg(x):'<p class="silik">Yalnız izliyorsun</p>'}</div></div>`;
+ return `<button class="geri" data-a="git" data-v="${benim?'isler':'pano'}">‹ ${y?'İş panosuna':benim?'İşlerime':'Ekibin işlerine'} dön</button><div class="eser"><div><section class="kutu tanit">${kapak(x,'b')}<div><h1>${h(x.ad)}</h1><p class="silik">${h(x.yazar)}<br>${h(x.tur)}</p></div></section><section class="kutu"><h2>Şu anki görev</h2>${is}</section><section class="kutu"><h2>Aşamalar</h2><ol class="yol">${ISLER.map(i=>{const o=x.biten.includes(i),s=x.is==i;return `<li class="${o?'ok':s?'simdi':''}">${i}<span>${o?'Tamamlandı':s?KISI[x.kisi].ad:'Verilmedi'}</span></li>`}).join('')}</ol></section></div>
+ <div><section class="kutu"><h2>Mesajlar</h2>${oku?`<ul class="msj">${x.msj.map(m=>`<li class="${m.k==(y?'y':benim?BEN:'')?'ben':''}"><b>${m.k=='y'?'Ömer':KISI[m.k].ad}</b>${h(m.t)}</li>`).join('')||'<li>Henüz mesaj yok.</li>'}</ul>${y||benim?`<form class="yaz" data-f="mesaj"><input name="t" required placeholder="Mesaj yaz" aria-label="Mesaj yaz" autocomplete="off"><button class="dg ana">Gönder</button></form>`:''}`:'<p class="silik">Bu eserin mesajlarını görevli editör, Meliha ve Ömer görür.</p>'}</section></div></div>`},
+takvim(){const a=D(AY),bas0=new Date(a);bas0.setDate(1-((a.getDay()+6)%7));const y=ROL=='y';let c='';for(let i=0;i<42;i++){const d=new Date(bas0);d.setDate(bas0.getDate()+i);if(i>=35&&d.getMonth()!=a.getMonth())break;const t=iso(d),dis=d.getMonth()!=a.getMonth();
+ const l=V.eser.filter(x=>x.tarih==t).map(x=>`<button class="ol" style="--k:${KISI[x.kisi].k}" data-a="eser" data-v="${x.id}">${h(x.ad)}, ${x.is.toLocaleLowerCase('tr')}<br>${KISI[x.kisi].ad}</button>`).concat(V.olay.filter(o=>o.tarih==t).map(o=>`<div class="ol" style="--k:#4a5b65">${o.saat} ${h(o.ad)}</div>`));
+ c+=`<div class="gun ${dis?'dis':''} ${t==BUGUN?'bugun':''} ${l.length||t==BUGUN?'':'tenha'}"><div class="gs"><span>${d.getDate()}${t==BUGUN?' Bugün':''}</span>${y&&!dis?`<button data-a="olay" data-v="${t}" aria-label="${gun(t)} gününe etkinlik ekle">+</button>`:''}</div>${l.join('')}</div>`}
+ return bas(a.toLocaleDateString('tr-TR',{month:'long',year:'numeric'}),y?'Renkler editörleri gösterir. Bir güne etkinlik eklemek için + düğmesine bas.':'Renkler editörleri gösterir. Bir işe basınca ayrıntısı açılır.',dg('ay','Önceki ay','','-1')+dg('ay','Sonraki ay','','1')+(y?dg('olay','Etkinlik ekle','ana'):''))+`<div class="ay">${['Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi','Pazar'].map(g=>`<b>${g}</b>`).join('')}${c}</div>`},
+atolye(){return bas('Atölyeler','',ROL=='y'?dg('yatolye','Atölye aç','ana'):'')+`<div class="izg">${V.atolye.map(a=>`<section class="kutu"><div><h2>${h(a.ad)}</h2><p class="silik">${h(a.zaman)}</p></div><div><p><b>${a.kisi.length}</b> katılımcı, ${a.yer-a.kisi.length} boş yer</p><div class="dolu"><i style="width:${a.kisi.length/a.yer*100}%"></i></div></div><div class="dgl">${ROL!='y'?dg('katilan','Katılımcıları gör','',a.id):dg('yoklama','Yoklama al','ana',a.id)}${ROL=='y'&&a.kisi.length<a.yer?dg('katil','Katılımcı ekle','',a.id):''}</div></section>`).join('')}</div>`},
+ekip(){const y=ROL=='y';return bas('Ekip',y?'İstediğin kadar editör ekleyebilirsin. Yönetici ve baş editör birer kişidir.':'',y?dg('davet','Editör davet et','ana'):'')+`<div class="izg"><section class="kutu"><div class="kim"><span class="av" style="--k:#132630" aria-hidden="true">Ö</span><div><h2>Ömer</h2><p class="silik">Yönetici</p></div></div><p>Görev verir, teslimleri onaylar, ekibi yönetir.</p></section><section class="kutu"><div class="kim"><span class="av" style="--k:#1d6a47" aria-hidden="true">M</span><div><h2>Meliha</h2><p class="silik">Baş editör</p></div></div><p>Bütün editörleri ve işleri görür, değişiklik yapmaz.</p></section>${Object.keys(KISI).map(k=>`<section class="kutu"><div class="kim">${av(k)}<div><h2>${KISI[k].ad}</h2><p class="silik">Editör</p></div></div><div class="elde">${eldeki(k).map(x=>`<button data-a="eser" data-v="${x.id}"><span>${h(x.ad)}</span><span class="rz ${x.durum=='teslim'?'tes':fark(x.tarih)<0?'gec':''}">${x.is}</span></button>`).join('')||'<p class="silik">Elinde iş yok</p>'}</div><div class="dgl">${dg('kisi','Profili aç','',k)}${y?dg('kisiye','Görev ver','',k):''}</div></section>`).join('')}${!y?'':V.davet.map(m=>`<section class="kutu"><div><h2>${h(m)}</h2><p class="silik">Davet gönderildi, hesabını henüz açmadı</p></div></section>`).join('')}</div>`},
+kisi(){const k=K,y=ROL=='y',l=eldeki(k),g=l.filter(x=>x.durum!='teslim'&&fark(x.tarih)<0).length,ben=ROL=='e'&&k==BEN;return (ben?'':`<button class="geri" data-a="git" data-v="${ROL=='e'?'pano':'ekip'}">‹ ${ROL=='e'?'Ekibin işlerine':'Ekibe'} dön</button>`)+bas(ben?'Profilim':KISI[k].ad,'',y?dg('kisiye','Görev ver','ana',k):'')+`<div class="eser"><section class="kutu"><h2>Elindeki işler</h2><ul class="liste" style="margin-top:14px">${l.map(x=>`<li class="psat"><div class="kust">${kapak(x)}<div><button class="ad" data-a="eser" data-v="${x.id}">${h(x.ad)}</button><p class="silik">${h(x.yazar)}</p></div></div><div class="rzl">${rozet(x)}</div></li>`).join('')||'<li class="bos">Elinde iş yok.</li>'}</ul></section><section class="kutu"><div class="kim">${av(k)}<h2>${KISI[k].ad}</h2></div><dl><dt>Görevi</dt><dd>Editör</dd><dt>Elinde</dt><dd>${l.length} iş</dd><dt>Geciken</dt><dd>${g||'Yok'}</dd></dl></section></div>`},
+isler(){const s=[['verildi','Yapılacak'],['basladi','Üzerinde çalışıyorum'],['teslim','Teslim ettim']];return bas('İşlerim','İşe başlayınca ve bitirince karttaki düğmeye bas.')+`<div class="pano" style="--n:3">${s.map(([d,t])=>{const l=eldeki(BEN).filter(x=>x.durum==d);return `<section class="sut"><div class="sbas"><div><h2>${t}</h2><span>${l.length} iş</span></div></div><ul class="liste">${l.map(x=>`<li class="kart"><div class="kust">${kapak(x)}<div><button class="ad" data-a="eser" data-v="${x.id}">${h(x.ad)}</button><p class="silik">${h(x.yazar)}</p></div></div><div class="rzl">${rozet(x)}</div>${x.not?`<p><b>Ömer’in notu:</b> ${h(x.not)}</p>`:''}${edDg(x)}</li>`).join('')||'<li class="bos">Burada iş yok.</li>'}</ul></section>`}).join('')}</div>`}};
+const edDg=x=>x.durum=='verildi'?dg('basla','İşe başla','ana tam',x.id):x.durum=='basladi'?dg('teslim','Teslim et','ana tam',x.id):'<p class="silik">Ömer inceleyecek</p>';
+function ciz(){const m=ROL=='y'?[['pano','İş panosu'],['eserler','Eserler'],['takvim','Takvim'],['atolye','Atölyeler'],['ekip','Ekip']]:ROL=='b'?[['pano','Ekibin işleri'],['eserler','Eserler'],['takvim','Takvim'],['atolye','Atölyeler'],['ekip','Ekip']]:[['isler','İşlerim'],['pano','Ekibin işleri'],['takvim','Takvim'],['profil','Profilim']];
+ const ak=S=='eser'?(ROL!='e'?'eserler':e$(E).kisi==BEN?'isler':'pano'):S=='kisi'?(ROL!='e'?'ekip':K==BEN?'profil':'pano'):S;$('.menu').innerHTML=m.map(([k,t])=>`<button data-a="git" data-v="${k}" ${ak==k?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${IK[k]||IK.pano}</svg>${t}</button>`).join('');
+ $('.rol').innerHTML=ROL=='y'?'<p><b>Ömer</b>Yönetici</p>':ROL=='b'?'<p><b>Meliha</b>Baş editör</p>':`<p><b>${KISI[BEN].ad}</b>Editör</p>`;$('.onb').innerHTML=[['y','Ömer'],['b','Meliha'],['e','Editör']].map(([k,t])=>`<button data-a="rol" data-v="${k}" aria-pressed="${ROL==k}">${t}</button>`).join('');$('#m').innerHTML=EK[S]()}
+function git(s,e){S=s;E=e??E;ciz();scrollTo(0,0);$('#m').focus({preventScroll:true})}
+function yap(t,f){ONCE=JSON.stringify(V);f();ciz();soyle(t,1)}
+function soyle(t,g){const b=$('#bildirim');b.innerHTML=`<span>${h(t)}</span>${g?'<button data-a="gerial">Geri al</button>':''}`;b.hidden=false;clearTimeout(ZT);ZT=setTimeout(()=>b.hidden=true,8000)}
+function pen(t,ic,g){const p=$('#p');p.className=g?'genis':'';p.innerHTML=`<div class="pb"><h2 id="pbas">${t}</h2><button type="button" data-a="kapat">Kapat</button></div>${ic}`;p.open||p.showModal();p.scrollTop=0}
+const form=(f,v,al,d)=>`<form data-f="${f}" data-v="${v??''}"><div class="pg">${al}</div><div class="pa"><p></p><button class="dg ana">${d}</button></div></form>`;
+const al=(n,t,x='')=>`<label>${t}<input name="${n}" required autocomplete="off" ${x}></label>`;
+function gorev({eser,kisi}={}){const l=V.eser.filter(x=>x.durum!='bitti'&&x.durum!='teslim'||x.id==eser),s=e$(eser),kk=kisi||s?.kisi;
+ pen('Görev ver',`<form data-f="gorev" novalidate><div class="uc"><fieldset><legend>1. Hangi eser?</legend><div class="kay">${l.map(x=>`<label class="sc"><input type="radio" name="eser" value="${x.id}" ${x.id==eser?'checked':''}>${kapak(x)}<span>${h(x.ad)}<small>${x.kisi?KISI[x.kisi].ad+', '+x.is.toLocaleLowerCase('tr'):'Kimsede değil'}</small></span></label>`).join('')}</div></fieldset>
+ <fieldset><legend>2. Kim yapacak?</legend>${Object.keys(KISI).map(k=>`<label class="sc"><input type="radio" name="kisi" value="${k}" ${k==kk?'checked':''}>${av(k)}<span>${KISI[k].ad}<small>${eldeki(k).length?'Elinde '+eldeki(k).length+' iş var':'Elinde iş yok'}</small></span></label>`).join('')}</fieldset>
+ <fieldset><legend>3. Ne yapacak, ne zamana?</legend>${ISLER.map(i=>`<label class="sc kisa"><input type="radio" name="is" value="${i}" ${s?.is==i?'checked':''}><span>${i}</span></label>`).join('')}<label><b>Teslim tarihi</b><input type="date" name="tarih" min="${BUGUN}" value="${s?.tarih>=BUGUN?s.tarih:''}"></label><label><b>Not (istersen)</b><input name="not" autocomplete="off" value="${h(s?.not)}"></label></fieldset></div><div class="pa"><p id="ozet" aria-live="polite"></p><button class="dg ana" id="ver">Görevi ver</button></div></form>`,1);ozet();
+ $('#p input[name=eser]:checked')?.closest('label').scrollIntoView({block:'nearest'})}
+function ozet(){const g=Object.fromEntries(new FormData($('#p form'))),x=e$(g.eser),ek=[!x&&'eseri',!g.kisi&&'kişiyi',!g.is&&'yapılacak işi',(!g.tarih||g.tarih<BUGUN)&&'teslim tarihini'].filter(Boolean);
+ $('#ozet').textContent=ek.length?'Şimdi '+ek[0]+' seç.':`${KISI[g.kisi].ad}, “${x.ad}” için ${g.is.toLocaleLowerCase('tr')} yapacak. Teslim: ${gun(g.tarih)}.`;$('#ver').setAttribute('aria-disabled',!!ek.length);return ek.length?null:g}
+const A={git:v=>v=='profil'?A.profil():git(v),eser:v=>{$('#p').open&&$('#p').close();git('eser',+v)},rol(v){ROL=v;AY='2026-12-01';F='hepsi';Q='';$('#bildirim').hidden=true;git(v=='e'?'isler':'pano')},profil(){K=BEN;git('kisi')},kisi(k){K=k;git('kisi')},
+katilan(v){const a=V.atolye.find(a=>a.id==v);pen(h(a.ad)+' katılımcıları',`<ul class="pg">${a.kisi.map(k=>`<li>${h(k)}</li>`).join('')||'<li>Henüz katılımcı yok.</li>'}</ul>`)},kapat:()=>$('#p').close(),
+gerial(){V=JSON.parse(ONCE);$('#bildirim').hidden=true;if(S=='eser'&&!e$(E))S='eserler';ciz()},suz(v){F=v;ciz()},ay(v){const d=D(AY);d.setMonth(d.getMonth()+ +v);AY=iso(d);ciz()},
+gorev:v=>gorev({eser:v?+v:null}),kisiye:k=>gorev({kisi:k}),
+yeni:()=>pen('Eser ekle',form('yeni','',al('ad','Eserin adı')+al('yazar','Yazarı')+al('tur','Türü ve sayfa sayısı','placeholder="Roman, 240 sayfa"'),'Eseri ekle')),
+olay:v=>pen('Etkinlik ekle',form('olay','',al('ad','Etkinlik')+al('tarih','Gün',`type="date" value="${v||''}"`)+al('saat','Saat','type="time"'),'Takvime ekle')),
+yatolye:()=>pen('Atölye aç',form('yatolye','',al('ad','Atölyenin adı')+al('zaman','Gün ve saat','placeholder="Pazar 20.00"')+al('yer','Kaç kişilik','type="number" min="1" max="100"'),'Atölyeyi aç')),
+katil:v=>pen('Katılımcı ekle',form('katil',v,al('ad','Adı soyadı'),'Listeye ekle')),
+yoklama(v){const a=V.atolye.find(a=>a.id==v);pen(h(a.ad)+' yoklaması',form('yoklama',v,'<p>Derse gelenleri işaretle.</p>'+a.kisi.map((k,i)=>`<label class="sc kisa"><input type="checkbox" name="g" value="${i}" ${a.gelen.includes(i)?'checked':''}><span>${h(k)}</span></label>`).join(''),'Yoklamayı kaydet'))},
+davet:()=>pen('Editör davet et',form('davet','','<p>Bu adrese tek kullanımlık bir bağlantı gider. Hesabını o bağlantıyla açar ve editör olarak katılır.</p>'+al('m','E-posta adresi','type="email"'),'Daveti gönder')),
+geri:v=>pen('Geri gönder',form('geri',v,al('t','Neyi düzeltmesini istiyorsun?'),'Editöre geri gönder')),
+kabul(v){const x=e$(v);yap(`${x.is} kabul edildi`,()=>{x.biten.push(x.is);Object.assign(x,{kisi:null,is:null,tarih:null,not:'',durum:ISLER.every(i=>x.biten.includes(i))?'bitti':'bos'})})},
+basla:v=>yap('İşe başladın',()=>e$(v).durum='basladi'),teslim:v=>yap('Teslim edildi, Ömer inceleyecek',()=>e$(v).durum='teslim')};
+const FR={gorev(){const g=ozet();if(!g)return 0;const x=e$(g.eser);yap(`${x.ad}, ${KISI[g.kisi].ad} adlı editöre verildi`,()=>Object.assign(x,{durum:x.kisi==g.kisi&&x.is==g.is&&x.durum!='bos'?x.durum:'verildi',kisi:g.kisi,is:g.is,tarih:g.tarih,not:g.not,biten:x.biten.filter(i=>i!=g.is)}))},
+yeni(g){yap(`${g.ad} eklendi`,()=>V.eser.unshift({id:Date.now(),...g,k:['#37687d','#a23b4a','#5a4a86','#2f4a3c'][V.eser.length%4],kisi:null,is:null,tarih:null,durum:'bos',biten:[],msj:[]}))},
+olay(g){yap('Takvime eklendi',()=>V.olay.push({...g,saat:g.saat.replace(':','.')}))},yatolye(g){yap('Atölye açıldı',()=>V.atolye.push({id:Date.now(),...g,yer:+g.yer,kisi:[],gelen:[]}))},
+katil(g,v){yap(`${g.ad} eklendi`,()=>V.atolye.find(a=>a.id==v).kisi.push(g.ad))},yoklama(g,v,f){const l=f.getAll('g').map(Number);yap(`Yoklama kaydedildi, ${l.length} kişi geldi`,()=>V.atolye.find(a=>a.id==v).gelen=l)},
+davet(g){yap('Davet listeye eklendi (taslakta e-posta gitmez)',()=>V.davet.push(g.m))},geri(g,v){yap('Editöre geri gönderildi',()=>{const x=e$(v);x.durum='basladi';x.not=g.t;x.msj.push({k:'y',t:g.t})})},
+mesaj(g){yap('Mesaj eklendi',()=>e$(E).msj.push({k:ROL=='y'?'y':BEN,t:g.t}))}};
+const benimki=v=>ROL=='e'&&e$(v)?.kisi==BEN;
+const izin=(a,v)=>ROL=='y'?!['basla','teslim'].includes(a):['git','eser','rol','profil','kisi','katilan','kapat','suz','ay'].includes(a)||(['basla','teslim'].includes(a)&&benimki(v))||(a=='gerial'&&ROL=='e');
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!izin(b.dataset.a,b.dataset.v))return;if(b)A[b.dataset.a](b.dataset.v);else if(e.target==$('#p'))$('#p').close()});
+document.addEventListener('submit',e=>{e.preventDefault();if(ROL!='y'&&!(e.target.dataset.f=='mesaj'&&benimki(E)))return;const f=new FormData(e.target);if(FR[e.target.dataset.f](Object.fromEntries(f),e.target.dataset.v,f)!==0&&$('#p').open)$('#p').close()});
+document.addEventListener('input',e=>{if(e.target.id=='ara'){Q=e.target.value;const c=e.target.selectionStart;ciz();const i=$('#ara');i.focus();i.setSelectionRange(c,c)}else if($('#ozet')&&$('#p').open)ozet()});
+let T=null;const sutun=e=>e.target.closest?.('.sut[data-k]');
+document.addEventListener('dragstart',e=>{const k=e.target.closest?.('.kart[draggable]');if(!k||ROL!='y')return;T=k.dataset.id;e.dataTransfer.setData('text/plain',T);k.classList.add('suruk')});
+document.addEventListener('dragover',e=>{const s=sutun(e);if(!T||!s?.dataset.k)return;e.preventDefault();document.querySelectorAll('.ustunde').forEach(x=>x!=s&&x.classList.remove('ustunde'));s.classList.add('ustunde')});
+document.addEventListener('drop',e=>{const s=sutun(e);if(!T||!s?.dataset.k)return;e.preventDefault();const x=e$(T);if(x.kisi!=s.dataset.k){if(x.durum=='teslim')soyle('Önce teslimi incele, sonra yeni görev ver');else gorev({eser:x.id,kisi:s.dataset.k})}});
+document.addEventListener('dragend',()=>{T=null;document.querySelectorAll('.ustunde,.suruk').forEach(x=>x.classList.remove('ustunde','suruk'))});
+ciz();
+</script></body></html>
