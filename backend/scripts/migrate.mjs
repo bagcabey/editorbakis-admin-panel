@@ -86,6 +86,7 @@ const migrationFiles = [
   '046_collaboration_thread_rls_fix.sql',
   '048_expertise.sql',
   '049_board.sql',
+  '050_finance.sql',
 ];
 const bootstrapMigrations = new Set([
   '001_core.sql',
