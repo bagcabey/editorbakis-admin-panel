@@ -1,0 +1,6 @@
+/* Görev penceresi panelin onaylı sınıflarını kullanır; bu dosya ekranla ilgili ek kancaları taşır. */
+.gorev-kisi { min-width: 0; }
+.gorev-kisi label { min-width: 0; }
+@media (max-width: 760px) {
+  .gorev-kisi .dg { width: 100%; }
+}
