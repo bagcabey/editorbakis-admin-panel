@@ -44,7 +44,6 @@
 .eserler-mesaj-list li{display:grid;gap:4px}
 .eserler-mesaj-list li span{white-space:pre-wrap}
 .eserler-mesaj-list li small{color:var(--kursun);font-size:15px}
-.eserler-mesaj-sonu{height:1px;padding:0!important;background:none!important;max-width:none!important}
 .eserler-mesaj-form{align-items:flex-start}
 .eserler-mesaj-form input{min-width:0}
 .eserler-form-hata{color:var(--kirmizi-yazi);background:var(--kirmizi-acik);border-radius:8px;padding:10px 12px;margin-top:10px}

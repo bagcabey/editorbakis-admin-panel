@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { api, errorText } from '../api.js';
 import { dayText, genreName, parseMoney, todayIso } from '../format.js';
 import { Avatar, Dialog, Empty, Loadable, useApi } from '../ui.js';
@@ -39,10 +39,6 @@ export function GorevVerDialog({ work, task, editorId, serviceCode, onClose, onD
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const [cancelConfirm, setCancelConfirm] = useState(false);
-
-  useEffect(() => {
-    if (!selectedService && expertise.data?.services[0]) setSelectedService(expertise.data.services[0].code);
-  }, [expertise.data, selectedService]);
 
   const editors = useMemo(() => [...(expertise.data?.editors ?? [])].sort(editorSort), [expertise.data?.editors]);
   const today = todayIso();
@@ -154,9 +150,8 @@ export function GorevVerDialog({ work, task, editorId, serviceCode, onClose, onD
       </div></div> : null}
       <div className="pa">
         <p>{selectedEditor && dueOn ? `${work.title} için görev hazır.` : 'Bilgileri tamamla.'}</p>
-        <button type="button" className="dg" onClick={onClose} disabled={busy}>İptal</button>
+        <button type="button" className="dg" onClick={onClose} disabled={busy}>Kapat</button>
         {task && !cancelConfirm ? <button type="button" className="dg tehlike" onClick={() => setCancelConfirm(true)} disabled={busy}>Görevi iptal et</button> : null}
-        {cancelConfirm ? <button type="button" className="dg" onClick={() => setCancelConfirm(false)} disabled={busy}>Vazgeç</button> : null}
         <button type="submit" className="dg ana" disabled={busy || !editors.length || cancelConfirm}>{busy ? 'Kaydediliyor…' : task ? 'Değişikliği kaydet' : 'Görevi ver'}</button>
       </div>
     </form> : null}

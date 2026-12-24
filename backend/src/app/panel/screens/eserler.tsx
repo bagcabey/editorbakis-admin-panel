@@ -77,11 +77,11 @@ function WorkList() {
   const visibleWorks = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase('tr-TR');
     return (worksApi.data?.works ?? []).filter((work) => {
-      const matchesFilter = filter === 'all'
+      if ((work.status === 'archived') !== (filter === 'archived')) return false;
+      const matchesFilter = filter === 'all' || filter === 'archived'
         || (filter === 'unassigned' && work.openTasks.length === 0)
         || (filter === 'overdue' && isOverdue(work))
-        || (filter === 'delivered' && isDelivered(work))
-        || (filter === 'archived' && work.status === 'archived');
+        || (filter === 'delivered' && isDelivered(work));
       const matchesSearch = !needle || `${work.title} ${work.author}`.toLocaleLowerCase('tr-TR').includes(needle);
       return matchesFilter && matchesSearch;
     });
@@ -124,18 +124,18 @@ function WorkList() {
       </ul>
       {!visibleWorks.length ? <div className="kutu eserler-bos"><Empty>{query || filter !== 'all' ? 'Bu filtreye uyan eser yok.' : 'Henüz eser yok. İlk eseri ekleyerek çalışma alanını başlat.'}</Empty>{me.role === 'admin' && !query && filter === 'all' ? <button type="button" className="dg ana" onClick={() => go('eserler', 'yeni')}>Eser ekle</button> : null}</div> : null}
     </> : null}
-    {openNewDialog ? <NewWorkDialog onClose={() => go('eserler')} onDone={(work) => { worksApi.reload(); notify(`${work.title} eklendi`); go('eser', work.id); }} /> : null}
+    {openNewDialog ? <WorkDialog onClose={() => go('eserler')} onDone={(work) => { worksApi.reload(); notify(`${work.title} eklendi`); go('eser', work.id); }} /> : null}
     {assignment ? <WorkAssignment work={assignment.work} {...(assignment.task ? { task: assignment.task } : {})} onClose={() => setAssignment(null)} onDone={() => { setAssignment(null); worksApi.reload(); notify('Görev güncellendi'); }} /> : null}
   </>;
 }
 
-function NewWorkDialog({ onClose, onDone }: { onClose: () => void; onDone: (work: WorkRow) => void }) {
-  const [title, setTitle] = useState('');
-  const [author, setAuthor] = useState('');
-  const [genre, setGenre] = useState<GenreCode | ''>('');
-  const [wordCount, setWordCount] = useState('');
-  const [brief, setBrief] = useState('');
-  const [fileUrl, setFileUrl] = useState('');
+function WorkDialog({ work, onClose, onDone }: { work?: WorkDetailResponse['work']; onClose: () => void; onDone: (work: WorkRow) => void }) {
+  const [title, setTitle] = useState(work?.title ?? '');
+  const [author, setAuthor] = useState(work?.author ?? '');
+  const [genre, setGenre] = useState<GenreCode | ''>(work?.genre ?? '');
+  const [wordCount, setWordCount] = useState(work?.wordCount?.toString() ?? '');
+  const [brief, setBrief] = useState(work?.brief ?? '');
+  const [fileUrl, setFileUrl] = useState(work?.fileUrl ?? '');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -151,7 +151,9 @@ function NewWorkDialog({ onClose, onDone }: { onClose: () => void; onDone: (work
     setError('');
     const input: WorkInput = { title: cleanTitle, author: cleanAuthor, genre: genre || null, wordCount: count, brief: brief.trim(), fileUrl: fileUrl.trim() || null };
     try {
-      const response = await api<{ work: WorkRow }>('/api/library-works', 'POST', input);
+      const response = work
+        ? await api<WorkDetailResponse>(`/api/library-works/${encodeURIComponent(work.id)}`, 'PATCH', { ...input, version: work.version } satisfies WorkPatch)
+        : await api<{ work: WorkRow }>('/api/library-works', 'POST', input);
       onDone(response.work);
     } catch (caught: unknown) {
       setError(errorText(caught));
@@ -159,7 +161,7 @@ function NewWorkDialog({ onClose, onDone }: { onClose: () => void; onDone: (work
     }
   };
 
-  return <Dialog title="Eser ekle" onClose={onClose}>
+  return <Dialog title={work ? 'Eseri düzenle' : 'Eser ekle'} onClose={onClose}>
     <form onSubmit={(event) => { void submit(event); }} noValidate>
       <div className="pg">
         {error ? <div className="uyari" role="alert">{error}</div> : null}
@@ -170,7 +172,7 @@ function NewWorkDialog({ onClose, onDone }: { onClose: () => void; onDone: (work
         <label>Not (istersen)<textarea value={brief} onChange={(event) => setBrief(event.target.value)} placeholder="Eserle ilgili kısa not" /></label>
         <label>Dosya bağlantısı (geldiyse)<input type="url" value={fileUrl} onChange={(event) => setFileUrl(event.target.value)} placeholder="https://…" /></label>
       </div>
-      <div className="pa"><p>{busy ? 'Eser kaydediliyor…' : ''}</p><button type="submit" className="dg ana" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Eseri ekle'}</button></div>
+      <div className="pa"><p>{busy ? 'Eser kaydediliyor…' : ''}</p><button type="submit" className="dg ana" disabled={busy}>{busy ? 'Kaydediliyor…' : work ? 'Değişikliği kaydet' : 'Eseri ekle'}</button></div>
     </form>
   </Dialog>;
 }
@@ -189,7 +191,9 @@ function WorkDetail({ workId }: { workId: string }) {
   const [messageDraft, setMessageDraft] = useState('');
   const [messageBusy, setMessageBusy] = useState(false);
   const [messageError, setMessageError] = useState('');
-  const messageEnd = useRef<HTMLLIElement>(null);
+  const messageList = useRef<HTMLOListElement>(null);
+  const [editing, setEditing] = useState(false);
+  const [archiveBusy, setArchiveBusy] = useState(false);
 
   useEffect(() => {
     if (!detail) return;
@@ -205,8 +209,9 @@ function WorkDetail({ workId }: { workId: string }) {
   }, [messagesApi.reload, messagesPath]);
 
   useEffect(() => {
-    if (messagesApi.data) messageEnd.current?.scrollIntoView({ block: 'nearest' });
-  }, [messagesApi.data]);
+    const list = messageList.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [messagesApi.data?.messages.length]);
 
   if (detailApi.loading || detailApi.error || !detail) return <Loadable loading={detailApi.loading} error={detailApi.error} onRetry={detailApi.reload} />;
 
@@ -215,6 +220,21 @@ function WorkDetail({ workId }: { workId: string }) {
   const backView = me.role === 'editor' ? (detail.tasks.some((task) => task.editorId === me.id && isOpenTask(task)) ? 'islerim' : 'pano') : 'eserler';
   const backText = backView === 'islerim' ? 'İşlerime' : backView === 'pano' ? 'Ekibin işlerine' : 'Eserlere';
   const canAssign = detail.canEdit && me.role === 'admin';
+
+  const toggleArchive = async () => {
+    if (archiveBusy) return;
+    const status = detail.work.status === 'archived' ? 'active' : 'archived';
+    setArchiveBusy(true);
+    try {
+      await api<WorkDetailResponse>(path, 'PATCH', { version: detail.work.version, status } satisfies WorkPatch);
+      detailApi.reload();
+      notify(status === 'archived' ? 'Eser arşive kaldırıldı' : 'Eser arşivden çıkarıldı');
+    } catch (caught: unknown) {
+      notify(errorText(caught));
+    } finally {
+      setArchiveBusy(false);
+    }
+  };
 
   const saveStages = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -266,12 +286,18 @@ function WorkDetail({ workId }: { workId: string }) {
               <dt>Yaklaşık sayfa</dt><dd>{detail.work.wordCount === null ? 'Belirtilmedi' : `~${Math.ceil(detail.work.wordCount / 250).toLocaleString('tr-TR')} sayfa`}</dd>
               <dt>Eklenme tarihi</dt><dd>{dayText(detail.work.createdAt, true)}</dd>
             </dl>
-            {detail.work.fileUrl ? <a className="dg eserler-dosya" href={detail.work.fileUrl} target="_blank" rel="noreferrer">Dosyayı aç</a> : null}
+            {detail.work.fileUrl ? <a className="dg eserler-dosya" href={detail.work.fileUrl} target="_blank" rel="noreferrer">Dosyayı aç</a> : <p className="silik eserler-dosya">Dosya bağlantısı eklenmedi.</p>}
+            {detail.work.brief ? <p className="not eserler-dosya">{detail.work.brief}</p> : null}
+            {detail.canEdit ? <div className="eserler-satir-eylemleri eserler-dosya">
+              <button type="button" className="dg" onClick={() => setEditing(true)}>Eseri düzenle</button>
+              <button type="button" className="dg" disabled={archiveBusy || (activeTasks.length > 0 && detail.work.status === 'active')} onClick={() => { void toggleArchive(); }}>{detail.work.status === 'archived' ? 'Arşivden çıkar' : 'Arşive kaldır'}</button>
+              {activeTasks.length > 0 && detail.work.status === 'active' ? <span className="silik">Süren görev varken arşive kaldırılamaz.</span> : null}
+            </div> : null}
           </div>
         </section>
         <section className="kutu">
           <div className="eserler-bolum-bas"><h2>Şu anki görev</h2></div>
-          {activeTasks.length ? <div className="eserler-aktif-gorevler">{activeTasks.map((task) => <TaskItem key={task.id} task={task} canAssign={canAssign} onAssign={() => setAssignment({ task })} />)}</div> : <div className="isk"><p className="kim">Bu eser için şu anda süren görev yok.</p>{canAssign ? <button type="button" className="dg ana" onClick={() => setAssignment({})}>Görev ver</button> : null}</div>}
+          {activeTasks.length ? <ul className="liste eserler-aktif-gorevler">{activeTasks.map((task) => <TaskItem key={task.id} task={task} canAssign={canAssign} onAssign={() => setAssignment({ task })} />)}</ul> : <div className="isk"><p className="kim">Bu eser için şu anda süren görev yok.</p>{canAssign ? <button type="button" className="dg ana" onClick={() => setAssignment({})}>Görev ver</button> : null}</div>}
         </section>
         <section className="kutu">
           <div className="eserler-bolum-bas"><h2>Aşamalar</h2>{detail.canEdit ? <span className="silik">Sekiz aşamayı yönet</span> : null}</div>
@@ -282,9 +308,7 @@ function WorkDetail({ workId }: { workId: string }) {
           </form> : <ol className="yol eserler-yol">{detail.stages.map((stage) => <li className={stage.status === 'done' ? 'ok' : stage.status === 'active' ? 'simdi' : ''} key={stage.code}><strong>{stageName(stage.code)}</strong><span>{STAGE_STATUS_TEXT[stage.status]}</span></li>)}</ol>}
         </section>
         <section className="kutu eserler-gorevler">
-          <h2>Görevler</h2>
-          <div className="eserler-gorev-grup"><h3>Süren görevler</h3>{activeTasks.length ? <ul className="liste">{activeTasks.map((task) => <TaskItem key={task.id} task={task} canAssign={canAssign} onAssign={() => setAssignment({ task })} />)}</ul> : <p className="silik">Süren görev yok.</p>}</div>
-          <div className="eserler-gorev-grup"><h3>Yapılan görevler</h3>{pastTasks.length ? <ul className="liste">{pastTasks.map((task) => <TaskItem key={task.id} task={task} canAssign={false} />)}</ul> : <p className="silik">Henüz yapılan görev yok.</p>}</div>
+          <div className="eserler-gorev-grup"><h2>Yapılan görevler</h2>{pastTasks.length ? <ul className="liste">{pastTasks.map((task) => <TaskItem key={task.id} task={task} canAssign={false} />)}</ul> : <p className="silik">Henüz yapılan görev yok.</p>}</div>
         </section>
       </div>
       <div>
@@ -292,11 +316,10 @@ function WorkDetail({ workId }: { workId: string }) {
           <h2>Mesajlar</h2>
           {!detail.canReadMessages ? <p className="silik eserler-mesaj-izin">Bu eserin mesajlarını görevli editör, baş editör ve yönetici görür.</p> : <>
             {messagesApi.error ? <div className="uyari eserler-uyari" role="alert"><p>{messagesApi.error}</p><button type="button" className="dg" onClick={messagesApi.reload}>Yeniden dene</button></div> : null}
-            <ol className="msj eserler-mesaj-list" aria-live="polite">
+            <ol ref={messageList} className="msj eserler-mesaj-list" aria-live="polite">
               {(messagesApi.data?.messages ?? []).map((message) => <li className={message.authorId === me.id ? 'ben' : ''} key={message.id}><b>{message.authorName}</b><span>{message.body}</span><small>{momentText(message.createdAt)}</small></li>)}
               {!messagesApi.loading && !messagesApi.data?.messages.length ? <li>Henüz mesaj yok.</li> : null}
               {messagesApi.loading && !messagesApi.data ? <li className="silik">Mesajlar yükleniyor…</li> : null}
-              <li ref={messageEnd} aria-hidden="true" className="eserler-mesaj-sonu" />
             </ol>
             {detail.canMessage ? <form className="yaz eserler-mesaj-form" onSubmit={(event) => { void sendMessage(event); }}>
               <label className="gizli-etiket" htmlFor="eser-mesaj">Mesaj yaz</label><input id="eser-mesaj" value={messageDraft} onChange={(event) => { setMessageDraft(event.target.value); setMessageError(''); }} placeholder="Mesaj yaz" autoComplete="off" />
@@ -307,6 +330,7 @@ function WorkDetail({ workId }: { workId: string }) {
         </section>
       </div>
     </div>
+    {editing ? <WorkDialog work={detail.work} onClose={() => setEditing(false)} onDone={() => { setEditing(false); detailApi.reload(); notify('Eser güncellendi'); }} /> : null}
     {assignment ? <WorkAssignment work={detail.work} {...(assignment.task ? { task: assignment.task } : {})} onClose={() => setAssignment(null)} onDone={() => { setAssignment(null); detailApi.reload(); notify('Görev güncellendi'); }} /> : null}
   </>;
 }

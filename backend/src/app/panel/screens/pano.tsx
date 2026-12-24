@@ -35,11 +35,11 @@ function TaskBadges({ task }: { task: BoardTask }) {
   return <div className="rzl"><Badge>{task.serviceName}</Badge>{dueBadge(task)}</div>;
 }
 
-function WorkIdentity({ work }: { work: BoardWork }) {
+function WorkIdentity({ work, onOpen }: { work: BoardWork; onOpen?: () => void }) {
   return <div className="kust">
     <Cover id={work.id} title={work.title} />
     <div style={{ minWidth: 0 }}>
-      <span className="ad" style={{ display: 'block' }}>{work.title}</span>
+      {onOpen ? <button type="button" className="ad" onClick={onOpen}>{work.title}</button> : <span className="ad" style={{ display: 'block' }}>{work.title}</span>}
       <p className="silik">{work.author}{work.genre ? `, ${genreName(work.genre)}` : ''}</p>
     </div>
   </div>;
@@ -53,7 +53,8 @@ function TeslimInceleDialog({ task, onClose, onDone }: { task: BoardTask; onClos
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy) return;
-    const action = new FormData(event.currentTarget).get('action');
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const action = submitter instanceof HTMLButtonElement ? submitter.value : '';
     const isReturn = action === 'return';
     if (isReturn && !returnNote.trim()) { setError('Geri gönderirken neyin düzeltileceğini yaz.'); return; }
     if (action !== 'accept' && action !== 'return') return;
@@ -97,13 +98,14 @@ function taskActionButton(task: BoardTask, busy: boolean, onAction: (task: Board
   return <p className="silik">Ömer inceleyecek.</p>;
 }
 
-function MineCard({ task, busy, onAction }: { task: BoardTask; busy: boolean; onAction: (task: BoardTask, action: 'start' | 'submit') => void }) {
+function MineCard({ task, busy, onOpen, onAction }: { task: BoardTask; busy: boolean; onOpen: () => void; onAction: (task: BoardTask, action: 'start' | 'submit') => void }) {
   return <li className="kart">
-    <WorkIdentity work={workFromTask(task)} />
+    <WorkIdentity work={workFromTask(task)} onOpen={onOpen} />
     <TaskBadges task={task} />
     {task.note ? <p><b>Yönetici notu:</b> {task.note}</p> : null}
     {task.returnNote ? <p className="not"><b>Geri gönderme notu:</b> {task.returnNote}</p> : null}
     {taskActionButton(task, busy, onAction)}
+    <button type="button" className="dg tam" onClick={onOpen}>Dosya ve mesajlar</button>
   </li>;
 }
 
@@ -204,7 +206,7 @@ export default function PanoScreen({ mode }: PanoScreenProps) {
           const tasks = mine.filter((task) => task.status === group.status);
           return <section className="sut" key={group.status}>
             <div className="sbas"><div><h2>{group.title}</h2><span>{tasks.length} iş</span></div></div>
-            <ul className="liste">{tasks.map((task) => <MineCard key={task.id} task={task} busy={actionBusy === task.id} onAction={onMineAction} />)}
+            <ul className="liste">{tasks.map((task) => <MineCard key={task.id} task={task} busy={actionBusy === task.id} onOpen={() => go('eser', task.workId)} onAction={onMineAction} />)}
               {!tasks.length ? <li className="bos">Burada iş yok.</li> : null}</ul>
           </section>;
         })}
@@ -225,7 +227,7 @@ export default function PanoScreen({ mode }: PanoScreenProps) {
         : <button type="button" className={`dg ${task ? '' : 'ana'} tam`} onClick={() => openAssignment(card)}>{task ? 'Görevi değiştir' : 'Görev ver'}</button>
       : <button type="button" className="dg tam" onClick={() => go('eser', card.work.id)}>Aç</button>;
     return <li className="kart" key={card.id} draggable={canAssign} onDragStart={(event) => onDragStart(event, card)} onDragEnd={() => { setDraggedId(null); setDropTarget(null); }}>
-      <WorkIdentity work={card.work} />
+      <WorkIdentity work={card.work} onOpen={() => go('eser', card.work.id)} />
       {task ? <TaskBadges task={task} /> : <div className="rzl"><Badge tone="yok">Kimsede değil</Badge></div>}
       {task?.returnNote ? <p className="not"><b>Geri gönderme notu:</b> {task.returnNote}</p> : null}
       {button}
