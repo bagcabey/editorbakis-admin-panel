@@ -15,7 +15,7 @@ export async function POST(request: Request) {
     const result = await login(body.email, body.password, request);
     return setSessionCookie(Response.json({ user: result.context.user }), result.token);
   } catch (error) {
-    return authErrorResponse(error, 'INVALID_CREDENTIALS');
+    return authErrorResponse(error, 'LOGIN_FAILED');
   }
 }
 

@@ -1,5 +1,18 @@
 # Değişiklik günlüğü
 
+## 2026-12-24 — Tek kullanımlık davetle hesap açma ve canlı veritabanı 046
+
+- Davet bağlantısı (`?invite=`) ayrı hesap oluşturma ekranı açıyor; `/api/auth/invitation`
+  yolu daveti tüketmeden doğruluyor. Hesap oluşunca, iptal edilince veya süresi dolunca bağlantı kapanıyor.
+- İptal edilmiş davetle kayıt sunucu tarafında reddediliyor (`cancelled_at is null`).
+- Davet e-postası kurumsal SMTP ve Punycode alan adıyla çalışıyor; açık zemin için okunur logo eklendi.
+- Girişte sunucu hatası artık "şifre hatalı" diye gösterilmiyor (`LOGIN_FAILED`).
+- Canlı veritabanı 019'dan 046'ya yükseltildi. Önce mantıksal yedek alındı ve canlı verinin yerel
+  kopyasında prova edildi; satır sayıları korundu, yönetici girişi canlıda doğrulandı.
+- Canlıda `schema_migration` sahibi `eb_owner` olarak bulunduğu için 003'teki tasarıma göre
+  `eb_migrator` yapıldı. Migration LF satır sonlu kopyadan koşulmalı; CRLF çalışma kopyası
+  `MIGRATION_CHECKSUM_MISMATCH` verir.
+
 ## 2026-12-24 — Brif C: kimliksiz smoke ve yerel görsel QA kapısı
 
 - `smoke:public` eklendi: HTTPS zorunluluğu, kök sayfa `200`/`title`, korumalı API'lerde

@@ -88,6 +88,14 @@ export function LogoMark({ size = 36, title = 'Editör Bakış' }: { size?: numb
   );
 }
 
+/** Tema zemininde duran logo: açık temada koyu yazılı, koyu temada açık yazılı sürüm görünür. */
+export function SurfaceBrandLogo({ className = '' }: { className?: string }) {
+  return <>
+    <img className={`${className} logo-on-light`} src="/brand/editor-bakis-logo-acik-zemin.svg" alt="Editör Bakış" />
+    <BrandLogo className={`${className} logo-on-dark`} />
+  </>;
+}
+
 export function BrandLogo({ className }: { className?: string }) {
   return <img className={className} src="/brand/editor-bakis-logo.svg" alt="Editör Bakış" />;
 }

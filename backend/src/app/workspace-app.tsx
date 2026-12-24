@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { BrandLogo, Icon, type IconName } from './icons.js';
+import { BrandLogo, SurfaceBrandLogo, Icon, type IconName } from './icons.js';
 import { ThemeSelector } from './theme.js';
 import { formatDate, formatDateRange, formatDateTime, labelEnum } from './display-format.js';
 
@@ -98,12 +98,19 @@ const SESSION_EXPIRED_EVENT = 'editorbakis:session-expired';
 const errorMessages: Record<string, string> = {
   UNAUTHENTICATED: 'Oturumun sona erdi. Yeniden giriş yap.',
   INVALID_CREDENTIALS: 'E-posta veya şifre hatalı.',
+  LOGIN_FAILED: 'Sunucu hatası nedeniyle giriş yapılamadı. Şifren yanlış değil; birazdan yeniden dene.',
   ACCOUNT_TEMPORARILY_LOCKED: 'Çok fazla başarısız deneme yapıldı. Bir süre sonra tekrar dene.',
   BOOTSTRAP_NOT_ALLOWED: 'İlk kurulum şu anda kullanılamıyor.',
   BOOTSTRAP_ALREADY_COMPLETE: 'Çalışma alanı kurulumu daha önce tamamlandı.',
   INVALID_BOOTSTRAP_INPUT: 'Kurulum bilgilerini kontrol et.',
   REGISTRATION_INPUT_INVALID: 'Davetli kayıt bilgilerini kontrol et.',
   INVITATION_INVALID_OR_EXPIRED: 'Davet geçersiz veya süresi dolmuş.',
+  INVITATION_CUSTOM_ROLE_UNAVAILABLE: 'Bu davetin rolü artık kullanılmıyor. Yöneticinden yeni davet iste.',
+  INVITATION_LOOKUP_FAILED: 'Davet şu anda kontrol edilemedi. Birazdan tekrar dene.',
+  REGISTRATION_FAILED: 'Hesap oluşturulamadı. Birazdan tekrar dene.',
+  PASSWORD_POLICY_INVALID: 'Şifre 10 ile 128 karakter arasında olmalı.',
+  INVALID_DISPLAY_NAME: 'Ad soyad alanını kontrol et.',
+  LOGIN_RATE_LIMITED: 'Çok fazla deneme yapıldı. Birkaç dakika sonra tekrar dene.',
   EMAIL_ALREADY_EXISTS: 'Bu e-posta ile kayıtlı bir hesap zaten var.',
   EMAIL_PROVIDER_NOT_CONFIGURED: 'Davet e-postası servisi henüz yapılandırılmamış. Vercel e-posta ayarlarını tamamla.',
   INVITATION_EMAIL_SEND_FAILED: 'Davet kaydı oluşturuldu ancak e-posta gönderilemedi. Ayarları kontrol edip yeniden gönder.',
@@ -264,7 +271,7 @@ export function calendarFormValuesFromFormData(formData: Pick<FormData, 'get'>):
   };
 }
 
-function Logo() { return <div className="brand"><BrandLogo className="brand-logo" /></div>; }
+function Logo() { return <div className="brand"><SurfaceBrandLogo className="brand-logo" /></div>; }
 function Pill({ children, tone = 'neutral' }: { children: React.ReactNode; tone?: string }) { return <span className={`pill ${tone}`}>{children}</span>; }
 function Empty({ title, text, action, onClick }: { title: string; text: string; action: string; onClick: () => void }) { return <div className="empty"><b>{title}</b><span>{text}</span><button className="button button-soft" onClick={onClick}>{action}</button></div>; }
 function handleTabKeyDown<T extends string>(event: ReactKeyboardEvent<HTMLButtonElement>, tabs: readonly [T, string][], current: T, select: (next: T) => void, dataAttribute: string) {
@@ -382,12 +389,94 @@ function DialogProvider({ children }: { children: React.ReactNode }) {
   return <DialogContext.Provider value={controller}>{children}{request?.kind === 'confirm' ? <ActionDialog request={request} onResolve={resolveDialog} /> : <PromptDialog request={request?.kind === 'prompt' ? request : null} onResolve={resolveDialog} />}</DialogContext.Provider>;
 }
 
-function Login({ onLoggedIn, notice }: { onLoggedIn: (user: User) => void; notice?: string }) {
+function AuthArt() {
+  return <div className="auth-art"><div className="art-orbit orbit-one" /><div className="art-orbit orbit-two" /><div className="art-copy"><span className="eyebrow">Editör Bakış · Çalışma sistemi</span><h1>Dağınık işleri değil,<br /><em>ekosistemi</em> yönet.</h1><p>Editörlük, atölye ve takvim akışını aynı çalışma masasında güvenli biçimde buluştur.</p><div className="art-stats"><span><b>01</b> kendi takvimin</span><span><b>02</b> ekip özeti</span><span><b>03</b> kayıtlı akış</span></div></div></div>;
+}
+
+type InvitationState =
+  | { status: 'checking' }
+  | { status: 'error'; message: string }
+  | { status: 'valid'; email: string; role: string; expiresAt: string }
+  | { status: 'used' | 'expired' | 'cancelled' | 'unavailable' | 'unknown' };
+
+const invitationRoleNames: Record<string, string> = { editor: 'Editör', lead_editor: 'Baş editör', admin: 'CEO' };
+const closedInvitationCopy: Record<'used' | 'expired' | 'cancelled' | 'unavailable' | 'unknown', { title: string; text: string }> = {
+  used: { title: 'Bu davet kullanıldı', text: 'Bu bağlantıyla hesap oluşturulmuş ve bağlantı kapanmış. Hesap seninse e-postan ve şifrenle giriş yap.' },
+  expired: { title: 'Davetin süresi dolmuş', text: 'Bağlantı artık geçerli değil. Yöneticinden yeni davet iste.' },
+  cancelled: { title: 'Davet iptal edilmiş', text: 'Yöneticin bu daveti iptal etmiş. Yeni davet için yöneticinle görüş.' },
+  unavailable: { title: 'Davetin rolü kaldırılmış', text: 'Bu davetteki rol artık kullanılmıyor. Yöneticinden yeni davet iste.' },
+  unknown: { title: 'Davet bulunamadı', text: 'Bağlantı eksik kopyalanmış ya da yenisiyle değiştirilmiş olabilir. E-postandaki son davet bağlantısını aç.' },
+};
+
+function inviteTokenFrom(value: string): string {
+  const trimmed = value.trim();
+  try { return new URL(trimmed).searchParams.get('invite')?.trim() ?? ''; } catch { return trimmed; }
+}
+
+function InvitationSignup({ token, signedInEmail, onLoggedIn, onLeave }: { token: string; signedInEmail: string | undefined; onLoggedIn: (user: User) => void; onLeave: () => void }) {
+  const [invitation, setInvitation] = useState<InvitationState>({ status: 'checking' });
+  const [displayName, setDisplayName] = useState('');
+  const [password, setPassword] = useState('');
+  const [passwordRepeat, setPasswordRepeat] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function inspect(): Promise<InvitationState> {
+    try {
+      const result = await api<{ invitation: InvitationState }>('/api/auth/invitation', { method: 'POST', body: JSON.stringify({ inviteToken: token }) });
+      return result.invitation;
+    } catch (caught) {
+      return { status: 'error', message: caught instanceof ApiRequestError ? caught.message : 'Bağlantı kurulamadı. İnternetini kontrol edip tekrar dene.' };
+    }
+  }
+  useEffect(() => {
+    let active = true;
+    setInvitation({ status: 'checking' });
+    void inspect().then((next) => { if (active) setInvitation(next); });
+    return () => { active = false; };
+  }, [token]);
+
+  async function retry() { setInvitation({ status: 'checking' }); setInvitation(await inspect()); }
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (invitation.status !== 'valid' || busy) return;
+    if (password !== passwordRepeat) { setError('Şifreler aynı değil.'); return; }
+    setBusy(true); setError('');
+    try {
+      const result = await api<{ user: User }>('/api/auth/register', { method: 'POST', body: JSON.stringify({ email: invitation.email, password, displayName, inviteToken: token }) });
+      onLoggedIn(result.user);
+    } catch (caught) {
+      // The account may exist even when the reply was lost, so ask the server again.
+      const latest = await inspect();
+      if (latest.status !== 'valid' && latest.status !== 'error') setInvitation(latest);
+      setError(caught instanceof ApiRequestError ? caught.message : 'Bağlantı kurulamadı. Tekrar dene.');
+      setBusy(false);
+    }
+  }
+
+  const leave = <button type="button" className="button button-primary button-wide" onClick={onLeave}>{signedInEmail ? 'Çalışma alanına dön' : 'Giriş ekranına git'}</button>;
+  let content;
+  if (invitation.status === 'checking') {
+    content = <div className="auth-heading" role="status" aria-live="polite"><span className="eyebrow">Davet</span><h2>Davetin kontrol ediliyor…</h2></div>;
+  } else if (invitation.status === 'error') {
+    content = <><div className="auth-heading" role="alert"><span className="eyebrow">Davet</span><h2>Davet kontrol edilemedi</h2><p>{invitation.message}</p></div><button type="button" className="button button-primary button-wide" onClick={() => { void retry(); }}>Tekrar dene</button></>;
+  } else if (invitation.status !== 'valid') {
+    const copy = closedInvitationCopy[invitation.status];
+    content = <><div className="auth-heading" role="alert"><span className="eyebrow">Davet kapalı</span><h2>{copy.title}</h2><p>{copy.text}</p></div>{leave}</>;
+  } else if (signedInEmail) {
+    content = <><div className="auth-heading"><span className="eyebrow">Açık oturum var</span><h2>Bu davet başka bir hesap için</h2><p>Şu anda {signedInEmail} olarak giriş yaptın; davet {invitation.email} adresine gönderilmiş. Bağlantıyı davet edilen kişi kendi tarayıcısında açmalı ya da önce çıkış yapmalısın.</p></div>{leave}</>;
+  } else {
+    content = <><div className="auth-heading"><span className="eyebrow">Tek seferlik davet</span><h2>Hesabını oluştur</h2><p>{invitationRoleNames[invitation.role] ?? 'Ekip üyesi'} olarak davet edildin. Hesabın oluşunca bu bağlantı kapanır; sonra e-postan ve şifrenle giriş yaparsın.</p></div><form onSubmit={submit}><label>E-posta<input type="email" value={invitation.email} autoComplete="username" readOnly /></label><label>Ad soyad<input value={displayName} onChange={(event) => setDisplayName(event.target.value)} autoComplete="name" maxLength={120} required /></label><label>Şifre (en az 10 karakter)<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" minLength={10} maxLength={128} required /></label><label>Şifre tekrar<input type="password" value={passwordRepeat} onChange={(event) => setPasswordRepeat(event.target.value)} autoComplete="new-password" minLength={10} maxLength={128} required /></label>{error && <div className="form-error" role="alert" aria-live="assertive">{error}</div>}<button className="button button-primary button-wide" disabled={busy}>{busy ? 'Hesabın oluşturuluyor…' : 'Hesabımı oluştur'}</button></form><div className="auth-foot"><button type="button" className="text-button" onClick={onLeave}>Hesabım var, giriş yap</button></div></>;
+  }
+  return <main className="auth-shell"><AuthArt /><section className="auth-card"><Logo />{content}</section></main>;
+}
+
+function Login({ onLoggedIn, onInvite, notice }: { onLoggedIn: (user: User) => void; onInvite: (token: string) => void; notice?: string }) {
   const [mode, setMode] = useState<'login' | 'bootstrap' | 'register'>('login'); const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [displayName, setDisplayName] = useState(''); const [setupKey, setSetupKey] = useState(''); const [inviteToken, setInviteToken] = useState(''); const [bootstrapAvailable, setBootstrapAvailable] = useState(false); const [error, setError] = useState(notice ?? ''); const [busy, setBusy] = useState(false);
   useEffect(() => { if (notice) setError(notice); }, [notice]);
-  useEffect(() => { const invite = new URLSearchParams(window.location.search).get('invite'); if (invite) { setInviteToken(invite); setMode('register'); } fetch('/api/auth/me', { credentials: 'same-origin', headers: { accept: 'application/json' } }).then(async (response) => { const body = await response.json().catch(() => ({})) as { bootstrapAvailable?: unknown }; setBootstrapAvailable(Boolean(body.bootstrapAvailable)); }).catch(() => undefined); }, []);
-  async function submit(event: FormEvent) { event.preventDefault(); setBusy(true); setError(''); try { const endpoint = mode === 'login' ? '/api/auth/login' : mode === 'bootstrap' ? '/api/auth/bootstrap' : '/api/auth/register'; const result = await api<{ user: User }>(endpoint, { method: 'POST', body: JSON.stringify({ email, password, displayName, setupKey, inviteToken }) }); onLoggedIn(result.user); } catch (caught) { setError(caught instanceof Error ? caught.message : 'Giriş başarısız'); } finally { setBusy(false); } }
-  return <main className="auth-shell"><div className="auth-art"><div className="art-orbit orbit-one" /><div className="art-orbit orbit-two" /><div className="art-copy"><span className="eyebrow">Editör Bakış · Çalışma sistemi</span><h1>Dağınık işleri değil,<br /><em>ekosistemi</em> yönet.</h1><p>Editörlük, atölye ve takvim akışını aynı çalışma masasında güvenli biçimde buluştur.</p><div className="art-stats"><span><b>01</b> kendi takvimin</span><span><b>02</b> ekip özeti</span><span><b>03</b> kayıtlı akış</span></div></div></div><section className="auth-card"><Logo /><div className="auth-heading"><span className="eyebrow">Güvenli giriş</span><h2>{mode === 'login' ? 'Çalışma alanına gir' : mode === 'bootstrap' ? 'İlk yönetici hesabını aç' : 'Davetini tamamla'}</h2><p>{mode === 'login' ? 'Editör Bakış ekibinin ortak çalışma masasına devam et.' : mode === 'bootstrap' ? 'Bu adım yalnızca boş çalışma alanının ilk kurulumu içindir.' : 'Yönetici davetiyle kendi hesabını oluştur; profil ve takvim alanın sana ait olsun.'}</p></div><form onSubmit={submit}>{(mode === 'bootstrap' || mode === 'register') && <label>Ad soyad<input value={displayName} onChange={(event) => setDisplayName(event.target.value)} autoComplete="name" required /></label>}{mode === 'bootstrap' && <label>Kurulum anahtarı<input value={setupKey} onChange={(event) => setSetupKey(event.target.value)} required /></label>}{mode === 'register' && <label>Davet anahtarı<input value={inviteToken} onChange={(event) => setInviteToken(event.target.value)} required /></label>}<label>E-posta<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required /></label><label>Şifre<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'login' ? 8 : 10} required /></label>{error && <div className="form-error" role="alert" aria-live="assertive">{error}</div>}<button className="button button-primary button-wide" disabled={busy}>{busy ? 'İşleniyor…' : mode === 'login' ? 'Giriş yap' : mode === 'bootstrap' ? 'Çalışma alanını kur' : 'Hesabımı oluştur'}</button></form><div className="auth-foot">{bootstrapAvailable && <button className="text-button" onClick={() => { setMode(mode === 'bootstrap' ? 'login' : 'bootstrap'); setError(''); }}>{mode === 'bootstrap' ? 'Giriş ekranına dön' : 'İlk kurulumu aç'}</button>}{mode === 'login' && !bootstrapAvailable && <button className="text-button" onClick={() => { setMode('register'); setError(''); }}>Davetim var</button>}<span>Oturumlar şifreli ve süreli tutulur.</span></div></section></main>;
+  useEffect(() => { fetch('/api/auth/me', { credentials: 'same-origin', headers: { accept: 'application/json' } }).then(async (response) => { const body = await response.json().catch(() => ({})) as { bootstrapAvailable?: unknown }; setBootstrapAvailable(Boolean(body.bootstrapAvailable)); }).catch(() => undefined); }, []);
+  async function submit(event: FormEvent) { event.preventDefault(); if (mode === 'register') { const token = inviteTokenFrom(inviteToken); if (token) onInvite(token); else setError('Bu bağlantıda davet kodu yok. E-postandaki bağlantının tamamını yapıştır.'); return; } setBusy(true); setError(''); try { const endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/bootstrap'; const result = await api<{ user: User }>(endpoint, { method: 'POST', body: JSON.stringify({ email, password, displayName, setupKey }) }); onLoggedIn(result.user); } catch (caught) { setError(caught instanceof Error ? caught.message : 'Giriş başarısız'); } finally { setBusy(false); } }
+  return <main className="auth-shell"><AuthArt /><section className="auth-card"><Logo /><div className="auth-heading"><span className="eyebrow">Güvenli giriş</span><h2>{mode === 'login' ? 'Çalışma alanına gir' : mode === 'bootstrap' ? 'İlk yönetici hesabını aç' : 'Davetini tamamla'}</h2><p>{mode === 'login' ? 'Editör Bakış ekibinin ortak çalışma masasına devam et.' : mode === 'bootstrap' ? 'Bu adım yalnızca boş çalışma alanının ilk kurulumu içindir.' : 'E-postandaki davet bağlantısını ya da davet kodunu yapıştır; hesap oluşturma ekranın açılsın.'}</p></div><form onSubmit={submit}>{mode === 'bootstrap' && <label>Ad soyad<input value={displayName} onChange={(event) => setDisplayName(event.target.value)} autoComplete="name" required /></label>}{mode === 'bootstrap' && <label>Kurulum anahtarı<input value={setupKey} onChange={(event) => setSetupKey(event.target.value)} required /></label>}{mode === 'register' && <label>Davet bağlantısı ya da kodu<input value={inviteToken} onChange={(event) => setInviteToken(event.target.value)} autoComplete="off" required /></label>}{mode !== 'register' && <><label>E-posta<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required /></label><label>Şifre<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'login' ? 8 : 10} required /></label></>}{error && <div className="form-error" role="alert" aria-live="assertive">{error}</div>}<button className="button button-primary button-wide" disabled={busy}>{busy ? 'İşleniyor…' : mode === 'login' ? 'Giriş yap' : mode === 'bootstrap' ? 'Çalışma alanını kur' : 'Devam et'}</button></form><div className="auth-foot">{bootstrapAvailable && <button className="text-button" onClick={() => { setMode(mode === 'bootstrap' ? 'login' : 'bootstrap'); setError(''); }}>{mode === 'bootstrap' ? 'Giriş ekranına dön' : 'İlk kurulumu aç'}</button>}{mode === 'login' && !bootstrapAvailable && <button className="text-button" onClick={() => { setMode('register'); setError(''); }}>Davetim var</button>}{mode === 'register' && <button className="text-button" onClick={() => { setMode('login'); setError(''); }}>Giriş ekranına dön</button>}<span>Oturumlar şifreli ve süreli tutulur.</span></div></section></main>;
 }
 
 function StatCard({ value, label, accent }: { value: string | number; label: string; accent: string }) { return <div className={`stat-card ${accent}`}><span className="stat-value">{value}</span><span className="stat-label">{label}</span></div>; }
@@ -1465,6 +1554,8 @@ export default function WorkspaceApp() {
       window.history.pushState({}, '', `${window.location.pathname}?${params.toString()}`);
     }
   }
+  const [inviteToken, setInviteToken] = useState('');
+  useEffect(() => { setInviteToken(new URLSearchParams(window.location.search).get('invite')?.trim() ?? ''); }, []);
   useEffect(() => {
     const syncLocation = () => {
       setView(viewFromLocation());
@@ -1481,10 +1572,12 @@ export default function WorkspaceApp() {
   useEffect(() => { const handleSessionExpired = () => { setUser(null); setData(null); setError(''); setAuthNotice('Oturumun sona erdi. Yeniden giriş yap.'); setLoading(false); }; window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired); return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired); }, []);
   useEffect(() => { const controller = new AbortController(); const timeout = window.setTimeout(() => controller.abort(), 10_000); fetch('/api/auth/me', { credentials: 'same-origin', headers: { accept: 'application/json' }, signal: controller.signal }).then(async (response) => { if (response.ok) { const result = await response.json() as { user: User }; setUser(result.user); await loadWorkspace(); } else setLoading(false); }).catch(() => setLoading(false)).finally(() => window.clearTimeout(timeout)); return () => { controller.abort(); window.clearTimeout(timeout); }; }, []);
   async function logout() { await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined); setUser(null); setData(null); setError(''); setAuthNotice(''); setLoading(false); }
-  const handleLoggedIn = (nextUser: User) => { setAuthNotice(''); setUser(nextUser); void loadWorkspace(); };
-  if (!user && !loading) return <Login onLoggedIn={handleLoggedIn} notice={authNotice} />;
+  const leaveInvitation = () => { window.history.replaceState({}, '', window.location.pathname); setInviteToken(''); };
+  const handleLoggedIn = (nextUser: User) => { if (inviteToken) leaveInvitation(); setAuthNotice(''); setUser(nextUser); void loadWorkspace(); };
+  if (inviteToken && !loading) return <InvitationSignup token={inviteToken} signedInEmail={user?.email} onLoggedIn={handleLoggedIn} onLeave={leaveInvitation} />;
+  if (!user && !loading) return <Login onLoggedIn={handleLoggedIn} onInvite={setInviteToken} notice={authNotice} />;
   if (loading) return <div className="loading-screen" role="status" aria-live="polite" aria-busy="true"><Logo /><span>Çalışma alanı hazırlanıyor…</span></div>;
-  if (!user) return <Login onLoggedIn={handleLoggedIn} notice={authNotice} />;
+  if (!user) return <Login onLoggedIn={handleLoggedIn} onInvite={setInviteToken} notice={authNotice} />;
   if (!data) return <main className="loading-screen" role="alert" aria-live="assertive"><Logo /><b>Çalışma alanı yüklenemedi.</b><span>{error || 'Çalışma alanı verisi alınamadı.'}</span><button type="button" className="button button-soft" onClick={() => { void loadWorkspace(); }}>Yeniden dene</button></main>;
   const authenticatedUser = user;
   const content = view === 'home' ? <EnhancedHome data={data} navigate={navigate} />
