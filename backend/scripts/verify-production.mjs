@@ -53,6 +53,7 @@ const migrationFiles = [
   '045_membership_admin_read_policy.sql',
   '046_collaboration_thread_rls_fix.sql',
   '048_expertise.sql',
+  '049_board.sql',
 ];
 
 const here = fileURLToPath(new URL('.', import.meta.url));
