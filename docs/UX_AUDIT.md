@@ -49,6 +49,7 @@
 | P2 | Platform ayarları ve arşiv/kurtarma yüzeyleri API yeteneklerinin tamamını göstermiyordu | TESTED; session yönetimi eklendi, CEO alanı kilitlendi, iş/atölye/katalog action'ları idempotency-key ve 409 yenileme akışına bağlandı; her hata gerçek API sonucuyla gösteriliyor |
 | P1 | Brif G’de mobil takvim, yazar/notification satırları, belge bilgileri ve eser filtreleri dar ekranda kırılıyordu | TESTED; hafta görünümü liste düzenine, yazar satırı alt alta düzene, bildirim eylemleri sarılabilir düzene, belge tarih/byte/etiketleri ortak biçimlendiriciye ve 820px tablo sınırı mobil grid’e taşındı |
 | P1 | Brif G’de ham tarih/durum kodları ve koyu tema yüzey kontrastı kullanıcıyı zorluyordu | TESTED; `tr-TR`/`Europe/Istanbul` tarih aralıkları, merkezi Türkçe enum etiketleri ve açık/koyu vurgu tokenları uygulandı; güçlendirilmiş QA 534/534 PASS verdi |
+| P1 | Brif G2’de Belgelerim satırı 390 px koyu temada dosya/meta bilgisini dikey sıkıştırıyor; eser başlık şeridi ve Mesajlar editör select’i tema dışında kalıyordu | TESTED; belge satırı grid ile dosya/meta sütununu koruyor, koyu tablo başlığı alfa-kompozit kontrastta okunuyor, `input/select/textarea` ve placeholder tokenları koyu yüzeye bağlandı; baseline hedef probe 52/44, final QA 534/0 |
 
 ## Sonraki kök iyileştirme
 

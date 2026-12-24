@@ -147,10 +147,33 @@ async function runScreen(page, role, account, theme, [screen, label], width, kno
       const normalized = channel / 255;
       return normalized <= 0.03928 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
     };
+    const relativeLuminance = (value) => 0.2126 * luminance(value.r) + 0.7152 * luminance(value.g) + 0.0722 * luminance(value.b);
     const contrastRatio = (foreground, background) => {
-      const foregroundLuminance = 0.2126 * luminance(foreground.r) + 0.7152 * luminance(foreground.g) + 0.0722 * luminance(foreground.b);
-      const backgroundLuminance = 0.2126 * luminance(background.r) + 0.7152 * luminance(background.g) + 0.0722 * luminance(background.b);
+      const foregroundLuminance = relativeLuminance(foreground);
+      const backgroundLuminance = relativeLuminance(background);
       return (Math.max(foregroundLuminance, backgroundLuminance) + 0.05) / (Math.min(foregroundLuminance, backgroundLuminance) + 0.05);
+    };
+    const blend = (foreground, background) => {
+      const alpha = foreground.a + background.a * (1 - foreground.a);
+      if (!alpha) return { r: 0, g: 0, b: 0, a: 0 };
+      return {
+        r: (foreground.r * foreground.a + background.r * background.a * (1 - foreground.a)) / alpha,
+        g: (foreground.g * foreground.a + background.g * background.a * (1 - foreground.a)) / alpha,
+        b: (foreground.b * foreground.a + background.b * background.a * (1 - foreground.a)) / alpha,
+        a: alpha,
+      };
+    };
+    const effectiveBackground = (element) => {
+      const layers = [];
+      let current = element;
+      while (current) {
+        const background = color(getComputedStyle(current).backgroundColor);
+        if (background?.a > 0) layers.push(background);
+        current = current.parentElement;
+      }
+      let result = { r: 0, g: 0, b: 0, a: 0 };
+      for (let index = layers.length - 1; index >= 0; index -= 1) result = blend(layers[index], result);
+      return result.a >= .99 ? result : blend({ r: 255, g: 255, b: 255, a: 1 }, result);
     };
     const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
     const textNodes = [...document.querySelectorAll('button, a, h1, h2, h3, h4, p, small, b, label, summary, span, td, th')]
@@ -169,7 +192,7 @@ async function runScreen(page, role, account, theme, [screen, label], width, kno
           && rect.top < Math.max(window.innerHeight, document.documentElement.scrollHeight);
       });
     const directText = (element) => [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent ?? '').join(' ').trim();
-    const candidates = textNodes.filter((element) => directText(element) || ![...element.children].some((child) => child.textContent?.trim()));
+    const candidates = textNodes.filter((element) => (directText(element) || ![...element.children].some((child) => child.textContent?.trim())) && !element.querySelector('input, select, textarea') && !element.closest('details:not([open])'));
     const clipRect = (element) => {
       let left = 0;
       let top = 0;
@@ -193,6 +216,33 @@ async function runScreen(page, role, account, theme, [screen, label], width, kno
     const intersects = (rect, clip) => Math.max(0, Math.min(rect.right, clip.right) - Math.max(rect.left, clip.left)) > 0
       && Math.max(0, Math.min(rect.bottom, clip.bottom) - Math.max(rect.top, clip.top)) > 0;
     const describe = (element) => `${element.tagName.toLowerCase()}${element.className ? `.${String(element.className).split(/\s+/u).slice(0, 2).join('.')}` : ''}: ${element.textContent?.trim().replace(/\s+/gu, ' ').slice(0, 120)}`;
+    const textLineCount = (element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const tops = [...range.getClientRects()]
+        .filter((rect) => rect.width > 0 && rect.height > 0)
+        .map((rect) => Math.round(rect.top * 10) / 10);
+      range.detach();
+      const style = getComputedStyle(element);
+      const fontSize = Number.parseFloat(style.fontSize) || 16;
+      const lineHeight = Number.parseFloat(style.lineHeight) || fontSize * 1.2;
+      const height = element.getBoundingClientRect().height;
+      const sortedTops = [...new Set(tops)].sort((left, right) => left - right);
+      const tolerance = Math.max(2, lineHeight * .9);
+      let measuredLines = 0;
+      let previousTop = Number.NEGATIVE_INFINITY;
+      for (const top of sortedTops) {
+        if (top - previousTop > tolerance) measuredLines += 1;
+        previousTop = top;
+      }
+      return measuredLines || (height > lineHeight * 2.5 ? 3 : 1);
+    };
+    const rowColumn = (element) => {
+      const row = element.closest('.compact-row, .table-row, [role="row"]');
+      if (!row) return null;
+      return [...row.children].find((child) => child.contains(element)) ?? null;
+    };
+    const isCompactControl = (element) => element.matches('.avatar, .work-icon, .pill, .member-stats > span, .button, .link-button, .text-button, button, a');
     const clipping = [];
     for (const element of candidates) {
       const rect = element.getBoundingClientRect();
@@ -204,6 +254,7 @@ async function runScreen(page, role, account, theme, [screen, label], width, kno
     const enumFindings = [];
     const verticalFlow = [];
     const contrastFindings = [];
+    const themeControlFindings = [];
     const headingIdentifiers = [];
     for (const element of candidates) {
       const text = (directText(element) || element.innerText?.trim() || '').replace(/\s+/gu, ' ');
@@ -216,21 +267,54 @@ async function runScreen(page, role, account, theme, [screen, label], width, kno
       if (matches.length) enumFindings.push(`${describe(element)} => ${matches.slice(0, 5).join(', ')}`);
       const fontSize = Number.parseFloat(style.fontSize);
       const lineHeight = Number.parseFloat(style.lineHeight) || fontSize * 1.2;
-      if (text.length > 2 && fontSize >= 10 && rect.width < Math.max(8, fontSize * .9) && rect.height > lineHeight * 2.5) verticalFlow.push(describe(element));
+      const lineCount = textLineCount(element);
+      const words = text.split(/\s+/u).filter(Boolean);
+      const column = rowColumn(element);
+      const narrowColumn = column && !isCompactControl(column) && column.getBoundingClientRect().width < 72;
+      const wordPerLineFlow = words.length > 1 && lineCount >= Math.ceil(words.length * .6);
+      const narrowTextFlow = rect.width < fontSize * 6 && lineCount >= 3;
+      const narrowWrappedText = rect.width < 72 && rect.height > lineHeight * 1.5;
+      if (text.length > 2 && fontSize >= 9 && !isCompactControl(element) && (wordPerLineFlow || narrowTextFlow || narrowColumn || narrowWrappedText)) {
+        verticalFlow.push(`${describe(element)} [lines=${lineCount}, width=${Math.round(rect.width)}, column=${column ? Math.round(column.getBoundingClientRect().width) : 'n/a'}]`);
+      }
       if (/^H[1-4]$/u.test(element.tagName) && (/[\w.+-]+@[\w.-]+\.[A-Z]{2,}/iu.test(text) || /\b[0-9a-f]{8}-[0-9a-f-]{27,}\b/iu.test(text))) headingIdentifiers.push(describe(element));
       const foreground = color(style.color);
-      let background = null;
-      let backgroundElement = element;
-      while (backgroundElement) {
-        const backgroundColor = color(getComputedStyle(backgroundElement).backgroundColor);
-        if (backgroundColor?.a >= .99) { background = backgroundColor; break; }
-        backgroundElement = backgroundElement.parentElement;
-      }
+      const background = effectiveBackground(element);
       if (foreground && background && foreground.a >= .99) {
         const ratio = contrastRatio(foreground, background);
         const large = fontSize >= 24 || (fontSize >= 18.66 && Number.parseInt(style.fontWeight, 10) >= 700);
         const required = large ? 3 : 4.5;
         if (ratio < required) contrastFindings.push(`${describe(element)} => ${ratio.toFixed(2)} < ${required}`);
+      }
+    }
+    for (const row of [...document.querySelectorAll('.compact-row, .table-row, [role="row"]')]) {
+      for (const column of [...row.children]) {
+        const style = getComputedStyle(column);
+        const rect = column.getBoundingClientRect();
+        if (!column.textContent?.trim() || isCompactControl(column) || style.display === 'none' || rect.width >= 72 || column.closest('details:not([open])')) continue;
+        verticalFlow.push(`${describe(column)} [kapsayıcı sütun=${Math.round(rect.width)}]`);
+      }
+    }
+    const pageBackground = effectiveBackground(document.body);
+    for (const control of [...document.querySelectorAll('input, select, textarea')]) {
+      const style = getComputedStyle(control);
+      const rect = control.getBoundingClientRect();
+      if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0 || rect.width <= 0 || rect.height <= 0) continue;
+      const fontSize = Number.parseFloat(style.fontSize);
+      const background = effectiveBackground(control);
+      const required = fontSize >= 24 || (fontSize >= 18.66 && Number.parseInt(style.fontWeight, 10) >= 700) ? 3 : 4.5;
+      const foreground = color(style.color);
+      if (foreground && foreground.a >= .99) {
+        const ratio = contrastRatio(foreground, background);
+        if (ratio < required) contrastFindings.push(`${describe(control)} kontrol metni => ${ratio.toFixed(2)} < ${required}`);
+      }
+      const placeholder = color(getComputedStyle(control, '::placeholder').color);
+      if (placeholder && placeholder.a >= .99) {
+        const ratio = contrastRatio(placeholder, background);
+        if (ratio < required) contrastFindings.push(`${describe(control)} placeholder => ${ratio.toFixed(2)} < ${required}`);
+      }
+      if (document.documentElement.dataset.theme === 'dark' && relativeLuminance(background) - relativeLuminance(pageBackground) > .6) {
+        themeControlFindings.push(`${describe(control)} kontrol zemini sayfa zemininden fazla açık`);
       }
     }
     const unique = (items) => [...new Set(items)].slice(0, 8);
@@ -276,6 +360,7 @@ async function runScreen(page, role, account, theme, [screen, label], width, kno
       isoDates: unique(isoDates),
       enumFindings: unique(enumFindings),
       contrastFindings: unique(contrastFindings),
+      themeControlFindings: unique(themeControlFindings),
       verticalFlow: unique(verticalFlow),
       headingIdentifiers: unique(headingIdentifiers),
     };
@@ -298,6 +383,7 @@ async function runScreen(page, role, account, theme, [screen, label], width, kno
     { name: 'ham ISO tarih yok', passed: state.isoDates.length === 0, detail: state.isoDates },
     { name: 'çevrilmemiş enum yok', passed: state.enumFindings.length === 0, detail: state.enumFindings },
     { name: 'metin kontrastı WCAG AA', passed: state.contrastFindings.length === 0, detail: state.contrastFindings },
+    { name: 'koyu tema dışı form kontrolü yok', passed: state.themeControlFindings.length === 0, detail: state.themeControlFindings },
     { name: 'dikey harf akışı yok', passed: state.verticalFlow.length === 0, detail: state.verticalFlow },
     { name: 'başlıkta e-posta veya UUID yok', passed: state.headingIdentifiers.length === 0, detail: state.headingIdentifiers },
   ];
@@ -309,7 +395,7 @@ async function runScreen(page, role, account, theme, [screen, label], width, kno
     width,
     label,
     passed: !navigationError && checks.every((check) => check.passed),
-    state: { emptyVisible: state.emptyVisible, errorVisible: state.errorVisible, visual: { clipping: state.clipping.length, isoDates: state.isoDates.length, enumFindings: state.enumFindings.length, contrastFindings: state.contrastFindings.length, verticalFlow: state.verticalFlow.length, headingIdentifiers: state.headingIdentifiers.length } },
+    state: { emptyVisible: state.emptyVisible, errorVisible: state.errorVisible, visual: { clipping: state.clipping.length, isoDates: state.isoDates.length, enumFindings: state.enumFindings.length, contrastFindings: state.contrastFindings.length, themeControlFindings: state.themeControlFindings.length, verticalFlow: state.verticalFlow.length, headingIdentifiers: state.headingIdentifiers.length } },
     checks: navigationError ? [...checks, { name: 'sayfa navigasyonu', passed: false, detail: navigationError }] : checks,
     screenshot: relative(workspaceDirectory, screenshotPath),
   };

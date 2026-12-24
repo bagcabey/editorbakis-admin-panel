@@ -48,14 +48,19 @@ test('görsel QA: aynı roldeki iki hesap birbirinin ekran görüntüsünü ezme
   assert.match(visualRunner, /\| Hesap \| Rol \| Tema \|/u, 'rapor hesap kimliğini göstermiyor');
 });
 
-test('Brif G: görsel QA gerçek UI kusurlarını ayrı kontroller olarak raporlamalı', () => {
-  for (const check of ['kırpılma yok', 'ham ISO tarih yok', 'çevrilmemiş enum yok', 'metin kontrastı WCAG AA', 'dikey harf akışı yok', 'başlıkta e-posta veya UUID yok']) {
+test('Brif G2: görsel QA dikey akış, alfa kontrastı ve tema dışı kontrolleri yakalamalı', () => {
+  for (const check of ['kırpılma yok', 'ham ISO tarih yok', 'çevrilmemiş enum yok', 'metin kontrastı WCAG AA', 'koyu tema dışı form kontrolü yok', 'dikey harf akışı yok', 'başlıkta e-posta veya UUID yok']) {
     assert.match(visualRunner, new RegExp(`name: '${check}'`, 'u'), `${check} kontrolü eksik`);
   }
   assert.match(visualRunner, /sourceEnumValues\(\)/u, 'enum sözlüğü kaynak koddan çıkarılmıyor');
   assert.match(visualRunner, /directText\(element\) \|\| element\.innerText/u, 'detektör form kontrolü alt seçenek metniyle kirletiyor');
   assert.match(visualRunner, /document\.documentElement\.scrollHeight/u, 'full-page görsel raporunun dikey scroll alanı viewport ile karıştırılmamalı');
   assert.match(visualRunner, /waitForSelector\('input\[type="email"\]'/u, 'QA giriş formu hazır olmadan ölçüm yapıyor');
+  assert.match(visualRunner, /Math\.ceil\(words\.length \* \.6\)/u, 'kelime başına satır dikey akış eşiği eksik');
+  assert.match(visualRunner, /getBoundingClientRect\(\)\.width < 72/u, 'dar kapsayıcı sütun eşiği eksik');
+  assert.match(visualRunner, /getComputedStyle\(control, '::placeholder'\)/u, 'placeholder rengi ölçülmüyor');
+  assert.match(visualRunner, /const blend =/u, 'yarı saydam arka planlar alfa ile birleştirilmiyor');
+  assert.match(visualRunner, /relativeLuminance\(background\) - relativeLuminance\(pageBackground\) > \.6/u, 'koyu tema form kontrolü zemin farkı ölçülmüyor');
 });
 
 test('Brif G: ortak tarih ve etiket katmanı tüm görsel modüllere bağlanmalı', () => {

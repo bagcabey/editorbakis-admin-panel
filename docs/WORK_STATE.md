@@ -6,6 +6,19 @@ Editör Bakış için 33 modüllü, çok kullanıcılı, sahiplik ve rol sınır
 tarafında uygulanan çalışma merkezini gerçek işlevleri ve kanıtlı UI sistemiyle
 tamamlamak.
 
+## Son doğrulama — Brif G2 — 2026-12-24
+
+- Güçlü görsel dedektör; alfa-kompozit arka plan kontrastı, form kontrolü/placeholder metni,
+  koyu tema kontrol zemini, 72 px sütun ve çok satırlı dikey akış ölçütlerini denetliyor.
+- Eski UI hedef probe'u `reports/visual/20261224-024354.752Z/` içinde 52 PASS / 44 FAIL verdi
+  ve Belgelerim, Eserler/İşlerim, Mesajlar kusur ailelerini yakaladı.
+- Belgeler satırı grid düzenine, koyu tablo başlığı ve form kontrolü tokenlarına, kapalı details
+  görünürlük filtresine ve katalog/üye metriklerinin kök layout kurallarına bağlandı.
+- Final `npm run qa:visual:db`: `reports/visual/20261224-034815.396Z/` — 534 PASS / 0 FAIL.
+- Kabul komutları son koşuda: `npm test` 210 testte 188 PASS / 0 FAIL / 22 SKIPPED,
+  `npm run test:db` 210 testte 206 PASS / 0 FAIL / 4 SKIPPED, `npm run typecheck` ve
+  `npm run next:build` çıkış kodu 0.
+
 ## Son doğrulama — 2026-12-24
 
 - `npm test`: TESTED — 203 test keşfedildi, 181 geçti, 0 başarısız, 22 `SKIPPED/UNVERIFIED`; PostgreSQL/SMTP ve canlı ortam gerektiren senaryolar bu ortamda kanıtlanmadı.
