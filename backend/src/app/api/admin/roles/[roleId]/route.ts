@@ -17,7 +17,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request, { params }: { params: Promise<{ roleId: string }> }) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
     try {
-      requireRole(context, workspaceId, ['admin', 'lead_editor']);
+      requireRole(context, workspaceId, ['admin']);
       const roleId = requireUuid((await params).roleId, 'CUSTOM_ROLE_ID_INVALID');
       const result = await query<Record<string, unknown>>(`${roleSelectSql()} where r.workspace_id = $1::uuid and r.id = $2::uuid group by r.id`, [workspaceId, roleId]);
       const row = result.rows[0];

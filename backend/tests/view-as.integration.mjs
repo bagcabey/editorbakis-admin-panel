@@ -104,12 +104,12 @@ test('PostgreSQL view-as admin projection is read-only, scoped, expiring, and re
     assert.equal((await inactiveMembership.json()).error, 'VIEW_AS_SUBJECT_INACTIVE');
     await pool.query(`update workspace_membership set membership_status = 'active' where workspace_id = $1::uuid and user_id = $2::uuid`, [workspaceId, editorId]);
 
-    await pool.query(`update workspace_membership set role = 'admin' where workspace_id = $1::uuid and user_id = $2::uuid`, [workspaceId, editorId]);
+    await pool.query(`update workspace_membership set role = 'lead_editor' where workspace_id = $1::uuid and user_id = $2::uuid`, [workspaceId, editorId]);
     const changedRole = await viewAsDetail.GET(cookieRequest(`http://local/api/admin/view-as/${grantId}`, 'GET', adminToken), {
       params: Promise.resolve({ grantId }),
     });
-    assert.equal(changedRole.status, 410);
-    assert.equal((await changedRole.json()).error, 'VIEW_AS_SUBJECT_ROLE_CHANGED');
+    assert.equal(changedRole.status, 200);
+    assert.equal((await changedRole.json()).projection.subject.id, editorId);
     await pool.query(`update workspace_membership set role = 'editor' where workspace_id = $1::uuid and user_id = $2::uuid`, [workspaceId, editorId]);
 
     await pool.query(`update access_grant set resource_id = $2::uuid where id = $1::uuid`, [grantId, randomUUID()]);

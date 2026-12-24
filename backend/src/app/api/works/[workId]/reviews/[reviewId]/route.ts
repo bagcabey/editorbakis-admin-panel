@@ -1,5 +1,5 @@
 import { hasRole } from '../../../../../../auth.js';
-import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../../api-utils.js';
+import { ApiError, parseJson, requireRole, withAuthenticatedRequest } from '../../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../../db.js';
 import { assertWorkNotArchived, requireIdempotencyKey } from '../../../_editorial.js';
 import {
@@ -94,6 +94,7 @@ export async function GET(request: Request, context: Context) {
 
 export async function PATCH(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    requireRole(auth, workspaceId, ['admin', 'editor']);
     const params = await context.params;
     const workId = requireUuid(params.workId, 'WORK_ID_INVALID');
     const reviewId = requireUuid(params.reviewId, 'REVIEW_ID_INVALID');

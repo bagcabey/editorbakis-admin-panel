@@ -80,6 +80,7 @@ async function cleanupFixture(pool, fixture) {
     'delete from workspace_invitation where workspace_id = $1::uuid or invited_by = any($2::uuid[])',
     [fixture.workspaceId, userIds],
   );
+  await pool.query('delete from finance_node where workspace_id = $1::uuid', [fixture.workspaceId]);
   if (userIds.length) {
     await pool.query('delete from auth_session where user_id = any($1::uuid[])', [userIds]);
     await pool.query('delete from editor_profile where user_id = any($1::uuid[])', [userIds]);

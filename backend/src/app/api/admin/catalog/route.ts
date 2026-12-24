@@ -24,7 +24,7 @@ function auditSql(): string {
 export async function GET(request: Request) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
     try {
-      requireRole(context, workspaceId, ['admin', 'lead_editor']);
+      requireRole(context, workspaceId, ['admin']);
       const [itemsResult, domainsResult] = await Promise.all([
         query<Record<string, unknown>>(`${catalogSelectSql()} order by sci.domain, sci.sort_order, sci.canonical_name`),
         query<Record<string, unknown>>(`select code, name, description, sort_order as "sortOrder" from service_catalog_domain where active = true order by sort_order, code`),
@@ -39,7 +39,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
     try {
-      requireRole(context, workspaceId, ['admin', 'lead_editor']);
+      requireRole(context, workspaceId, ['admin']);
       const body = await parseJson(request);
       assertAllowedFields(body, ['code', 'name', 'domain', 'kind', 'dataClass', 'workflowTemplateVersion', 'publiclySelectable', 'sortOrder', 'description']);
       const input = requiredCatalogFields(body);

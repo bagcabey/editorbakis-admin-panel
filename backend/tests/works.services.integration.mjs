@@ -80,7 +80,7 @@ async function cleanup(client, workspaceId, userIds) {
   }
 }
 
-test('works route creates catalog-backed owner chain and redacts shared metadata', integrationOptions, async () => {
+test('works route creates catalog-backed owner chain and shares the author display name', integrationOptions, async () => {
   assert.ok(databaseUrl, 'EDITORBAKIS_REQUIRE_POSTGRES_INTEGRATION=1 iken EDITORBAKIS_DATABASE_URL zorunludur');
   const pool = new Pool({ connectionString: databaseUrl });
   const client = await pool.connect();
@@ -103,7 +103,7 @@ test('works route creates catalog-backed owner chain and redacts shared metadata
       editorA, `works:${editorA}`, `${editorA}@example.test`, editorB, `works:${editorB}`, `${editorB}@example.test`, editorC, `works:${editorC}`, `${editorC}@example.test`,
     ]);
     await client.query(`insert into workspace_membership (workspace_id, user_id, role)
-      values ($1::uuid, $2::uuid, 'editor'), ($1::uuid, $3::uuid, 'editor'), ($4::uuid, $5::uuid, 'editor')`, [workspaceId, editorA, editorB, otherWorkspace, editorC]);
+      values ($1::uuid, $2::uuid, 'admin'), ($1::uuid, $3::uuid, 'editor'), ($4::uuid, $5::uuid, 'editor')`, [workspaceId, editorA, editorB, otherWorkspace, editorC]);
     await client.query(`insert into auth_session (user_id, token_hash, expires_at)
       values ($1::uuid, $2, now() + interval '1 hour'), ($3::uuid, $4, now() + interval '1 hour'), ($5::uuid, $6, now() + interval '1 hour')`, [editorA, tokenHash(tokenA), editorB, tokenHash(tokenB), editorC, tokenHash(tokenC)]);
     await seedCatalog(client);
@@ -201,7 +201,7 @@ test('works route creates catalog-backed owner chain and redacts shared metadata
     const teamDetail = await teamDetailResponse.json();
     assert.equal(teamDetail.work.canManage, false);
     assert.equal(teamDetail.work.title, 'Çalışma');
-    assert.equal(teamDetail.work.authorDisplayName, null);
+    assert.equal(teamDetail.work.authorDisplayName, 'Deniz Aras');
     assert.equal('operations' in teamDetail, false);
     assert.equal('progressNote' in teamDetail, false);
     assert.equal('blocker' in teamDetail, false);
@@ -211,7 +211,7 @@ test('works route creates catalog-backed owner chain and redacts shared metadata
       body: JSON.stringify({ version: 1, title: 'Başkasının işine yazma' }),
     }), { params: Promise.resolve({ workId: created.work.id }) });
     assert.equal(forbiddenPatch.status, 403);
-    assert.deepEqual(await forbiddenPatch.json(), { error: 'WORK_OWNER_REQUIRED' });
+    assert.deepEqual(await forbiddenPatch.json(), { error: 'INSUFFICIENT_ROLE' });
 
     await client.query(`update project_service ps set owner_id = $2::uuid
       where ps.project_id = (select p.id from project p where p.work_id = $1::uuid)
@@ -290,7 +290,7 @@ test('works route creates catalog-backed owner chain and redacts shared metadata
       }),
     }), { params: Promise.resolve({ workId: created.work.id }) });
     assert.equal(forbiddenOperationPatch.status, 403);
-    assert.deepEqual(await forbiddenOperationPatch.json(), { error: 'WORK_OWNER_REQUIRED' });
+    assert.deepEqual(await forbiddenOperationPatch.json(), { error: 'INSUFFICIENT_ROLE' });
 
     const unknownPatch = await PATCH_WORK(request(`/api/works/${created.work.id}`, tokenA, {
       method: 'PATCH',
@@ -340,7 +340,9 @@ test('works route creates catalog-backed owner chain and redacts shared metadata
         serviceCodes: ['editorial.first_read'],
       }),
     }));
-    assert.equal(otherActorCreate.status, 201);
+    // Eser açma yalnız yöneticinindir; editör denemesi 403 döner ve iz bırakmaz.
+    assert.equal(otherActorCreate.status, 403);
+    assert.deepEqual(await otherActorCreate.json(), { error: 'INSUFFICIENT_ROLE' });
     const originalAfterOtherActor = await client.query(`
       select et.id::text as id, et.assignee_id::text as assignee_id, et.progress, et.status
       from editor_task et

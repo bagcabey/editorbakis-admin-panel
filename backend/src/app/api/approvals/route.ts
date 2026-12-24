@@ -43,6 +43,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    requireRole(auth, workspaceId, ['admin', 'editor']);
     const body = await parseJson(request);
     assertAllowedFields(body, ['deliveryId', 'requestNote', 'idempotencyKey']);
     const deliveryId = requireUuid(body.deliveryId, 'DELIVERY_ID_INVALID');

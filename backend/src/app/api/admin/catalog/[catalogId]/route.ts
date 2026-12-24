@@ -19,7 +19,7 @@ function auditSql(): string {
 export async function PATCH(request: Request, { params }: { params: Promise<{ catalogId: string }> }) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
     try {
-      requireRole(context, workspaceId, ['admin', 'lead_editor']);
+      requireRole(context, workspaceId, ['admin']);
       const catalogId = requireUuid((await params).catalogId, 'CATALOG_ID_INVALID');
       const body = await parseJson(request);
       assertAllowedFields(body, ['version', 'name', 'domain', 'kind', 'dataClass', 'workflowTemplateVersion', 'publiclySelectable', 'sortOrder', 'description', 'status']);

@@ -1,4 +1,4 @@
-import { ApiError, correlationId, parseJson, withAuthenticatedRequest } from '../../../../../api-utils.js';
+import { ApiError, correlationId, parseJson, requireRole, withAuthenticatedRequest } from '../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../db.js';
 import { hasRole } from '../../../../../auth.js';
 import { assertAllowedFields } from '../../../workshops/_shared.js';
@@ -76,6 +76,7 @@ export async function GET(request: Request, context: Context) {
 
 export async function POST(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    requireRole(auth, workspaceId, ['admin', 'editor']);
     const workId = requireUuid((await context.params).workId, 'WORK_ID_INVALID');
     const body = await parseJson(request);
     assertAllowedFields(body, ['serviceId', 'deliverableDefinitionId', 'fileVersionId', 'revisionRoundId', 'recipientRef', 'channel', 'idempotencyKey']);

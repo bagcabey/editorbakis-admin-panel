@@ -80,28 +80,34 @@ test('work ve workshop archive/restore actionları, archived PATCH kilidi, audit
       values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'Arşivlenecek atölye', 8, '2032-01-01', 'Europe/Istanbul')`, [ids.cohort, ids.workspace, ids.template, ids.owner]);
     await client.query('commit');
 
-    const archiveWork = await DELETE_WORK(request(`/api/works/${ids.work}`, ownerToken, {
+    const editorArchiveWork = await DELETE_WORK(request(`/api/works/${ids.work}`, ownerToken, {
+      method: 'DELETE',
+      body: JSON.stringify({ version: 1 }),
+    }), { params: Promise.resolve({ workId: ids.work }) });
+    assert.equal(editorArchiveWork.status, 403, 'eseri yalnız yönetici arşivler');
+
+    const archiveWork = await DELETE_WORK(request(`/api/works/${ids.work}`, adminToken, {
       method: 'DELETE',
       body: JSON.stringify({ version: 1 }),
     }), { params: Promise.resolve({ workId: ids.work }) });
     assert.equal(archiveWork.status, 200);
     assert.equal((await body(archiveWork)).work.version, 2);
 
-    const blockedWorkPatch = await PATCH_WORK(request(`/api/works/${ids.work}`, ownerToken, {
+    const blockedWorkPatch = await PATCH_WORK(request(`/api/works/${ids.work}`, adminToken, {
       method: 'PATCH',
       body: JSON.stringify({ version: 2, title: 'Arşivli kayda yazma' }),
     }), { params: Promise.resolve({ workId: ids.work }) });
     assert.equal(blockedWorkPatch.status, 409);
     assert.equal((await body(blockedWorkPatch)).error, 'WORK_ARCHIVED');
 
-    const restoreWork = await RESTORE_WORK(request(`/api/works/${ids.work}/restore`, ownerToken, {
+    const restoreWork = await RESTORE_WORK(request(`/api/works/${ids.work}/restore`, adminToken, {
       method: 'POST',
       headers: { 'idempotency-key': 'work-restore-owner-1' },
       body: JSON.stringify({ version: 2, status: 'active' }),
     }), { params: Promise.resolve({ workId: ids.work }) });
     assert.equal(restoreWork.status, 200);
     assert.equal((await body(restoreWork)).work.version, 3);
-    const replayWork = await RESTORE_WORK(request(`/api/works/${ids.work}/restore`, ownerToken, {
+    const replayWork = await RESTORE_WORK(request(`/api/works/${ids.work}/restore`, adminToken, {
       method: 'POST',
       headers: { 'idempotency-key': 'work-restore-owner-1' },
       body: JSON.stringify({ version: 2, status: 'active' }),
@@ -109,14 +115,14 @@ test('work ve workshop archive/restore actionları, archived PATCH kilidi, audit
     assert.equal(replayWork.status, 200);
     assert.equal(replayWork.headers.get('idempotent-replay'), 'true');
 
-    const blockedWorkArchivePatch = await PATCH_WORK(request(`/api/works/${ids.work}`, ownerToken, {
+    const blockedWorkArchivePatch = await PATCH_WORK(request(`/api/works/${ids.work}`, adminToken, {
       method: 'PATCH',
       body: JSON.stringify({ version: 3, status: 'archived' }),
     }), { params: Promise.resolve({ workId: ids.work }) });
     assert.equal(blockedWorkArchivePatch.status, 409);
     assert.equal((await body(blockedWorkArchivePatch)).error, 'WORK_ARCHIVE_USE_ACTION');
 
-    const archiveWorkAgain = await DELETE_WORK(request(`/api/works/${ids.work}`, ownerToken, {
+    const archiveWorkAgain = await DELETE_WORK(request(`/api/works/${ids.work}`, adminToken, {
       method: 'DELETE',
       body: JSON.stringify({ version: 3 }),
     }), { params: Promise.resolve({ workId: ids.work }) });

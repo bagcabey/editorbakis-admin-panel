@@ -1,4 +1,4 @@
-import { ApiError, correlationId, errorResponse, parseJson, withAuthenticatedRequest } from '../../../../api-utils.js';
+import { ApiError, correlationId, errorResponse, parseJson, requireRole, withAuthenticatedRequest } from '../../../../api-utils.js';
 import { query, withTransaction } from '../../../../db.js';
 import {
   assertAllowedFields,
@@ -52,6 +52,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
     try {
+      requireRole(context, workspaceId, ['admin', 'editor']);
       const body = await parseJson(request);
       assertAllowedFields(body, ['kind', 'subject', 'participantIds']);
       const kind = requireThreadKind(body.kind);

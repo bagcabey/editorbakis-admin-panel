@@ -2,6 +2,7 @@ import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../..
 import { query, withTransaction } from '../../../../../../db.js';
 import { decryptText, encryptText } from '../../../../../../data-crypto.js';
 import { assertAllowedFields, assertWorkshopNotArchived, requestId, requireUuid, requireVersion } from '../../../_shared.js';
+import { requireWorkshopWrite } from '../../../_lifecycle.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string; studentId: string }> };
@@ -30,6 +31,7 @@ export async function PATCH(request: Request, context: Context) {
     const params = await context.params;
     const cohortId = requireUuid(params.cohortId, 'COHORT_ID_INVALID');
     const studentId = requireUuid(params.studentId, 'STUDENT_ID_INVALID');
+    await requireWorkshopWrite(query, cohortId, workspaceId, auth.userId);
     const body = await parseJson(request);
     assertAllowedFields(body, ['displayName', 'guardianRef', 'status', 'version']);
     const version = requireVersion(body.version);
@@ -54,6 +56,7 @@ export async function DELETE(request: Request, context: Context) {
     const params = await context.params;
     const cohortId = requireUuid(params.cohortId, 'COHORT_ID_INVALID');
     const studentId = requireUuid(params.studentId, 'STUDENT_ID_INVALID');
+    await requireWorkshopWrite(query, cohortId, workspaceId, auth.userId);
     const version = requireVersion(new URL(request.url).searchParams.get('version') ?? request.headers.get('if-match')?.replace(/^W\/?"|"$/g, ''));
     const updated = await withTransaction(async (client) => {
       const owner = await client.query<{ owner_id: string; status: string }>('select c.owner_id::text, c.status::text as status from eb_security.student_workshop_safe sr join cohort c on c.id = sr.cohort_id where sr.id = $1::uuid and sr.cohort_id = $2::uuid and c.workspace_id = $3::uuid', [studentId, cohortId, workspaceId]);

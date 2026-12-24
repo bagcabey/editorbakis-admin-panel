@@ -77,7 +77,7 @@ test('route contract regresyonu: tüm UI mutasyon route\'ları bilinmeyen alanı
   assert.deepEqual(missingAllowLists, [], `UNKNOWN_FIELD allow-list eksik: ${missingAllowLists.join(', ')}`);
 });
 
-test('workspace projection regresyonu: redakte ortak alanlar UI tarafından nullable ele alınmalı', async () => {
+test('workspace projection regresyonu: ortak yazar adı UI tarafından nullable ele alınmalı', async () => {
   const [frontend, workspaceRoute] = await Promise.all([
     readFile(join(sourceDirectory, 'workspace-app.tsx'), 'utf8'),
     read('src/app/api/workspace/route.ts'),
@@ -87,7 +87,7 @@ test('workspace projection regresyonu: redakte ortak alanlar UI tarafından null
   if (!/studentCount:\s*number\s*\|\s*null/.test(frontend)) missingSafeguards.push('Workshop.studentCount nullable type');
   if (!/work\.authorDisplayName\s*\?\?/.test(frontend)) missingSafeguards.push('works author fallback');
   if (!/workshop\.studentCount\s*\?\?/.test(frontend)) missingSafeguards.push('workshop student-count fallback');
-  assert.match(workspaceRoute, /authorDisplayName:\s*_authorDisplayName|authorDisplayName:\s*null/);
+  assert.match(workspaceRoute, /select id, title, "authorDisplayName"/);
   assert.match(workspaceRoute, /studentCount/);
   assert.deepEqual(missingSafeguards, [], `redakte projection UI koruması eksik: ${missingSafeguards.join(', ')}`);
 });

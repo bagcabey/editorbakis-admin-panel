@@ -1,4 +1,4 @@
-import { correlationId, parseJson, withAuthenticatedRequest } from '../../../../../../api-utils.js';
+import { correlationId, parseJson, requireRole, withAuthenticatedRequest } from '../../../../../../api-utils.js';
 import { withTransaction } from '../../../../../../db.js';
 import { assertSessionStatusTransition, assertWorkshopNotArchived } from '../../../_shared.js';
 
@@ -10,6 +10,7 @@ const consentStates = ['not_recorded', 'recorded_not_shareable', 'recorded_share
 
 export async function PATCH(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    requireRole(auth, workspaceId, ['admin', 'editor']);
     const { cohortId, sessionId } = await context.params;
     const body = await parseJson(request);
     const version = Number(body.version);

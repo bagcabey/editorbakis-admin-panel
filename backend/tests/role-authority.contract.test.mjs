@@ -48,7 +48,7 @@ test('CEO, baş editör ve editör rol yüzeyi UI ile API arasında aynı sını
   assert.match(memberRoute, /export async function DELETE/u);
   assert.match(memberRoute, /requireRole\(context, workspaceId, \['admin'\]\)/u);
   assert.match(memberRoute, /SELF_MEMBER_CHANGE_NOT_ALLOWED/u);
-  assert.match(memberRoute, /LAST_ADMIN_REQUIRED/u);
+  assert.match(memberRoute, /ADMIN_ROLE_LOCKED/u);
   assert.match(memberRoute, /ADMIN_ROLE_REQUIRES_ADMIN/u);
 });
 

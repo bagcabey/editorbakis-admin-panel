@@ -1,4 +1,4 @@
-import { ApiError, correlationId, parseJson, withAuthenticatedRequest } from '../../../../../../../api-utils.js';
+import { ApiError, correlationId, parseJson, requireRole, withAuthenticatedRequest } from '../../../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../../../db.js';
 import { hasRole } from '../../../../../../../auth.js';
 import { assertAllowedFields, optionalDecisionNote, requireDecisionNote, requireUuid, requireVersion } from '../../_shared.js';
@@ -50,6 +50,7 @@ export async function GET(request: Request, context: Context) {
 
 export async function PATCH(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    requireRole(auth, workspaceId, ['admin', 'editor']);
     const params = await context.params;
     const workId = requireUuid(params.workId, 'WORK_ID_INVALID');
     const reviewId = requireUuid(params.reviewId, 'REVIEW_ID_INVALID');

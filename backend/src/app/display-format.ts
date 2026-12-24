@@ -1,7 +1,7 @@
 const DISPLAY_TIME_ZONE = 'Europe/Istanbul';
 
 const enumLabels: Record<string, string> = {
-  admin: 'CEO',
+  admin: 'Yönetici',
   lead_editor: 'Baş editör',
   editor: 'Editör',
   active: 'Aktif',

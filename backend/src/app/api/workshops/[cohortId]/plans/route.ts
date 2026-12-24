@@ -1,6 +1,7 @@
 import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../db.js';
 import { assertAllowedFields, assertWorkshopNotArchived, requestId, requireUuid } from '../../_shared.js';
+import { requireWorkshopWrite } from '../../_lifecycle.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string }> };
@@ -19,6 +20,7 @@ export async function GET(request: Request, context: Context) {
 export async function POST(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
     const cohortId = requireUuid((await context.params).cohortId, 'COHORT_ID_INVALID');
+    await requireWorkshopWrite(query, cohortId, workspaceId, auth.userId);
     const body = await parseJson(request);
     assertAllowedFields(body, ['id', 'weekNumber', 'objective', 'version']);
     const planId = body.id === undefined ? crypto.randomUUID() : requireUuid(body.id, 'PLAN_ID_INVALID');

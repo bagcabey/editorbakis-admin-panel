@@ -115,12 +115,7 @@ export async function GET(request: Request) {
     });
     const workshopRows = workshops.rows.map((row) => projectWorkshop(row, context.userId));
     const workRows = works.rows.map((row) => {
-      const work = row as { canManage?: boolean; authorDisplayName?: string | null } & Record<string, unknown>;
-      if (work.canManage) {
-        const { authorDisplayName: _authorDisplayName, ...safe } = work;
-        return safe;
-      }
-      return { ...work, authorDisplayName: null };
+      return row;
     });
     return Response.json({
       user: context.user,

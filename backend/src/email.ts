@@ -30,16 +30,15 @@ type InvitationTransport = {
   }): Promise<{ messageId?: string }>;
 };
 
-export type InvitationRole = 'editor' | 'lead_editor' | 'admin';
+export type InvitationRole = 'editor' | 'lead_editor';
 
 const roleLabels: Record<InvitationRole, string> = {
   editor: 'Editör',
   lead_editor: 'Baş editör',
-  admin: 'CEO',
 };
 
 export function isInvitationRole(value: unknown): value is InvitationRole {
-  return value === 'editor' || value === 'lead_editor' || value === 'admin';
+  return value === 'editor' || value === 'lead_editor';
 }
 
 function invitationRoleLabel(role: string): string {

@@ -96,6 +96,11 @@ export function errorResponse(error: unknown): Response {
       console.error(error);
       return Response.json({ error: 'DATABASE_MIGRATION_REQUIRED' }, { status: 503 });
     }
+    // Satır güvenliği ya da yetki reddi bir sunucu arızası değildir.
+    if (postgresCode === '42501') {
+      console.error(error);
+      return Response.json({ error: 'FORBIDDEN' }, { status: 403 });
+    }
     if (code.startsWith('DB_')) {
       console.error(error);
       return Response.json({ error: 'INTERNAL_ERROR' }, { status: 500 });

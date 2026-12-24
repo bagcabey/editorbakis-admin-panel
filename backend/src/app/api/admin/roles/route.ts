@@ -18,7 +18,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
     try {
-      requireRole(context, workspaceId, ['admin', 'lead_editor']);
+      requireRole(context, workspaceId, ['admin']);
       const [rolesResult, permissionsResult] = await Promise.all([
         query<Record<string, unknown>>(`${roleSelectSql()} where r.workspace_id = $1::uuid group by r.id order by r.active desc, r.label, r.code`, [workspaceId]),
         query<Record<string, unknown>>(`select code, label, description from public.workspace_permission where active and enabled_for_custom_roles order by code`),

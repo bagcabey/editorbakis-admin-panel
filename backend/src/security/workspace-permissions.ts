@@ -20,6 +20,19 @@ export const SAFE_WORKSPACE_PERMISSIONS = [
 
 export type SafeWorkspacePermission = (typeof SAFE_WORKSPACE_PERMISSIONS)[number];
 
+/** Permissions that are safe to expose through a custom role. */
+export const READ_ONLY_WORKSPACE_PERMISSIONS = [
+  'work.read.summary',
+  'calendar.read.team_summary',
+  'workshop.read.summary',
+  'team.read.summary',
+  'announcement.read',
+  'library.read',
+  'help.read',
+] as const satisfies readonly SafeWorkspacePermission[];
+
+const readOnlyPermissionSet = new Set<string>(READ_ONLY_WORKSPACE_PERMISSIONS);
+
 const safePermissionSet = new Set<string>(SAFE_WORKSPACE_PERMISSIONS);
 const editorPermissions = new Set<SafeWorkspacePermission>([
   'work.read.summary',
@@ -35,7 +48,7 @@ const editorPermissions = new Set<SafeWorkspacePermission>([
   'library.read',
   'help.read',
 ]);
-const leadEditorPermissions = new Set<SafeWorkspacePermission>(editorPermissions);
+const leadEditorPermissions = new Set<SafeWorkspacePermission>(READ_ONLY_WORKSPACE_PERMISSIONS);
 const adminPermissions = new Set<SafeWorkspacePermission>(SAFE_WORKSPACE_PERMISSIONS);
 
 const fixedPermissions: Record<WorkspaceRole, Set<SafeWorkspacePermission>> = {
@@ -69,6 +82,7 @@ export async function hasWorkspacePermission(
   if (!membership) return false;
   if (fixedRoleAllows(membership.role, permission)) return true;
   if (!membership.customRoleId) return false;
+  if (!readOnlyPermissionSet.has(permission)) return false;
 
   const result = await query<{ allowed: boolean }>(
     `select exists (

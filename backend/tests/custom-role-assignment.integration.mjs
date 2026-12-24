@@ -137,9 +137,9 @@ test('custom role assignment: create, assign, accept, permission boundary, archi
     assert.deepEqual(await body(deniedBeforeAssignment), { error: 'INSUFFICIENT_PERMISSION' });
 
     const createdResponse = await createRole(jsonRequest('http://local.test/api/admin/roles', {
-      code: 'announcement_editor',
-      label: 'Duyuru editörü',
-      description: 'Güvenli ortak duyuru sınırı',
+      code: 'announcement_reader',
+      label: 'Duyuru okuyucu',
+      description: 'Salt okunur ortak duyuru görünümü',
     }, adminToken));
     assert.equal(createdResponse.status, 201);
     const createdBody = await body(createdResponse);
@@ -147,13 +147,13 @@ test('custom role assignment: create, assign, accept, permission boundary, archi
     assert.equal(createdBody.role.version, 1);
 
     const permissionResponse = await replaceRolePermissions(
-      putRequest(`http://local.test/api/admin/roles/${roleId}/permissions`, { version: 1, permissions: ['announcement.create'] }, adminToken),
+      putRequest(`http://local.test/api/admin/roles/${roleId}/permissions`, { version: 1, permissions: ['announcement.read'] }, adminToken),
       roleParams(roleId),
     );
     assert.equal(permissionResponse.status, 200);
     const permissionBody = await body(permissionResponse);
     assert.equal(permissionBody.role.version, 2);
-    assert.deepEqual(permissionBody.role.permissions, ['announcement.create']);
+    assert.deepEqual(permissionBody.role.permissions, ['announcement.read']);
 
     const assignedResponse = await updateMember(
       patchRequest(`http://local.test/api/team/members/${ids.editor}`, { version: 1, customRoleId: roleId }, adminToken),
@@ -162,14 +162,14 @@ test('custom role assignment: create, assign, accept, permission boundary, archi
     assert.equal(assignedResponse.status, 200);
     const assignedBody = await body(assignedResponse);
     assert.equal(assignedBody.member.customRoleId, roleId);
-    assert.equal(assignedBody.member.customRoleCode, 'announcement_editor');
+    assert.equal(assignedBody.member.customRoleCode, 'announcement_reader');
     assert.equal(assignedBody.member.version, 2);
 
     const allowedAnnouncement = await createAnnouncement(jsonRequest('http://local.test/api/collaboration/announcements', {
       title: 'Yetkili duyuru',
       body: 'Özel rol atamasından sonra yazılabilir.',
     }, editorToken));
-    assert.equal(allowedAnnouncement.status, 201);
+    assert.equal(allowedAnnouncement.status, 403);
 
     const persistedAssignment = await pool.query(
       `select custom_role_id::text as "customRoleId", version
@@ -191,11 +191,11 @@ test('custom role assignment: create, assign, accept, permission boundary, archi
       memberships: [{ userId: ids.editor, workspaceId: ids.workspace, role: 'editor', customRoleId: roleId }],
       user: { id: ids.editor, email: `${ids.editor}@example.test`, displayName: 'Role Editor', status: 'active', memberships: [] },
     };
-    const allowedBeforeArchive = await runWithRequestDbContext(
+    const writeDeniedBeforeArchive = await runWithRequestDbContext(
       { userId: ids.editor, workspaceId: ids.workspace },
       () => hasWorkspacePermission(editorContext, ids.workspace, 'announcement.create'),
     );
-    assert.equal(allowedBeforeArchive, true);
+    assert.equal(writeDeniedBeforeArchive, false);
     const financeDenied = await runWithRequestDbContext(
       { userId: ids.editor, workspaceId: ids.workspace },
       () => hasWorkspacePermission(editorContext, ids.workspace, 'finance.read'),

@@ -1,4 +1,4 @@
-import { parseJson, requirePermission, withAuthenticatedRequest } from '../../../api-utils.js';
+import { parseJson, requirePermission, requireRole, withAuthenticatedRequest } from '../../../api-utils.js';
 import { query, withTransaction } from '../../../db.js';
 import { assertAllowedFields } from '../workshops/_shared.js';
 
@@ -107,6 +107,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
+    requireRole(context, workspaceId, ['admin']);
     await requirePermission(context, workspaceId, 'work.create');
     const body = await parseJson(request);
     assertAllowedFields(body, ['title', 'authorDisplayName', 'serviceCodes', 'committedDue']);

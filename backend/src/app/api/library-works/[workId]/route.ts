@@ -249,7 +249,7 @@ export async function PATCH(request: Request, context: Context) {
       );
       if (updated.rowCount !== 1) throw new ApiError('VERSION_CONFLICT', 409);
       if (patch.title !== undefined || patch.author !== undefined) {
-        await client.query(
+        const renamed = await client.query(
           `update public.work
               set title = coalesce($1, title),
                   author_display_name = coalesce($2, author_display_name),
@@ -257,6 +257,7 @@ export async function PATCH(request: Request, context: Context) {
             where id = $3::uuid and workspace_id = $4::uuid`,
           [patch.title ?? null, patch.author ?? null, workId, workspaceId],
         );
+        if (renamed.rowCount !== 1) throw new ApiError('WORK_NOT_FOUND', 404);
       }
       if (patch.genre !== undefined || patch.wordCount !== undefined || patch.brief !== undefined || patch.fileUrl !== undefined) {
         await client.query(

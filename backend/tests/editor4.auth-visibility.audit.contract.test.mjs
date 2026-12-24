@@ -68,11 +68,12 @@ test('Editör 4 invitation registration binds token to normalized invite email a
   assert.match(invitationRoute, /encode\(digest\(\$[56], 'sha256'\), 'hex'\)/u);
 });
 
-test('negative contract: coordinator cannot assign admin and legacy POST delegates to invitation flow', async () => {
+test('negative contract: only an administrator may start an editor invitation and legacy POST delegates to invitation flow', async () => {
   const invitationRoute = await source('src/app/api/team/invitations/route.ts');
   const legacyRoute = await source('src/app/api/team/route.ts');
 
-  assert.match(invitationRoute, /if \(role === 'admin'\) requireRole\(context, workspaceId, \['admin'\]\)/u);
+  assert.doesNotMatch(invitationRoute, /role === 'admin'/u);
+  assert.match(invitationRoute, /if \(!isInvitationRole\(body\.role\)/u);
   assert.doesNotMatch(legacyRoute, /hashPassword|insert into app_user|insert into workspace_membership|insert into editor_profile/iu);
   assert.match(legacyRoute, /POST as createInvitation.*invitations\/route\.js/u);
   assert.match(legacyRoute, /account fields must fail closed instead of being silently discarded/u);
@@ -86,17 +87,16 @@ test('negative contract: coordinator cannot assign admin and legacy POST delegat
   );
 });
 
-test('negative runtime contract: coordinator admin invitation is rejected before persistence', () => {
+test('negative runtime contract: coordinator cannot start an editor invitation', () => {
   const workspaceId = 'workspace-c9-auth-01';
   const coordinator = { memberships: [{ workspaceId, role: 'coordinator' }] };
   const admin = { memberships: [{ workspaceId, role: 'admin' }] };
 
   assert.throws(
-    () => assertInvitationRoleAllowed(coordinator, workspaceId, 'admin'),
+    () => assertInvitationRoleAllowed(coordinator, workspaceId, 'editor'),
     (error) => error?.message === 'INSUFFICIENT_ROLE',
   );
-  assert.doesNotThrow(() => assertInvitationRoleAllowed(admin, workspaceId, 'admin'));
-  assert.doesNotThrow(() => assertInvitationRoleAllowed(coordinator, workspaceId, 'editor'));
+  assert.doesNotThrow(() => assertInvitationRoleAllowed(admin, workspaceId, 'editor'));
 });
 
 test('negative contract: raw invite URL is not returned, rendered, or copied by the UI', async () => {

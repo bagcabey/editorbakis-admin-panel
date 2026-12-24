@@ -16,7 +16,7 @@ async function readBody(request: Request): Promise<Record<string, unknown>> {
 
 export async function POST(request: Request, routeContext: RouteContext) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
-    requireRole(context, workspaceId, ['admin', 'lead_editor']);
+    requireRole(context, workspaceId, ['admin']);
     const authorId = requireUuid((await routeContext.params).authorId, 'AUTHOR_ID_INVALID');
     const body = await readBody(request);
     assertAllowedFields(body, ['version']);

@@ -1,5 +1,5 @@
 import { hasRole } from '../../../../../auth.js';
-import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../api-utils.js';
+import { ApiError, parseJson, requireRole, withAuthenticatedRequest } from '../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../db.js';
 import { assertWorkNotArchived } from '../../_editorial.js';
 import {
@@ -105,6 +105,7 @@ export async function GET(request: Request, context: Context) {
 
 export async function POST(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    requireRole(auth, workspaceId, ['admin', 'editor']);
     const workId = requireUuid((await context.params).workId, 'WORK_ID_INVALID');
     const body = await parseJson(request);
     assertAllowedFields(body, ['operationId', 'reviewerId', 'operationVersion']);

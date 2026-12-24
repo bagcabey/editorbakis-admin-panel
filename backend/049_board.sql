@@ -294,6 +294,18 @@ create policy project_board_admin_update on public.project
     and eb_security.has_workspace_role(workspace_id, eb_security.request_user_id(), array['admin'::workspace_role])
   );
 
+drop policy if exists work_board_admin_update on public.work;
+create policy work_board_admin_update on public.work
+  for update to eb_app
+  using (
+    workspace_id = eb_security.request_workspace_id()
+    and eb_security.has_workspace_role(workspace_id, eb_security.request_user_id(), array['admin'::workspace_role])
+  )
+  with check (
+    workspace_id = eb_security.request_workspace_id()
+    and eb_security.has_workspace_role(workspace_id, eb_security.request_user_id(), array['admin'::workspace_role])
+  );
+
 drop policy if exists project_service_board_member_read on public.project_service;
 create policy project_service_board_member_read on public.project_service
   for select to eb_app

@@ -1,5 +1,4 @@
-import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../api-utils.js';
-import { hasRole } from '../../../../../auth.js';
+import { ApiError, parseJson, requireRole, withAuthenticatedRequest } from '../../../../../api-utils.js';
 import { query, withTransaction } from '../../../../../db.js';
 import { assertAllowedFields, requestId, requireUuid } from '../../../workshops/_shared.js';
 
@@ -19,6 +18,7 @@ const restoreStatuses = new Set([
 
 export async function POST(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    requireRole(auth, workspaceId, ['admin']);
     const workId = requireUuid((await context.params).workId, 'WORK_ID_INVALID');
     const body = await parseJson(request);
     assertAllowedFields(body, ['version', 'status']);
@@ -50,9 +50,7 @@ export async function POST(request: Request, context: Context) {
       );
       const row = current.rows[0];
       if (!row) throw new ApiError('WORK_NOT_FOUND', 404);
-      const admin = hasRole(auth, workspaceId, ['admin']);
-      if (row.primaryEditorId !== auth.userId && !admin) throw new ApiError('WORK_OWNER_REQUIRED', 403);
-      const reason = admin ? 'WORKSPACE_ADMIN' : 'WORK_OWNER';
+      const reason = 'WORKSPACE_ADMIN';
 
       const replay = await client.query<{ resourceId: string | null }>(
         `select eb_audit.find_replay_resource($1::uuid, $2::uuid, $3, 'work.restored', $4::uuid)::text as "resourceId"`,

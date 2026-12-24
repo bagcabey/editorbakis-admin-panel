@@ -3,6 +3,7 @@ import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../ap
 import { query, withTransaction } from '../../../../../db.js';
 import { encryptText, decryptText } from '../../../../../data-crypto.js';
 import { assertAllowedFields, assertWorkshopNotArchived, requestId, requireUuid } from '../../_shared.js';
+import { requireWorkshopWrite } from '../../_lifecycle.js';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ cohortId: string }> };
@@ -37,6 +38,7 @@ export async function GET(request: Request, context: Context) {
 export async function POST(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
     const cohortId = requireUuid((await context.params).cohortId, 'COHORT_ID_INVALID');
+    await requireWorkshopWrite(query, cohortId, workspaceId, auth.userId);
     const body = await parseJson(request);
     assertAllowedFields(body, ['id', 'displayName', 'guardianRef']);
     const cohort = await cohortOwner(cohortId, workspaceId) ?? await throwWorkshopAccessError(cohortId);

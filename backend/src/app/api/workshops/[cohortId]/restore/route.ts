@@ -1,4 +1,4 @@
-import { ApiError, parseJson, withAuthenticatedRequest } from '../../../../../api-utils.js';
+import { ApiError, parseJson, requireRole, withAuthenticatedRequest } from '../../../../../api-utils.js';
 import { hasRole } from '../../../../../auth.js';
 import { withTransaction } from '../../../../../db.js';
 import { assertAllowedFields, requestId, requireUuid } from '../../_shared.js';
@@ -12,6 +12,7 @@ const restoreStatuses = new Set(['planned', 'active', 'completed']);
 export async function POST(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
     const cohortId = requireUuid((await context.params).cohortId, 'COHORT_ID_INVALID');
+    requireRole(auth, workspaceId, ['admin', 'editor']);
     const body = await parseJson(request);
     assertAllowedFields(body, ['version', 'status']);
     const expectedVersion = Number(body.version);

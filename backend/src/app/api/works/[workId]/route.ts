@@ -1,4 +1,4 @@
-import { ApiError, parseJson, requirePermission, withAuthenticatedRequest } from '../../../../api-utils.js';
+import { ApiError, parseJson, requirePermission, requireRole, withAuthenticatedRequest } from '../../../../api-utils.js';
 import { hasRole } from '../../../../auth.js';
 import { query, withTransaction } from '../../../../db.js';
 import { assertAllowedFields, requestId } from '../../workshops/_shared.js';
@@ -103,7 +103,7 @@ async function loadCatalog(client: { query: <T>(text: string, values?: unknown[]
   return result.rows;
 }
 
-async function getWorkOwner(client: { query: <T>(text: string, values?: unknown[]) => Promise<{ rows: T[] }> }, workId: string, workspaceId: string, userId: string) {
+async function lockWork(client: { query: <T>(text: string, values?: unknown[]) => Promise<{ rows: T[] }> }, workId: string, workspaceId: string) {
   const result = await client.query<{ project_id: string; primary_editor_id: string; version: number; status: string; archived_from_status: string | null }>(
     `select p.id::text as project_id, p.primary_editor_id::text, p.version,
             p.status::text, p.archived_from_status::text
@@ -114,18 +114,15 @@ async function getWorkOwner(client: { query: <T>(text: string, values?: unknown[
   );
   const row = result.rows[0];
   if (!row) throw new Error('WORK_NOT_FOUND');
-  if (row.primary_editor_id !== userId) throw new Error('WORK_OWNER_REQUIRED');
   return row;
 }
 
-async function requireVisibleWorkOwner(workId: string): Promise<void> {
-  const result = await query<{ canManage: boolean }>(
-    `select "canManage" from eb_security.workspace_work_summary where id = $1`,
+async function requireVisibleWork(workId: string): Promise<void> {
+  const result = await query<{ id: string }>(
+    `select id::text from eb_security.workspace_work_summary where id = $1`,
     [workId],
   );
-  const row = result.rows[0];
-  if (!row) throw new Error('WORK_NOT_FOUND');
-  if (!row.canManage) throw new Error('WORK_OWNER_REQUIRED');
+  if (!result.rows[0]) throw new Error('WORK_NOT_FOUND');
 }
 
 type SafeWorkRow = {
@@ -362,10 +359,11 @@ export async function GET(request: Request, context: Context) {
 
 export async function PATCH(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    requireRole(auth, workspaceId, ['admin']);
     await requirePermission(auth, workspaceId, 'work.update.own');
     const { workId } = await context.params;
     if (!isUuid(workId)) return Response.json({ error: 'WORK_NOT_FOUND' }, { status: 404 });
-    await requireVisibleWorkOwner(workId);
+    await requireVisibleWork(workId);
     const body = await parseJson(request);
     assertAllowedFields(body, ['version', 'title', 'authorDisplayName', 'committedDue', 'serviceCodes', 'status', 'operations']);
     const version = Number(body.version);
@@ -387,7 +385,7 @@ export async function PATCH(request: Request, context: Context) {
     }
 
     const result = await withTransaction(async (client) => {
-      const owner = await getWorkOwner(client, workId, workspaceId, auth.userId);
+      const owner = await lockWork(client, workId, workspaceId);
       if (owner.status === 'archived') throw new ApiError('WORK_ARCHIVED', 409);
       const updated = await client.query<{ id: string; version: number }>(
         `update project set
@@ -419,7 +417,7 @@ export async function PATCH(request: Request, context: Context) {
       ];
       await client.query(
         `select eb_audit.append_event($1::uuid, $2::uuid, 'work.updated', 'work', $3::uuid,
-                true, 'WORK_OWNER', $4::text[], $5, $6, $7)`,
+                true, 'WORKSPACE_ADMIN', $4::text[], $5, $6, $7)`,
         [workspaceId, auth.userId, workId, changedFields, request.headers.get('x-request-id') || crypto.randomUUID(), version, version + 1],
       );
       return { id: workId, version: updated.rows[0]!.version };
@@ -430,6 +428,7 @@ export async function PATCH(request: Request, context: Context) {
 
 export async function DELETE(request: Request, context: Context) {
   return withAuthenticatedRequest(request, async (auth, workspaceId) => {
+    requireRole(auth, workspaceId, ['admin']);
     await requirePermission(auth, workspaceId, 'work.update.own');
     const { workId } = await context.params;
     if (!isUuid(workId)) return Response.json({ error: 'WORK_NOT_FOUND' }, { status: 404 });
@@ -440,9 +439,9 @@ export async function DELETE(request: Request, context: Context) {
     const idempotency = request.headers.get('idempotency-key')?.trim() || null;
     if (idempotency && idempotency.length > 200) throw new ApiError('IDEMPOTENCY_KEY_INVALID', 400);
     const correlation = idempotency ?? requestId(request);
-    await requireVisibleWorkOwner(workId);
+    await requireVisibleWork(workId);
     const result = await withTransaction(async (client) => {
-      const owner = await getWorkOwner(client, workId, workspaceId, auth.userId);
+      const owner = await lockWork(client, workId, workspaceId);
       const replay = await client.query<{ resourceId: string | null }>(
         `select eb_audit.find_replay_resource($1::uuid, $2::uuid, $3, 'work.archived', $4::uuid)::text as "resourceId"`,
         [workspaceId, auth.userId, correlation, workId],
@@ -456,7 +455,7 @@ export async function DELETE(request: Request, context: Context) {
       if (archived.rowCount !== 1) throw new Error('VERSION_CONFLICT');
       await client.query(
         `select eb_audit.append_event($1::uuid, $2::uuid, 'work.archived', 'work', $3::uuid,
-                true, 'WORK_OWNER', $4::text[], $5, $6, $7)`,
+                true, 'WORKSPACE_ADMIN', $4::text[], $5, $6, $7)`,
         [workspaceId, auth.userId, workId, ['status', 'archivedFromStatus'], correlation, version, version + 1],
       );
       return { id: workId, status: 'archived', version: archived.rows[0]!.version, replayed: false };

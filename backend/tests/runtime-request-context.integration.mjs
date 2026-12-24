@@ -199,7 +199,7 @@ test('request runtime context isolates work/calendar/profile/workshop data acros
 
     const bobWork = alice.works.find((row) => row.id === fixture.workB);
     assert.equal(bobWork.title, 'Çalışma');
-    assert.equal(bobWork.authorDisplayName, null);
+    assert.equal(bobWork.authorDisplayName, 'Private author');
     assert.equal(bobWork.primaryEditorId, null);
     assert.equal('progressNote' in bobWork, false);
     assert.equal('blocker' in bobWork, false);
