@@ -63,6 +63,7 @@ const migrationFiles = [
   '044_custom_role_announcement_creator_read.sql',
   '045_membership_admin_read_policy.sql',
   '046_collaboration_thread_rls_fix.sql',
+  '048_expertise.sql',
 ];
 
 function assertSafeAuthenticatedBody(body) {
@@ -92,7 +93,7 @@ test('Vercel build is migration-free and migration guard is fail-closed', async 
   assert.match(migrationSource, /MIGRATION_DATABASE_HOST_MISMATCH/);
 });
 
-test('release migration manifest includes the complete 001-046 runner and PostgreSQL chain', async () => {
+test('release migration manifest includes the complete numbered runner and PostgreSQL chain', async () => {
   const [runner, postgresGate, incident, profileAvatar, identityProfiles] = await Promise.all([
     readFile(join(backendDirectory, 'scripts', 'migrate.mjs'), 'utf8'),
     readFile(join(backendDirectory, 'tests', 'postgres.integration.mjs'), 'utf8'),
