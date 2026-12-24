@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { InvitationEmailError, invitationEmailBody, sendInvitationEmail } from '../dist/email.js';
+import { asciiMailAddress, InvitationEmailError, invitationEmailBody, sendInvitationEmail } from '../dist/email.js';
 
 const input = {
   email: 'editor@example.com',
@@ -57,9 +57,10 @@ test('davet e-postasını Güzel Hosting SMTP taşıyıcısına güvenli gövdey
 
   const result = await sendInvitationEmail({ ...input, email: 'editor+test@example.com', inviteUrl: 'https://editorbakis-admin-panel.vercel.app/?invite=<unsafe>' }, transport);
   assert.deepEqual(result, { id: '<smtp-message-123@mail.guzel.net.tr>' });
-  assert.equal(request.from, 'Editör Bakış <iletisim@editörbakış.com>');
+  assert.equal(request.from, 'Editör Bakış <iletisim@xn--editrbak-q4a80d0p.com>');
+  assert.equal(asciiMailAddress(process.env.EDITORBAKIS_SMTP_USER), 'iletisim@xn--editrbak-q4a80d0p.com');
   assert.equal(request.to, 'editor+test@example.com');
-  assert.match(request.messageId, /^<editor-invitation-[a-f0-9]+@editorbakis\.com>$/);
+  assert.match(request.messageId, /^<editor-invitation-[a-f0-9]+@xn--editrbak-q4a80d0p\.com>$/);
   assert.match(request.html, /&lt;unsafe&gt;/);
   assert.match(request.text, /https:\/\/editorbakis-admin-panel\.vercel\.app/);
   restoreEnvironment();

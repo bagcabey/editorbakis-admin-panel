@@ -74,6 +74,7 @@ tamamlamak.
 - Yazar API yaşam döngüsü ve UI: TESTED contract — manager-only listeleme/oluşturma/güncelleme, duplicate 409, version kontrollü soft-archive DELETE, ayrı restore POST, idempotency ve audit olayları; yazar UI düzenleme drawer'ı, 409 yenileme, 403 açıklaması, arşiv/restore, Aktif-Arşiv-Tümü URL filtresi, busy ve focus akışlarıyla bağlı. Production DB/browser kanıtı UNVERIFIED.
 - SMTP ve authenticated canlı deploy projection: UNVERIFIED — gerekli hosting SMTP/token değişkenleri sağlanmadı.
 - Canlı browser screenshot: TESTED local — Playwright, taze DB seed’i ve `next start` ile 534/534 PASS; production deploy browser kanıtı ayrı kapsamda UNVERIFIED.
+- Tek kullanımlık davetle hesap açma: TESTED local — canlı veritabanı 046'da ve yönetici girişi canlıda doğrulandı; davet ekranı bu dal yayınlanınca canlıda kendi kutumuzla doğrulanacak.
 - Kimliksiz smoke: IMPLEMENTED; canlı deploy güvenlik başlıkları hâlâ ayrı doğrulama kapısı.
 - Yerel görsel QA runner'ı: TESTED; `qa:visual:db` ile gerçek screenshot koşusu tamamlandı.
 

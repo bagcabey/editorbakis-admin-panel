@@ -1351,6 +1351,11 @@ select:user-invalid {
   --stat-translucent: #ffffff1f;
 }
 
+/* Zemine göre logo seçimi */
+.brand > .logo-on-dark,
+:root[data-theme='dark'] .brand > .logo-on-light { display: none; }
+:root[data-theme='dark'] .brand > .logo-on-dark { display: block; }
+
 :root[data-theme='dark'] body,
 :root[data-theme='dark'] .auth-card { background: var(--paper); color: var(--ink); }
 :root[data-theme='dark'] .topbar { background: var(--paper); }

@@ -15,6 +15,7 @@ import {
 import * as loginRoute from '../dist/app/api/auth/login/route.js';
 import * as logoutRoute from '../dist/app/api/auth/logout/route.js';
 import * as meRoute from '../dist/app/api/auth/me/route.js';
+import * as invitationRoute from '../dist/app/api/auth/invitation/route.js';
 import * as registerRoute from '../dist/app/api/auth/register/route.js';
 import { sameOriginHeaders } from './helpers/csrf-test.mjs';
 import { resolveTestTrustedDatabaseUrl } from './helpers/test-api-env.mjs';
@@ -148,6 +149,10 @@ test('PostgreSQL multi-user auth proves normalization, lockout, invite single-us
        values ($1::uuid, $2, 'editor', $3, $4::uuid, now() + interval '7 days') returning id::text`,
       [fixture.workspaceId, inviteEmail, hashOpaqueToken(inviteToken), bobId],
     );
+    const inspect = async (token) => (await (await invitationRoute.POST(jsonRequest('http://local/api/auth/invitation', { inviteToken: token }))).json()).invitation;
+    const openInvitation = await inspect(inviteToken);
+    assert.equal(openInvitation.status, 'valid');
+    assert.equal(openInvitation.email, inviteEmail);
     const registrationResponse = await registerRoute.POST(jsonRequest('http://local/api/auth/register', {
       inviteToken,
       email: ` ${inviteEmail.toUpperCase()} `,
@@ -164,6 +169,41 @@ test('PostgreSQL multi-user auth proves normalization, lockout, invite single-us
       password: 'Invited-password-123',
     }));
     assert.equal(secondRegistration.status, 410);
+    const usedInvitation = await inspect(inviteToken);
+    assert.equal(usedInvitation.status, 'used');
+    assert.equal(usedInvitation.email, undefined);
+    assert.equal((await inspect(randomBytes(32).toString('base64url'))).status, 'unknown');
+    const returningLogin = await loginRoute.POST(jsonRequest('http://local/api/auth/login', { email: inviteEmail, password: 'Invited-password-123' }));
+    assert.equal(returningLogin.status, 200);
+
+    const cancelledToken = randomBytes(32).toString('base64url');
+    await pool.query(
+      `insert into workspace_invitation (workspace_id, email, role, token_hash, invited_by, expires_at, cancelled_at)
+       values ($1::uuid, $2, 'editor', $3, $4::uuid, now() + interval '7 days', now())`,
+      [fixture.workspaceId, `cancelled-${suffix}@example.test`, hashOpaqueToken(cancelledToken), bobId],
+    );
+    assert.equal((await inspect(cancelledToken)).status, 'cancelled');
+    const cancelledRegistration = await registerRoute.POST(jsonRequest('http://local/api/auth/register', {
+      inviteToken: cancelledToken,
+      email: `cancelled-${suffix}@example.test`,
+      displayName: 'Cancelled Editor',
+      password: 'Cancelled-password-123',
+    }));
+    assert.equal(cancelledRegistration.status, 410);
+
+    const raceToken = randomBytes(32).toString('base64url');
+    const raceEmail = `race-${suffix}@example.test`;
+    await pool.query(
+      `insert into workspace_invitation (workspace_id, email, role, token_hash, invited_by, expires_at)
+       values ($1::uuid, $2, 'editor', $3, $4::uuid, now() + interval '7 days')`,
+      [fixture.workspaceId, raceEmail, hashOpaqueToken(raceToken), bobId],
+    );
+    const raced = await Promise.all([1, 2].map((n) => registerRoute.POST(jsonRequest('http://local/api/auth/register', {
+      inviteToken: raceToken, email: raceEmail, displayName: `Race ${n}`, password: 'Racing-password-123',
+    }))));
+    assert.equal(raced.filter((response) => response.status === 200).length, 1);
+    const raceUsers = await pool.query('select count(*)::int as count from app_user where email = $1', [raceEmail]);
+    assert.equal(raceUsers.rows[0].count, 1);
 
     const expiredToken = randomBytes(32).toString('base64url');
     await pool.query(
@@ -178,6 +218,7 @@ test('PostgreSQL multi-user auth proves normalization, lockout, invite single-us
       password: 'Expired-password-123',
     }));
     assert.equal(expiredRegistration.status, 410);
+    assert.equal((await inspect(expiredToken)).status, 'expired');
 
     const sessionToken = cookieToken(registrationResponse);
     assert.ok(sessionToken);

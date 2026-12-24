@@ -26,6 +26,7 @@
 | Yazar yönetimi UI yaşam döngüsü | `authors-ui.contract.test.mjs`, `authors-tasks.contract.test.mjs` | TESTED contract: PATCH version, DELETE/restore idempotency, 409/403, zorunlu arşiv gerekçesi, Aktif/Arşiv/Tümü URL filtresi, busy/focus/aria-busy akışları; production DB/browser UNVERIFIED |
 | Özel rol ve yetki ataması | `custom-roles.contract.test.mjs`, `custom-role-assignment.integration.mjs`, `role-authority.contract.test.mjs` | TESTED local: CRUD, izin allow-list'i, davet/üyelik bağlama, arşiv, tenant sınırı, RLS duyuru yazımı, temel iş/takvim/atölye route permission kapıları ve stale-version geçti |
 | Üyelik admin yarışları | `team-membership.authority.integration.mjs` | TESTED local: beş ardışık koşuda eşzamanlı karar sonucu `[200, 409]`; deactivation sonrası yanlış 404 kapatıldı |
+| Tek kullanımlık davetle hesap açma | `auth.multiuser.integration.mjs`, `email.delivery.test.mjs` | TESTED local: davet doğrulama, hesap açma, ikinci kullanım/iptal/süre reddi ve kurumsal SMTP ile uçtan uca deneme geçti; `test:db` 206 geçti, 0 kaldı, 4 atlandı. Canlı yayında UNVERIFIED |
 | UI SSR/legacy route sınırı | `ui-maintenance.contract.test.mjs` | TESTED: URL state sabit SSR başlangıcından hydration sonrası senkronlanıyor; legacy ekranlar aktif route ağacında çağrılmıyor |
 
 Skip sayısı başarı olarak sayılmaz. DB'siz `npm test` içindeki 22 skip gerçek PostgreSQL,

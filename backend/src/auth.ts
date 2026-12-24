@@ -1,6 +1,6 @@
 import { createHash, randomBytes, scrypt as nodeScrypt, timingSafeEqual } from 'node:crypto';
 import { trustedQuery, withTrustedTransaction } from './db.js';
-import { consumeLoginRateLimits } from './rate-limit.js';
+import { consumeLoginRateLimits, consumeRateLimit, requestNetworkKey } from './rate-limit.js';
 import { assertSameOrigin } from './security/csrf.js';
 import type { Membership, Session, WorkspaceRole } from './types.js';
 
@@ -390,6 +390,7 @@ export async function registerWithInvitation(input: {
        where wi.token_hash = $1
          and lower(wi.email) = $2
          and wi.accepted_at is null
+         and wi.cancelled_at is null
          and wi.expires_at > now()
        for update of wi`,
       [inviteDigest, email],
@@ -421,13 +422,57 @@ export async function registerWithInvitation(input: {
     const accepted = await client.query(
       `update workspace_invitation
        set accepted_at = now()
-       where id = $1::uuid and accepted_at is null and expires_at > now()
+       where id = $1::uuid and accepted_at is null and cancelled_at is null and expires_at > now()
        returning id`,
       [invitationRow.id],
     );
     if (accepted.rowCount !== 1) throw authError('INVITATION_INVALID_OR_EXPIRED');
     return { userId, workspaceId: invitationRow.workspace_id, role: invitationRow.role, customRoleId: invitationRow.custom_role_id };
   });
+}
+
+export type InvitationInspection =
+  | { status: 'valid'; email: string; role: WorkspaceRole; expiresAt: string }
+  | { status: 'used' | 'expired' | 'cancelled' | 'unavailable' | 'unknown' };
+
+/**
+ * Read-only lookup behind the one-time sign-up screen.  It never consumes the
+ * invitation, and it reveals the invited address only while the link is usable;
+ * the authoritative check stays inside registerWithInvitation's transaction.
+ */
+export async function inspectInvitation(rawToken: unknown, request: Request): Promise<InvitationInspection> {
+  const allowed = await consumeRateLimit('auth.invitation.inspect.ip', requestNetworkKey(request), 60, 5 * 60);
+  if (!allowed) throw authError('LOGIN_RATE_LIMITED');
+  const inviteToken = typeof rawToken === 'string' ? rawToken.trim() : '';
+  if (!inviteToken || inviteToken.length > MAX_INVITE_TOKEN_LENGTH) return { status: 'unknown' };
+  const result = await trustedQuery<{
+    email: string;
+    role: WorkspaceRole;
+    expires_at: Date;
+    used: boolean;
+    cancelled: boolean;
+    expired: boolean;
+    role_unavailable: boolean;
+  }>(
+    `select lower(wi.email) as email, wi.role::text as role, wi.expires_at,
+            wi.accepted_at is not null as used,
+            wi.cancelled_at is not null as cancelled,
+            wi.expires_at <= now() as expired,
+            (wi.custom_role_id is not null and coalesce(cr.active, false) = false) as role_unavailable
+     from workspace_invitation wi
+     left join workspace_custom_role cr
+       on cr.id = wi.custom_role_id
+      and cr.workspace_id = wi.workspace_id
+     where wi.token_hash = $1`,
+    [hashOpaqueToken(inviteToken)],
+  );
+  const row = result.rows[0];
+  if (!row) return { status: 'unknown' };
+  if (row.used) return { status: 'used' };
+  if (row.cancelled) return { status: 'cancelled' };
+  if (row.expired) return { status: 'expired' };
+  if (row.role_unavailable) return { status: 'unavailable' };
+  return { status: 'valid', email: row.email, role: row.role, expiresAt: row.expires_at.toISOString() };
 }
 
 function authStatus(code: string): number {
