@@ -1,0 +1,6 @@
+/* Pano, onaylı panel sınıflarının düzenini kullanır; bu dosya ekran kancalarını taşır. */
+.pano .kart { min-width: 0; }
+.pano .kart p { overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .pano .sut { width: 100%; }
+}
