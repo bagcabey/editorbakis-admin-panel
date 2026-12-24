@@ -1,0 +1,45 @@
+.profil-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,.78fr);gap:16px;align-items:start}
+.profil-hero{display:grid;gap:16px;background:var(--kagit)}
+.profil-hero-top{display:flex;gap:18px;align-items:flex-start;min-width:0}
+.profil-avatar-wrap{display:flex;gap:12px;align-items:center;flex-wrap:wrap;flex:none}
+.profil-avatar{width:96px;height:96px;border-radius:50%;object-fit:cover;background:var(--rozet);display:block}
+.profil-avatar-wrap .av{width:96px;height:96px;font-size:25px}
+.profil-photo-actions{display:grid;gap:6px}
+.profil-link-danger{border:0;background:none;color:var(--kirmizi-yazi);font-weight:700;text-align:left;min-height:44px;padding:0}
+.profil-hero-fields{display:grid;gap:12px;min-width:0;flex:1}
+.profil-hero-fields label,.profil-text-form label{font-weight:700;display:grid;gap:6px}
+.profil-hero-fields input{font-size:18px;font-weight:600}
+.profil-purpose{display:grid;gap:10px}
+.profil-purpose>p{color:var(--kursun)}
+.profil-form-card{display:grid;gap:14px;min-width:0}
+.profil-text-form{grid-column:1/-1}
+.profil-text-form textarea{min-height:92px}
+.profil-check{display:flex!important;align-items:center;gap:12px!important;min-height:46px}
+.profil-check input{width:20px;min-height:20px}
+.profil-interest-list{display:grid;gap:8px}
+.profil-interest-row{display:grid;grid-template-columns:minmax(150px,.8fr) minmax(0,1.7fr);gap:12px;align-items:center;border-top:1px solid var(--masa);padding:10px 0}
+.profil-interest-row>span{font-weight:700;overflow-wrap:anywhere}
+.profil-interest-picker{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.profil-interest-option{min-height:44px;border:1.5px solid var(--kenar);border-radius:7px;background:var(--kagit);padding:4px 6px;font-size:15px;font-weight:600}
+.profil-interest-option:hover,.profil-interest-option[aria-pressed=true]{border-color:var(--mavi);background:var(--mavi-acik);color:var(--murekkep)}
+.profil-dirty{display:inline-flex;align-items:center;min-height:38px;padding:0 12px;border-radius:7px;background:var(--sari-acik);color:var(--sari);font-weight:700}
+.profil-save-error{grid-column:1/-1}
+.profil-save-bar{grid-column:1/-1;position:sticky;bottom:16px;z-index:2;display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 16px;border:1.5px solid var(--cizgi);border-radius:10px;background:var(--masa)}
+.profil-save-bar p{font-weight:600;color:var(--kursun)}
+.profil-summary-texts{margin:0;display:grid;grid-template-columns:minmax(150px,.55fr) minmax(0,1fr);gap:10px 18px}
+.profil-summary-texts dt{color:var(--kursun);font-weight:600}
+.profil-summary-texts dd{font-weight:400;overflow-wrap:anywhere}
+.profil-summary-list{display:grid;gap:8px}
+.profil-summary-list li{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid var(--masa)}
+.profil-summary-list li:last-child{border-bottom:0}
+.profil-summary-list li>span:first-child{font-weight:600;overflow-wrap:anywhere}
+.profil-tasks-card{display:grid;gap:16px;margin-top:16px}
+.profil-section-head{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.profil-task-list{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.profil-task{min-width:0}
+.profil-readonly .profil-hero{min-height:170px}
+.profil-readonly .profil-hero-top>div:last-child{display:grid;gap:8px;min-width:0}
+.profil-readonly .profil-hero-top h2{font-size:25px;overflow-wrap:anywhere}
+.profil-readonly .profil-hero-top p{color:var(--kursun);overflow-wrap:anywhere}
+@media(max-width:900px){.profil-layout{grid-template-columns:1fr}.profil-text-form{grid-column:auto}.profil-save-error,.profil-save-bar{grid-column:auto}}
+@media(max-width:600px){.profil-hero-top{flex-direction:column}.profil-avatar-wrap{width:100%}.profil-interest-row{grid-template-columns:1fr}.profil-interest-picker{grid-template-columns:1fr 1fr}.profil-save-bar{bottom:84px}.profil-save-bar .dg{width:100%}.profil-summary-texts{grid-template-columns:1fr;gap:5px}.profil-summary-texts dd{margin-bottom:8px}.profil-task-list{grid-template-columns:1fr}}
