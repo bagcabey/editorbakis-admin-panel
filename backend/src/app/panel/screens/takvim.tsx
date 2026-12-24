@@ -164,7 +164,7 @@ function EditEventDialog({ event, onClose, onSaved, onConflict }: { event: Calen
     onSaved(); onClose();
   };
   const save = async (value: { title: string; eventKind: CalendarEvent['eventKind']; day: string; startsAt: string; endsAt: string; description: string }) => {
-    await guard(() => api(`/api/calendar/${encodeURIComponent(event.id)}`, 'PATCH', { version: event.version, title: value.title, description: value.description || null, startsAt: isoAt(value.day, value.startsAt), endsAt: isoAt(value.day, value.endsAt) });
+    await guard(() => api(`/api/calendar/${encodeURIComponent(event.id)}`, 'PATCH', { version: event.version, title: value.title, description: value.description || null, startsAt: isoAt(value.day, value.startsAt), endsAt: isoAt(value.day, value.endsAt) }));
   };
   const cancel = async () => {
     await guard(() => api(`/api/calendar/${encodeURIComponent(event.id)}?version=${encodeURIComponent(String(event.version))}`, 'DELETE'));
