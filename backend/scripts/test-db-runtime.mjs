@@ -1,4 +1,6 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
@@ -91,10 +93,22 @@ function childEnvironment(databaseUrl, trustedUrl, migratorUrl, hostname, encryp
   return env;
 }
 
+// Hazır şablon: 001-046 uygulanmış boş veritabanı. Adı dosya içeriğinin özetidir; bir satır değişirse
+// ad tutmaz ve sıfırdan kurulur. migrate.mjs ayrıca her dosyanın sağlamasını yeniden denetler.
+export async function templateName() {
+  const files = (await readdir(backendDirectory)).filter((name) => /^0(?:[0-3]\d|4[0-6])_.*\.sql$/u.test(name)).sort();
+  const hash = createHash('sha256');
+  for (const file of files) hash.update(file).update(await readFile(join(backendDirectory, file)));
+  return `editorbakis_tmpl_${hash.digest('hex').slice(0, 20)}`;
+}
+
 async function createDatabase(adminUrl, name) {
+  const prepared = await templateName();
   const pool = new Pool({ connectionString: adminUrl.toString(), max: 1, connectionTimeoutMillis: 5_000 });
   try {
-    await pool.query(`create database ${quoteIdentifier(name)} template template0`);
+    const found = await pool.query('select 1 from pg_database where datname = $1 and datistemplate', [prepared]);
+    const source = found.rowCount ? prepared : 'template0';
+    await pool.query(`create database ${quoteIdentifier(name)} template ${quoteIdentifier(source)}`);
   } finally {
     await pool.end();
   }
