@@ -39,7 +39,7 @@ export default function KazancScreen() {
     {!state.loading && !state.error && data ? <div className="kazanc-page">
       <section className="kazanc-ozet" aria-label="Kazanç özeti">
         <article className="kutu kazanc-metrik"><span>Ödenecek</span><strong className="para">{money(data.dueKurus)}</strong><small>Hak edilmiş, henüz ödenmemiş</small></article>
-        <article className="kutu kazanc-metrik"><span>Bu yıl ödenen</span><strong className="para">{money(data.paidKurus)}</strong><small>1 Ocak’tan bugüne</small></article>
+        <article className="kutu kazanc-metrik"><span>Bugüne kadar ödenen</span><strong className="para">{money(data.paidKurus)}</strong><small>Hesabına geçen toplam</small></article>
         <article className="kutu kazanc-metrik"><span>Süren işlerden beklenen</span><strong className="para">{money(data.plannedKurus)}</strong><small>Planlanmış hak ediş</small></article>
       </section>
 
