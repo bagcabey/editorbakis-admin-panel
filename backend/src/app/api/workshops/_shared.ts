@@ -9,7 +9,7 @@ export const busyCalendarKinds = ['work', 'workshop', 'meeting', 'delivery'];
 export function assertSessionStatusTransition(current: string, next: string): void {
   if (current === next) return;
   const allowed: Record<string, string[]> = {
-    planned: ['ready', 'cancelled'],
+    planned: ['ready', 'in_progress', 'cancelled'],
     ready: ['in_progress', 'cancelled'],
     in_progress: ['completed', 'cancelled'],
     completed: [],
