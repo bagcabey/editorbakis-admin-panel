@@ -93,7 +93,7 @@ function projectListSql(): string {
                from public.work_stage ws
               where ws.work_id::text = b.work_id
                 and ws.status = 'active'
-              order by ws.code
+              order by array_position(array['on_degerlendirme','gelisim','yazar_revizyonu','redaksiyon','yazar_onayi','dizgi','son_okuma','baski_oncesi'], ws.code)
               limit 1
            ) as stage,
            coalesce((

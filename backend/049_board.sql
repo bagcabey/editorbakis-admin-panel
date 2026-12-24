@@ -5,7 +5,8 @@
 alter table public.editor_task
   add column if not exists due_on date,
   add column if not exists note text not null default '',
-  add column if not exists return_note text not null default '';
+  add column if not exists return_note text not null default '',
+  add column if not exists fee_kurus bigint;
 
 do $$
 begin
@@ -20,12 +21,6 @@ begin
   end if;
 end
 $$;
-
--- The board editor card needs one safe, non-sensitive availability flag.  It is
--- not exposed by the private profile policies; the board projection below is
--- the only team-wide read surface for it.
-alter table public.editor_profile
-  add column if not exists accepting_work boolean not null default true;
 
 create table if not exists public.work_stage (
   id uuid primary key default gen_random_uuid(),
@@ -371,7 +366,7 @@ create policy project_operation_board_assignee_update on public.project_operatio
        and p.workspace_id = eb_security.request_workspace_id()
        and eb_security.board_active_member(p.workspace_id, eb_security.request_user_id())
   ))
-  with check (assignee_id = eb_security.request_user_id() and exists (
+  with check (status in ('in_progress', 'internal_review') and assignee_id = eb_security.request_user_id() and exists (
     select 1
       from public.project_service ps
       join public.project p on p.id = ps.project_id
@@ -393,7 +388,7 @@ create policy project_service_board_assignee_update on public.project_service
        and p.workspace_id = eb_security.request_workspace_id()
        and eb_security.board_active_member(p.workspace_id, eb_security.request_user_id())
   ))
-  with check (owner_id = eb_security.request_user_id() and exists (
+  with check (status in ('in_progress', 'internal_review') and owner_id = eb_security.request_user_id() and exists (
     select 1 from public.project p
      where p.id = project_service.project_id
        and p.workspace_id = eb_security.request_workspace_id()
@@ -475,6 +470,46 @@ create policy editor_task_board_assignee_update on public.editor_task
          and eb_security.board_active_member(p.workspace_id, eb_security.request_user_id())
     )
   );
+
+-- Row policies cannot limit columns.  The assignee may advance the task but only
+-- the administrator decides who does it, for how much, until when, and whether
+-- the delivery is accepted.
+create or replace function eb_security.guard_editor_task_update()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public, eb_security
+as $function$
+begin
+  if eb_security.request_user_id() is null
+     or eb_security.has_workspace_role(
+       eb_security.request_workspace_id(), eb_security.request_user_id(), array['admin'::workspace_role]
+     ) then
+    return new;
+  end if;
+  if new.assignee_id is distinct from old.assignee_id
+     or new.fee_kurus is distinct from old.fee_kurus
+     or new.due_on is distinct from old.due_on
+     or new.note is distinct from old.note
+     or new.return_note is distinct from old.return_note
+     or new.title is distinct from old.title
+     or new.project_operation_id is distinct from old.project_operation_id
+     or (new.status is distinct from old.status and (
+       new.status in ('completed', 'cancelled') or old.status in ('completed', 'cancelled')
+     )) then
+    raise exception 'TASK_ADMIN_FIELD_FORBIDDEN' using errcode = '42501';
+  end if;
+  return new;
+end
+$function$;
+
+alter function eb_security.guard_editor_task_update() owner to eb_owner;
+revoke all on function eb_security.guard_editor_task_update() from public, eb_audit_writer, eb_retention;
+
+drop trigger if exists editor_task_admin_field_guard on public.editor_task;
+create trigger editor_task_admin_field_guard
+before update on public.editor_task
+for each row execute function eb_security.guard_editor_task_update();
 
 -- Briefs and messages are separate from team-safe work fields.  A row policy
 -- on work alone cannot hide columns, so these tables have their own policy.
@@ -615,7 +650,7 @@ select
   wm.workspace_id::text as workspace_id,
   wm.user_id::text as id,
   au.display_name,
-  coalesce(ep.accepting_work, true) as accepting_work,
+  coalesce(ex.accepting_work, false) as accepting_work,
   (
     select count(*)::int
       from public.editor_task et
@@ -628,7 +663,7 @@ select
   ) as open_task_count
 from public.workspace_membership wm
 join public.app_user au on au.id = wm.user_id
-left join public.editor_profile ep on ep.workspace_id = wm.workspace_id and ep.user_id = wm.user_id
+left join public.editor_expertise ex on ex.workspace_id = wm.workspace_id and ex.user_id = wm.user_id
 where wm.workspace_id = eb_security.request_workspace_id()
   and wm.membership_status = 'active'
   and au.status = 'active'
@@ -655,25 +690,6 @@ where w.workspace_id = eb_security.request_workspace_id()
 alter view eb_security.board_work_message owner to eb_owner;
 revoke all on eb_security.board_work_message from public;
 grant select on eb_security.board_work_message to eb_app;
-
--- Keep notification kind validation explicit for the board vocabulary while
--- retaining the existing collaboration notification kind.
-do $$
-begin
-  if not exists (
-    select 1 from pg_constraint
-     where conrelid = 'public.notification'::regclass
-       and conname = 'notification_board_kind_check'
-  ) then
-    alter table public.notification
-      add constraint notification_board_kind_check
-      check (kind in (
-        'collaboration.message', 'task.assigned', 'task.submitted',
-        'task.returned', 'task.accepted', 'work.message'
-      ));
-  end if;
-end
-$$;
 
 comment on table public.work_stage is 'Sekiz aşamalı eser akışı; her work için tam sekiz satır.';
 comment on table public.work_brief is 'Yönetici/baş editör/görevli editörle sınırlı eser özeti ve dosya bağlantısı.';

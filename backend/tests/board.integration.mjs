@@ -52,9 +52,8 @@ async function seed(client, workspaceId, users, tokens) {
            ($1::uuid, $3::uuid, 'lead_editor', 'active', 'active'),
            ($1::uuid, $4::uuid, 'editor', 'active', 'active'),
            ($1::uuid, $5::uuid, 'editor', 'active', 'active')`, [workspaceId, users.admin, users.lead, users.assigned, users.unrelated]);
-  await client.query(`insert into editor_profile (workspace_id, user_id, display_name, accepting_work)
-    values ($1::uuid, $2::uuid, 'Yönetici', true), ($1::uuid, $3::uuid, 'Baş Editör', true),
-           ($1::uuid, $4::uuid, 'Editör A', true), ($1::uuid, $5::uuid, 'Editör B', false)`, [workspaceId, users.admin, users.lead, users.assigned, users.unrelated]);
+  await client.query(`insert into editor_expertise (workspace_id, user_id, accepting_work)
+    values ($1::uuid, $2::uuid, true), ($1::uuid, $3::uuid, false)`, [workspaceId, users.assigned, users.unrelated]);
   await client.query(`insert into auth_session (user_id, token_hash, expires_at)
     values ($1::uuid, $2, now() + interval '1 hour'), ($3::uuid, $4, now() + interval '1 hour'),
            ($5::uuid, $6, now() + interval '1 hour'), ($7::uuid, $8, now() + interval '1 hour')`, [
@@ -78,6 +77,7 @@ async function cleanup(client, workspaceId, userIds) {
     await client.query('delete from project_service where project_id in (select id from project where workspace_id = $1::uuid)', [workspaceId]);
     await client.query('delete from project where workspace_id = $1::uuid', [workspaceId]);
     await client.query('delete from work where workspace_id = $1::uuid', [workspaceId]);
+    await client.query('delete from editor_expertise where workspace_id = $1::uuid', [workspaceId]);
     await client.query('delete from editor_profile where workspace_id = $1::uuid', [workspaceId]);
     await client.query('delete from auth_session where user_id = any($1::uuid[])', [userIds]);
     await client.query('delete from workspace_membership where workspace_id = $1::uuid', [workspaceId]);
@@ -87,6 +87,17 @@ async function cleanup(client, workspaceId, userIds) {
   } catch (error) {
     await client.query('rollback');
     throw error;
+  }
+}
+
+async function updateTaskAs(client, workspaceId, userId, taskId, assignment) {
+  await client.query('begin');
+  try {
+    await client.query('set local role eb_app');
+    await client.query(`select set_config('app.workspace_id', $1, true), set_config('app.user_id', $2, true)`, [workspaceId, userId]);
+    return (await client.query(`update editor_task set ${assignment} where id = $1::uuid`, [taskId])).rowCount;
+  } finally {
+    await client.query('rollback');
   }
 }
 
@@ -113,7 +124,8 @@ test('board and library works complete the assignment lifecycle with role and co
     const detailAdminResponse = await getWork(request(`/api/library-works/${workId}`, tokens.admin), { params: Promise.resolve({ workId }) });
     assert.equal(detailAdminResponse.status, 200);
     const detailAdmin = await json(detailAdminResponse);
-    assert.equal(detailAdmin.stages.length, 8);
+    assert.deepEqual(detailAdmin.stages.map((stage) => stage.code), ['on_degerlendirme', 'gelisim', 'yazar_revizyonu', 'redaksiyon', 'yazar_onayi', 'dizgi', 'son_okuma', 'baski_oncesi']);
+    assert.equal(detailAdmin.canMessage, true);
     assert.equal(detailAdmin.work.brief, 'Yönetici ve görevli editörün göreceği çalışma özeti.');
 
     const unrelatedDetailResponse = await getWork(request(`/api/library-works/${workId}`, tokens.unrelated), { params: Promise.resolve({ workId }) });
@@ -130,6 +142,7 @@ test('board and library works complete the assignment lifecycle with role and co
     assert.equal(leadDetail.work.brief, 'Yönetici ve görevli editörün göreceği çalışma özeti.');
     assert.equal(leadDetail.work.fileUrl, 'https://files.example.test/sessiz-nehir.docx');
     assert.equal(leadDetail.canReadMessages, true);
+    assert.equal(leadDetail.canMessage, false);
 
     const listResponse = await getWorks(request('/api/library-works', tokens.unrelated));
     assert.equal(listResponse.status, 200);
@@ -165,7 +178,29 @@ test('board and library works complete the assignment lifecycle with role and co
     assert.equal(editorDetail.canReadMessages, true);
     assert.equal(editorDetail.work.fileUrl, 'https://files.example.test/sessiz-nehir.docx');
 
+    assert.equal(editorDetail.canMessage, true);
+    const storedFee = await client.query('select fee_kurus::text as fee from editor_task where id = $1::uuid', [taskId]);
+    assert.equal(storedFee.rows[0].fee, '125000');
+
+    // The database itself, not only the route, must hold the assignee to progress fields.
+    for (const change of ["due_on = '2099-01-01'", "note = 'x'", "return_note = 'x'", 'fee_kurus = 999', `assignee_id = '${users.unrelated}'`, "status = 'completed'"]) {
+      await assert.rejects(updateTaskAs(client, workspaceId, users.assigned, taskId, change), change);
+    }
+    assert.equal(await updateTaskAs(client, workspaceId, users.assigned, taskId, "status = 'in_progress'"), 1);
+    assert.equal(await updateTaskAs(client, workspaceId, users.admin, taskId, 'fee_kurus = 999'), 1);
+    assert.equal(await updateTaskAs(client, workspaceId, users.lead, taskId, "status = 'in_progress'").catch(() => 0), 0);
+
+    // An overdue task stays editable while its date is left alone.
     let version = assignment.task.version;
+    await client.query(`update editor_task set due_on = '2020-01-01' where id = $1::uuid`, [taskId]);
+    const sendUpdate = (dueOn, note) => patchTask(request(`/api/board/${taskId}`, tokens.admin, { method: 'PATCH', body: JSON.stringify({ action: 'update', version, editorId: users.assigned, dueOn, note }) }), { params: Promise.resolve({ taskId }) });
+    const overdueEdit = await sendUpdate('2020-01-01', 'Gecikmiş ama notu güncellenir.');
+    assert.equal(overdueEdit.status, 200);
+    version = (await json(overdueEdit)).task.version;
+    assert.equal((await sendUpdate('2020-01-02', 'Geçmişe yeni tarih verilemez.')).status, 400);
+    const rescheduled = await sendUpdate(future, 'İlk okuma raporunu hazırla.');
+    assert.equal(rescheduled.status, 200);
+    version = (await json(rescheduled)).task.version;
     const started = await patchTask(request(`/api/board/${taskId}`, tokens.assigned, { method: 'PATCH', body: JSON.stringify({ action: 'start', version }) }), { params: Promise.resolve({ taskId }) });
     assert.equal(started.status, 200);
     version = (await json(started)).task.version;
@@ -183,7 +218,14 @@ test('board and library works complete the assignment lifecycle with role and co
     version = (await json(resubmitted)).task.version;
     const accepted = await patchTask(request(`/api/board/${taskId}`, tokens.admin, { method: 'PATCH', body: JSON.stringify({ action: 'accept', version }) }), { params: Promise.resolve({ taskId }) });
     assert.equal(accepted.status, 200);
-    assert.equal((await json(accepted)).task.status, 'completed');
+    const acceptedTask = (await json(accepted)).task;
+    assert.equal(acceptedTask.status, 'completed');
+    version = acceptedTask.version;
+    const closedEdit = await sendUpdate(future, 'Kapanan görev değişmez.');
+    assert.equal(closedEdit.status, 409);
+    assert.equal((await json(closedEdit)).error, 'TASK_TRANSITION_INVALID');
+    const finishedDetail = await json(await getWork(request(`/api/library-works/${workId}`, tokens.admin), { params: Promise.resolve({ workId }) }));
+    assert.deepEqual(finishedDetail.work.doneServices, ['editorial.first_read']);
 
     const stale = await patchTask(request(`/api/board/${taskId}`, tokens.admin, { method: 'PATCH', body: JSON.stringify({ action: 'accept', version }) }), { params: Promise.resolve({ taskId }) });
     assert.equal(stale.status, 409);
@@ -206,7 +248,8 @@ test('board and library works complete the assignment lifecycle with role and co
     assert.equal(boardResponse.status, 200);
     const board = await json(boardResponse);
     assert.ok(Array.isArray(board.editors));
-    assert.ok(board.editors.some((editor) => editor.id === users.assigned));
+    assert.equal(board.editors.find((editor) => editor.id === users.assigned)?.acceptingWork, true);
+    assert.equal(board.editors.find((editor) => editor.id === users.unrelated)?.acceptingWork, false);
   } finally {
     await cleanup(client, workspaceId, Object.values(users));
     client.release();

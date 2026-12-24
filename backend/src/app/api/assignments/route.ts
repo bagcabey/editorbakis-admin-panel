@@ -1,6 +1,5 @@
 import { ApiError, correlationId, parseJson, requireRole, withAuthenticatedRequest } from '../../../api-utils.js';
 import { withTransaction } from '../../../db.js';
-import { createPlannedPayable } from '../../../board-finance.js';
 import {
   appendBoardAudit,
   assertAllowedFields,
@@ -130,9 +129,9 @@ export async function POST(request: Request) {
       const taskId = crypto.randomUUID();
       await client.query(
         `insert into public.editor_task
-           (id, project_operation_id, title, assignee_id, status, due_on, note)
-         values ($1::uuid, $2::uuid, $3, $4::uuid, 'planned', $5::date, $6)`,
-        [taskId, operation.rows[0]!.id, catalog.rows[0].canonical_name, editorId, dueOn, note],
+           (id, project_operation_id, title, assignee_id, status, due_on, note, fee_kurus)
+         values ($1::uuid, $2::uuid, $3, $4::uuid, 'planned', $5::date, $6, $7::bigint)`,
+        [taskId, operation.rows[0]!.id, catalog.rows[0].canonical_name, editorId, dueOn, note, feeKurus],
       );
 
       const actor = await client.query<{ display_name: string }>(
@@ -150,18 +149,6 @@ export async function POST(request: Request) {
         { workId, workTitle: work.rows[0].title, serviceName: catalog.rows[0].canonical_name, actorName, editorName: member.rows[0].display_name },
         `task.assigned:${taskId}:${editorId}`,
       );
-      if (feeKurus !== null) {
-        await createPlannedPayable(client, {
-          workspaceId,
-          editorId,
-          workId,
-          taskId,
-          description: `${work.rows[0].title} · ${catalog.rows[0].canonical_name}`,
-          amountKurus: feeKurus,
-          dueOn,
-          createdBy: auth.userId,
-        });
-      }
       await appendBoardAudit(client, workspaceId, auth.userId, 'task.assigned', 'editor_task', taskId, ['editorId', 'serviceCode', 'dueOn', 'note', ...(feeKurus === null ? [] : ['feeKurus'])], correlation, null, 1, 'TASK_ASSIGNED');
       const loaded = await loadBoardTask(client, workspaceId, taskId);
       if (!loaded) throw new Error('TASK_DISAPPEARED_AFTER_ASSIGNMENT');

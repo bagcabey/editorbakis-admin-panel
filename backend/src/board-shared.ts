@@ -82,7 +82,8 @@ export function requireDate(value: unknown, code: string): string {
 }
 
 export function isPastDate(value: string): boolean {
-  return value < new Date().toISOString().slice(0, 10);
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date());
+  return value < today;
 }
 
 export function optionalGenre(value: unknown): GenreCode | null {

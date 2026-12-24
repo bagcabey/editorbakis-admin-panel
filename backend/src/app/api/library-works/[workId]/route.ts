@@ -28,6 +28,7 @@ type DetailRow = {
   brief: string | null;
   file_url: string | null;
   can_read_private: boolean;
+  can_message: boolean;
   stages: WorkStage[];
   tasks: BoardTaskDbRow[];
 };
@@ -74,11 +75,12 @@ function detailSql(): string {
          case when eb_security.board_private_work_access($1::uuid, $2::uuid, eb_security.request_user_id()) then wb.brief else null end as brief,
          case when eb_security.board_private_work_access($1::uuid, $2::uuid, eb_security.request_user_id()) then wb.file_url else null end as file_url,
          eb_security.board_private_work_access($1::uuid, $2::uuid, eb_security.request_user_id()) as can_read_private,
+         eb_security.board_message_write_access($1::uuid, $2::uuid, eb_security.request_user_id()) as can_message,
          coalesce((
            select jsonb_agg(jsonb_build_object(
              'code', ws.code, 'status', ws.status, 'completedOn',
              case when ws.completed_on is null then null else ws.completed_on::text end
-           ) order by ws.code)
+           ) order by array_position(array['on_degerlendirme','gelisim','yazar_revizyonu','redaksiyon','yazar_onayi','dizgi','son_okuma','baski_oncesi'], ws.code))
              from public.work_stage ws
             where ws.work_id = $2::uuid
          ), '[]'::jsonb) as stages,
@@ -103,7 +105,7 @@ function detailResponse(row: DetailRow, canEdit: boolean): WorkDetailResponse {
     author: row.author,
     genre: row.genre,
     wordCount: row.word_count,
-    doneServices: [],
+    doneServices: [...new Set(row.tasks.filter((task) => task.status === 'completed').map((task) => task.service_code))],
     stage: row.stages.find((stage) => stage.status === 'active')?.code ?? null,
     createdAt: row.created_at,
     status: row.status,
@@ -116,7 +118,7 @@ function detailResponse(row: DetailRow, canEdit: boolean): WorkDetailResponse {
   }
   return {
     canEdit,
-    canMessage: row.can_read_private,
+    canMessage: row.can_message,
     canReadMessages: row.can_read_private,
     work: work as WorkDetailResponse['work'],
     stages: row.stages,

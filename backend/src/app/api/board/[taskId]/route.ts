@@ -79,9 +79,10 @@ export async function PATCH(request: Request, context: Context) {
         if (current.status === 'completed' || current.status === 'cancelled') throw new ApiError('TASK_TRANSITION_INVALID', 409);
         nextStatus = 'cancelled'; operationStatus = 'cancelled'; serviceStatus = 'cancelled';
       } else {
+        if (current.status === 'completed' || current.status === 'cancelled') throw new ApiError('TASK_TRANSITION_INVALID', 409);
         editorId = requireUuid(body.editorId, 'EDITOR_ID_INVALID');
         dueOn = requireDate(body.dueOn, 'DUE_ON_INVALID');
-        if (isPastDate(dueOn)) throw new ApiError('DUE_ON_PAST', 400);
+        if (dueOn !== current.due_on && isPastDate(dueOn)) throw new ApiError('DUE_ON_PAST', 400);
         note = requireText(body.note, 'TASK_NOTE_INVALID', 4000, 0);
         const member = await client.query<{ display_name: string }>(
           `select au.display_name from public.workspace_membership wm
