@@ -47,6 +47,8 @@
 | P2 | Avatar kaydı olmayan kullanıcılar her ekranda 404 resim isteği üretiyordu | TESTED; avatar varlığı workspace projeksiyonuna alındı, UI yalnız mevcut URL’de görsel yüklüyor |
 | P2 | Gerçek görsel QA kanıtı eksikti | TESTED local; 4 hesap, 534 route/tema/genişlik koşulu, 534/534 PASS ve 534 screenshot üretildi; production smoke ayrı kapsamda UNVERIFIED |
 | P2 | Platform ayarları ve arşiv/kurtarma yüzeyleri API yeteneklerinin tamamını göstermiyordu | TESTED; session yönetimi eklendi, CEO alanı kilitlendi, iş/atölye/katalog action'ları idempotency-key ve 409 yenileme akışına bağlandı; her hata gerçek API sonucuyla gösteriliyor |
+| P1 | Brif G’de mobil takvim, yazar/notification satırları, belge bilgileri ve eser filtreleri dar ekranda kırılıyordu | TESTED; hafta görünümü liste düzenine, yazar satırı alt alta düzene, bildirim eylemleri sarılabilir düzene, belge tarih/byte/etiketleri ortak biçimlendiriciye ve 820px tablo sınırı mobil grid’e taşındı |
+| P1 | Brif G’de ham tarih/durum kodları ve koyu tema yüzey kontrastı kullanıcıyı zorluyordu | TESTED; `tr-TR`/`Europe/Istanbul` tarih aralıkları, merkezi Türkçe enum etiketleri ve açık/koyu vurgu tokenları uygulandı; güçlendirilmiş QA 534/534 PASS verdi |
 
 ## Sonraki kök iyileştirme
 

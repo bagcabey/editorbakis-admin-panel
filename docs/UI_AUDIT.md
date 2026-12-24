@@ -23,6 +23,9 @@
 - Brif F kapsamında Ayarlar gerçek session list/revoke uçlarını, CEO alanı kilidini,
   409 yenileme ve 403 açıklamalarını sunuyor; iş, atölye ve katalog arşiv eylemleri
   idempotency-key, busy/`aria-busy` ve drawer içi yenileme durumlarıyla eşleşiyor.
+- Brif G kapsamında görsel QA dedektörü clipping, ham ISO, kaynak enum, WCAG AA, dikey
+  harf akışı ve başlık kimliği kusurlarını ayrı raporluyor; ortak tarih/etiket biçimlendirici,
+  390/820 mobil düzenleri, sarma davranışları ve koyu tema yüzey tokenları 534/534 PASS ile doğrulandı.
 
 ## Açık görsel borç
 

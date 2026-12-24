@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
@@ -15,6 +15,37 @@ const port = Number(process.env.EDITORBAKIS_VISUAL_QA_PORT ?? 4175);
 const baseUrl = `http://127.0.0.1:${port}`;
 const widths = [1440, 820, 390];
 const themes = ['light', 'dark'];
+
+async function sourceEnumValues() {
+  const files = [];
+  async function collect(directory) {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) await collect(path);
+      else if (/\.(?:ts|tsx|sql)$/u.test(entry.name)) files.push(path);
+    }
+  }
+  await collect(join(backendDirectory, 'src'));
+  for (const entry of await readdir(backendDirectory, { withFileTypes: true })) {
+    if (entry.isFile() && entry.name.endsWith('.sql')) files.push(join(backendDirectory, entry.name));
+  }
+
+  const values = new Set();
+  const addQuoted = (fragment) => {
+    for (const match of fragment.matchAll(/['"]([a-z][a-z0-9_.-]{1,63})['"]/gu)) values.add(match[1]);
+  };
+  for (const file of files) {
+    const source = await readFile(file, 'utf8');
+    for (const match of source.matchAll(/\b(?:new\s+Set\s*\(|const\s+\w+(?:Options|Statuses|Kinds|Labels|Types|Values)?\s*(?::[^=]+)?=)\s*\[([^\]]*)\]/gsu)) addQuoted(match[1]);
+    for (const match of source.matchAll(/\btype\s+\w+\s*=\s*((?:['"][a-z][a-z0-9_.-]{1,63}['"]\s*\|\s*)+['"][a-z][a-z0-9_.-]{1,63}['"])/gu)) addQuoted(match[1]);
+    for (const match of source.matchAll(/\b(?:status|kind|category|event_kind|item_kind|document_kind|data_class|visibility|state|member_role)\s+in\s*\(([^)]*)\)/gu)) addQuoted(match[1]);
+    for (const match of source.matchAll(/\bcreate\s+type\s+\w+\s+as\s+enum\s*\(([^)]*)\)/gu)) addQuoted(match[1]);
+    for (const match of source.matchAll(/\b(?:statusLabel|labels|calendarKindLabel|statusText)\s*:[^=]*=\s*\{([^}]*)\}/gsu)) {
+      for (const key of match[1].matchAll(/\b([a-z][a-z0-9_.-]{1,63})\s*:/gu)) values.add(key[1]);
+    }
+  }
+  return [...values].filter((value) => value.length > 1).sort();
+}
 
 function safeErrorDetail(error) {
   const message = error instanceof Error ? error.message : String(error);
@@ -62,7 +93,7 @@ async function waitForServer() {
 
 async function login(page, user) {
   await page.goto(`${baseUrl}/`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-  await page.waitForTimeout(250);
+  await page.waitForSelector('input[type="email"]', { state: 'visible', timeout: 10_000 });
   const email = page.locator('input[type="email"]');
   if (await email.count() === 0) throw new Error(`VISUAL_QA_LOGIN_FORM_MISSING:${user.role}`);
   await email.fill(user.email);
@@ -71,7 +102,7 @@ async function login(page, user) {
   await page.waitForSelector('.app-shell', { state: 'visible', timeout: 30_000 });
 }
 
-async function runScreen(page, role, account, theme, [screen, label], width) {
+async function runScreen(page, role, account, theme, [screen, label], width, knownEnumValues) {
   const consoleErrors = [];
   const pageErrors = [];
   const failedRequests = [];
@@ -106,7 +137,103 @@ async function runScreen(page, role, account, theme, [screen, label], width) {
   }
 
   await page.keyboard.press('Tab').catch(() => undefined);
-  const state = await page.evaluate(() => {
+  const state = await page.evaluate((enumValues) => {
+    const color = (value) => {
+      const match = value.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)/iu);
+      if (!match) return null;
+      return { r: Number(match[1]), g: Number(match[2]), b: Number(match[3]), a: match[4] === undefined ? 1 : Number(match[4]) };
+    };
+    const luminance = (channel) => {
+      const normalized = channel / 255;
+      return normalized <= 0.03928 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+    };
+    const contrastRatio = (foreground, background) => {
+      const foregroundLuminance = 0.2126 * luminance(foreground.r) + 0.7152 * luminance(foreground.g) + 0.0722 * luminance(foreground.b);
+      const backgroundLuminance = 0.2126 * luminance(background.r) + 0.7152 * luminance(background.g) + 0.0722 * luminance(background.b);
+      return (Math.max(foregroundLuminance, backgroundLuminance) + 0.05) / (Math.min(foregroundLuminance, backgroundLuminance) + 0.05);
+    };
+    const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+    const textNodes = [...document.querySelectorAll('button, a, h1, h2, h3, h4, p, small, b, label, summary, span, td, th')]
+      .filter((element) => {
+        const style = getComputedStyle(element);
+        const rect = element.getBoundingClientRect();
+        return element.textContent?.trim()
+          && style.display !== 'none'
+          && style.visibility !== 'hidden'
+          && Number(style.opacity) > 0
+          && rect.width > 0
+          && rect.height > 0
+          && rect.right > 0
+          && rect.bottom > 0
+          && rect.left < window.innerWidth
+          && rect.top < Math.max(window.innerHeight, document.documentElement.scrollHeight);
+      });
+    const directText = (element) => [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent ?? '').join(' ').trim();
+    const candidates = textNodes.filter((element) => directText(element) || ![...element.children].some((child) => child.textContent?.trim()));
+    const clipRect = (element) => {
+      let left = 0;
+      let top = 0;
+      let right = window.innerWidth;
+      const pageBottom = Math.max(window.innerHeight, document.documentElement.scrollHeight);
+      let bottom = pageBottom;
+      let parent = element.parentElement;
+      while (parent && parent !== document.documentElement) {
+        const style = getComputedStyle(parent);
+        if ([style.overflowX, style.overflowY].some((value) => ['hidden', 'clip', 'auto', 'scroll'].includes(value))) {
+          const rect = parent.getBoundingClientRect();
+          left = Math.max(left, rect.left);
+          top = Math.max(top, rect.top);
+          right = Math.min(right, rect.right);
+          bottom = Math.min(bottom, rect.bottom);
+        }
+        parent = parent.parentElement;
+      }
+      return { left, top, right, bottom };
+    };
+    const intersects = (rect, clip) => Math.max(0, Math.min(rect.right, clip.right) - Math.max(rect.left, clip.left)) > 0
+      && Math.max(0, Math.min(rect.bottom, clip.bottom) - Math.max(rect.top, clip.top)) > 0;
+    const describe = (element) => `${element.tagName.toLowerCase()}${element.className ? `.${String(element.className).split(/\s+/u).slice(0, 2).join('.')}` : ''}: ${element.textContent?.trim().replace(/\s+/gu, ' ').slice(0, 120)}`;
+    const clipping = [];
+    for (const element of candidates) {
+      const rect = element.getBoundingClientRect();
+      const clip = clipRect(element);
+    if (intersects(rect, clip) && (rect.left < clip.left - 1 || rect.right > clip.right + 1 || rect.top < clip.top - 1 || rect.bottom > clip.bottom + 1)) clipping.push(describe(element));
+    }
+    const isoPattern = /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{3})?Z?)?\b/u;
+    const isoDates = [];
+    const enumFindings = [];
+    const verticalFlow = [];
+    const contrastFindings = [];
+    const headingIdentifiers = [];
+    for (const element of candidates) {
+      const text = (directText(element) || element.innerText?.trim() || '').replace(/\s+/gu, ' ');
+      if (!text) continue;
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      if (isoPattern.test(text)) isoDates.push(`${describe(element)} => ${text.slice(0, 140)}`);
+      const enumSegments = text.split(/\s*[·,|]\s*/u).map((segment) => segment.trim()).filter(Boolean);
+      const matches = enumValues.filter((value) => enumSegments.some((segment) => segment === value || new RegExp(`^${escapeRegex(value)}\\s*:\\s*[^·,|]+$`, 'u').test(segment)));
+      if (matches.length) enumFindings.push(`${describe(element)} => ${matches.slice(0, 5).join(', ')}`);
+      const fontSize = Number.parseFloat(style.fontSize);
+      const lineHeight = Number.parseFloat(style.lineHeight) || fontSize * 1.2;
+      if (text.length > 2 && fontSize >= 10 && rect.width < Math.max(8, fontSize * .9) && rect.height > lineHeight * 2.5) verticalFlow.push(describe(element));
+      if (/^H[1-4]$/u.test(element.tagName) && (/[\w.+-]+@[\w.-]+\.[A-Z]{2,}/iu.test(text) || /\b[0-9a-f]{8}-[0-9a-f-]{27,}\b/iu.test(text))) headingIdentifiers.push(describe(element));
+      const foreground = color(style.color);
+      let background = null;
+      let backgroundElement = element;
+      while (backgroundElement) {
+        const backgroundColor = color(getComputedStyle(backgroundElement).backgroundColor);
+        if (backgroundColor?.a >= .99) { background = backgroundColor; break; }
+        backgroundElement = backgroundElement.parentElement;
+      }
+      if (foreground && background && foreground.a >= .99) {
+        const ratio = contrastRatio(foreground, background);
+        const large = fontSize >= 24 || (fontSize >= 18.66 && Number.parseInt(style.fontWeight, 10) >= 700);
+        const required = large ? 3 : 4.5;
+        if (ratio < required) contrastFindings.push(`${describe(element)} => ${ratio.toFixed(2)} < ${required}`);
+      }
+    }
+    const unique = (items) => [...new Set(items)].slice(0, 8);
     const focusable = [...document.querySelectorAll('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])')];
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const focusedStyle = focused ? getComputedStyle(focused) : null;
@@ -145,8 +272,14 @@ async function runScreen(page, role, account, theme, [screen, label], width) {
       emptyVisible: Boolean(document.querySelector('.empty')),
       errorVisible: Boolean(document.querySelector('[role="alert"].resource-state-error, [role="alert"].form-error')),
       theme: document.documentElement.dataset.theme ?? '',
+      clipping: unique(clipping),
+      isoDates: unique(isoDates),
+      enumFindings: unique(enumFindings),
+      contrastFindings: unique(contrastFindings),
+      verticalFlow: unique(verticalFlow),
+      headingIdentifiers: unique(headingIdentifiers),
     };
-  });
+  }, knownEnumValues);
   const screenshotName = `${account}-${theme}-${screen}-${width}.png`;
   const screenshotPath = join(reportDirectory, screenshotName);
   await page.screenshot({ path: screenshotPath, fullPage: true });
@@ -161,6 +294,12 @@ async function runScreen(page, role, account, theme, [screen, label], width) {
     { name: 'boş metinli düğme yok', passed: state.blankButtons === 0, detail: state.blankButtons ? String(state.blankButtons) : undefined },
     { name: 'yükleme durumu tamamlandı', passed: !state.loadingVisible },
     { name: 'tema uygulandı', passed: state.theme === theme, detail: state.theme },
+    { name: 'kırpılma yok', passed: state.clipping.length === 0, detail: state.clipping },
+    { name: 'ham ISO tarih yok', passed: state.isoDates.length === 0, detail: state.isoDates },
+    { name: 'çevrilmemiş enum yok', passed: state.enumFindings.length === 0, detail: state.enumFindings },
+    { name: 'metin kontrastı WCAG AA', passed: state.contrastFindings.length === 0, detail: state.contrastFindings },
+    { name: 'dikey harf akışı yok', passed: state.verticalFlow.length === 0, detail: state.verticalFlow },
+    { name: 'başlıkta e-posta veya UUID yok', passed: state.headingIdentifiers.length === 0, detail: state.headingIdentifiers },
   ];
   return {
     role,
@@ -170,7 +309,7 @@ async function runScreen(page, role, account, theme, [screen, label], width) {
     width,
     label,
     passed: !navigationError && checks.every((check) => check.passed),
-    state: { emptyVisible: state.emptyVisible, errorVisible: state.errorVisible },
+    state: { emptyVisible: state.emptyVisible, errorVisible: state.errorVisible, visual: { clipping: state.clipping.length, isoDates: state.isoDates.length, enumFindings: state.enumFindings.length, contrastFindings: state.contrastFindings.length, verticalFlow: state.verticalFlow.length, headingIdentifiers: state.headingIdentifiers.length } },
     checks: navigationError ? [...checks, { name: 'sayfa navigasyonu', passed: false, detail: navigationError }] : checks,
     screenshot: relative(workspaceDirectory, screenshotPath),
   };
@@ -212,6 +351,8 @@ async function main() {
   let server;
   let browser;
   try {
+    const knownEnumValues = await sourceEnumValues();
+    console.log(`görsel QA enum sözlüğü kaynak koddan çıkarıldı: ${knownEnumValues.length} değer`);
     temporary = await createTemporaryDatabase();
     console.log(`yerel görsel QA veritabanı oluşturuldu: ${temporary.name}`);
     const migrationCode = await runProcess(process.execPath, ['scripts/migrate.mjs'], { env: temporary.environment });
@@ -238,7 +379,7 @@ async function main() {
       for (const theme of themes) {
         await page.evaluate((nextTheme) => window.localStorage.setItem('editorbakis-theme', nextTheme), theme);
         for (const route of routesForRole(user.role)) {
-          for (const width of widths) results.push(await runScreen(page, user.role, account, theme, route, width));
+        for (const width of widths) results.push(await runScreen(page, user.role, account, theme, route, width, knownEnumValues));
         }
       }
       await context.close();

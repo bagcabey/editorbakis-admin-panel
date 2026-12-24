@@ -48,6 +48,37 @@ test('görsel QA: aynı roldeki iki hesap birbirinin ekran görüntüsünü ezme
   assert.match(visualRunner, /\| Hesap \| Rol \| Tema \|/u, 'rapor hesap kimliğini göstermiyor');
 });
 
+test('Brif G: görsel QA gerçek UI kusurlarını ayrı kontroller olarak raporlamalı', () => {
+  for (const check of ['kırpılma yok', 'ham ISO tarih yok', 'çevrilmemiş enum yok', 'metin kontrastı WCAG AA', 'dikey harf akışı yok', 'başlıkta e-posta veya UUID yok']) {
+    assert.match(visualRunner, new RegExp(`name: '${check}'`, 'u'), `${check} kontrolü eksik`);
+  }
+  assert.match(visualRunner, /sourceEnumValues\(\)/u, 'enum sözlüğü kaynak koddan çıkarılmıyor');
+  assert.match(visualRunner, /directText\(element\) \|\| element\.innerText/u, 'detektör form kontrolü alt seçenek metniyle kirletiyor');
+  assert.match(visualRunner, /document\.documentElement\.scrollHeight/u, 'full-page görsel raporunun dikey scroll alanı viewport ile karıştırılmamalı');
+  assert.match(visualRunner, /waitForSelector\('input\[type="email"\]'/u, 'QA giriş formu hazır olmadan ölçüm yapıyor');
+});
+
+test('Brif G: ortak tarih ve etiket katmanı tüm görsel modüllere bağlanmalı', () => {
+  assert.match(frontend, /formatDateRange\(report\.periodStart, report\.periodEnd\)/u);
+  assert.match(frontend, /formatDateRange\(item\.startsOn, item\.endsOn\)/u);
+  assert.match(frontend, /formatBytes\(item\.byteSize\)/u);
+  assert.match(frontend, /labelEnum\(notification\.kind\)/u);
+  assert.match(frontend, /labelEnum\(request\.status\)/u);
+  assert.doesNotMatch(frontend, /\{item\.startsOn\} – \{item\.endsOn\}/u);
+  assert.doesNotMatch(frontend, /\{item\.createdAt\}/u);
+});
+
+test('Brif G: mobil/koyu tema kusurları için layout sözleşmeleri korunmalı', () => {
+  assert.match(css, /\.calendar-mode-week \.calendar-mode-events\s*\{[^}]*grid-template-columns/s);
+  assert.match(css, /\.authors-panel \.compact-row-button/s);
+  assert.match(css, /\.notification-actions \{ flex: 1 1 100%/s);
+  assert.match(css, /\.setting-email/s);
+  assert.match(css, /\.stat-card\.yellow[\s\S]*--on-yellow|\.stat-card\.yellow/s);
+  assert.match(css, /@media \(max-width: 800px\) \{\s*\.table-row \{ min-width: 0/s);
+  assert.match(css, /@media \(max-width: 820px\)[\s\S]*\.table-row \{ min-width: 0; grid-template-columns/s);
+  assert.match(css, /:root\[data-theme='dark'\] \.pill\.neutral[\s\S]*background: var\(--plum\)/s);
+});
+
 test('görsel QA: takvim kontrolü ve etkinlik satırı için özel layout sözleşmesi bulunmalı', () => {
   assert.match(css, /\.calendar-view-switch\s*\{/s, 'takvim görünüm kontrolü native bırakılmış');
   assert.match(css, /\.calendar-board\s*\{/s, 'takvim board layout’u tanımlanmamış');

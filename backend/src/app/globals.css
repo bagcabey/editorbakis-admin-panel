@@ -413,7 +413,7 @@ select:disabled {
 :root {
   --ink: #261c29;
   --soft: #675b6b;
-  --faint: #887c88;
+  --faint: #6c5f6c;
   --paper: #f4f0e8;
   --surface: #fffdf9;
   --line: #ded5cb;
@@ -1231,7 +1231,7 @@ select:user-invalid {
   color-scheme: light;
   --ink: #261c29;
   --soft: #675b6b;
-  --faint: #887c88;
+  --faint: #6c5f6c;
   --paper: #f4f0e8;
   --surface: #fffdf9;
   --line: #ded5cb;
@@ -1270,6 +1270,7 @@ select:user-invalid {
   --control-ink: #261c29;
   --muted-surface: #eeeae4;
   --on-plum: #fff;
+  --on-yellow: #2a1b0b;
   --on-dark: #fff;
   --on-error: #fff;
   --success-text: #396a3d;
@@ -1326,6 +1327,7 @@ select:user-invalid {
   --control-ink: #f4edf5;
   --muted-surface: #382d39;
   --on-plum: #2b172a;
+  --on-yellow: #2a1b0b;
   --on-dark: #fff;
   --on-error: #2a1110;
   --success-text: #a7e1b1;
@@ -1394,3 +1396,114 @@ select:user-invalid {
 .theme-selector label { color: var(--soft); font-size: 10px; font-weight: 700; }
 .theme-selector select { width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--control-ink); background: var(--control-surface); font-size: 12px; }
 .theme-selector small { color: var(--faint); font-size: 10px; line-height: 1.45; }
+
+/* Brif G: the detector and the UI share the same responsive primitives. */
+.stat-card.yellow,
+.stat-card.sage,
+.stat-card.sky,
+.panel-accent,
+.scope-banner,
+.workshop-card.owned,
+.profile-hero { color: var(--on-yellow); }
+.panel-accent p,
+.scope-banner span,
+.workshop-card.owned p,
+.workshop-card.owned .workshop-meta,
+.profile-hero p,
+.profile-stat-grid small { color: var(--on-yellow); }
+.event-date.soft small { color: var(--on-yellow); }
+.panel-accent .eyebrow,
+.scope-banner .eyebrow,
+.profile-hero .eyebrow { color: var(--on-yellow); }
+.panel-accent .pill,
+.scope-banner .pill,
+.workshop-card.owned .pill,
+.profile-hero .pill { color: var(--on-yellow); background: rgba(42, 27, 11, .12); border-color: rgba(42, 27, 11, .24); }
+.panel-accent .link-button,
+.scope-banner .link-button,
+.workshop-card.owned .link-button,
+.profile-hero .link-button { color: var(--on-yellow); }
+.panel-accent .form-grid label,
+.scope-banner .form-grid label,
+.workshop-card.owned .form-grid label,
+.profile-hero .form-grid label { color: var(--on-yellow); }
+.danger-link { color: #7f302c !important; }
+.calendar-view-switch button.active { color: var(--on-plum); }
+.compact-row-button { width: 100%; border: 0; color: var(--ink); background: transparent; text-align: left; }
+.pill.neutral { color: var(--on-plum); background: var(--plum); }
+.event-date small { color: var(--on-plum); }
+.hero-avatar { color: var(--on-plum); }
+.profile-stat-grid > div,
+.profile-stat-grid > div:nth-child(1),
+.profile-stat-grid > div:nth-child(2),
+.profile-stat-grid > div:nth-child(3) { color: var(--on-yellow); }
+.setting-email { display: block; max-width: 100%; margin-top: 4px; color: var(--soft); font-size: 11px; line-height: 1.35; overflow-wrap: anywhere; }
+
+.authors-panel .compact-row { align-items: flex-start; }
+.authors-panel .compact-row-button {
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--surface);
+  text-align: left;
+}
+.authors-panel .compact-row-button:hover { border-color: var(--plum); background: var(--plum-soft); }
+.authors-panel .compact-row-button b,
+.authors-panel .compact-row-button small { overflow-wrap: anywhere; }
+
+.calendar-mode-week .calendar-mode-events { grid-template-columns: minmax(0, 1fr); }
+.calendar-mode-week .event-card { flex-wrap: wrap; align-items: flex-start; }
+.calendar-mode-week .event-card > div:nth-child(2) { min-width: 0; }
+.calendar-mode-week .event-controls { flex: 1 1 100%; justify-content: flex-start; padding-left: 54px; }
+
+.table-toolbar > .work-filters { flex: 1 1 auto; min-width: 0; max-width: 720px; }
+.table-toolbar > .work-filters input { flex: 1 1 220px; min-width: 180px; }
+.table-toolbar > .work-filters button { flex: 0 0 auto; }
+
+@media (max-width: 520px) {
+  .authors-panel .compact-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  .authors-panel .compact-row-button { grid-column: 2; width: 100%; }
+  .authors-panel .row-actions { grid-column: 2; width: 100%; justify-content: flex-start; }
+  .calendar-mode-week .event-controls { padding-left: 0; }
+  .notification-item { flex-wrap: wrap; }
+  .notification-item > div:first-child { flex-basis: 100%; }
+  .notification-actions { flex: 1 1 100%; max-width: none; justify-content: flex-start; }
+  .notification-actions .link-button { min-height: 34px; text-align: left; white-space: nowrap; }
+  .table-toolbar > .work-filters { width: 100%; max-width: none; justify-content: flex-start; }
+}
+
+@media (max-width: 800px) {
+  .table-row { min-width: 0; }
+}
+
+@media (max-width: 820px) {
+  .table-row { min-width: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .table-row > * { min-width: 0; overflow-wrap: anywhere; }
+  .table-row > *:nth-child(3),
+  .table-row > *:nth-child(4),
+  .table-row > *:nth-child(5) { display: none; }
+}
+
+:root[data-theme='dark'] .panel-accent p,
+:root[data-theme='dark'] .scope-banner span,
+:root[data-theme='dark'] .workshop-card.owned p,
+:root[data-theme='dark'] .workshop-card.owned .workshop-meta,
+:root[data-theme='dark'] .profile-hero p,
+:root[data-theme='dark'] .profile-stat-grid small { color: var(--on-yellow); }
+:root[data-theme='dark'] .table-toolbar,
+:root[data-theme='dark'] .toolbar { background: var(--surface); }
+:root[data-theme='dark'] .toolbar input,
+:root[data-theme='dark'] .toolbar select,
+:root[data-theme='dark'] .work-filters input,
+:root[data-theme='dark'] .work-filters select { color: var(--control-ink); background: var(--control-surface); }
+:root[data-theme='dark'] .button-soft { background: var(--surface); }
+:root[data-theme='dark'] .authors-panel .compact-row-button { color: var(--ink); background: var(--surface); }
+:root[data-theme='dark'] .event-date.soft small { color: var(--on-yellow); }
+:root[data-theme='dark'] .danger-link { color: #ffb8b1 !important; }
+:root[data-theme='dark'] .sidebar nav button.active { color: var(--on-yellow); }
+:root[data-theme='dark'] .compact-row-button { color: var(--ink); background: transparent; }
+:root[data-theme='dark'] .pill.neutral,
+:root[data-theme='dark'] .pill.plum { color: var(--on-plum); background: var(--plum); }
