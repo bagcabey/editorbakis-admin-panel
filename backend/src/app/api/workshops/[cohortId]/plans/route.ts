@@ -44,7 +44,7 @@ export async function POST(request: Request, context: Context) {
       const existing = await client.query<{ id: string; version: string }>('select id::text, xmin::text as version from weekly_plan where cohort_id = $1::uuid and week_number = $2', [cohortId, weekNumber]);
       if (existing.rows[0]) {
         await client.query(`select eb_audit.append_event($1::uuid, $2::uuid, 'weekly_plan.conflict', 'weekly_plan', $3::uuid, false, 'VERSION_CONFLICT', $4::text[], $5)`, [workspaceId, auth.userId, existing.rows[0].id, ['weekNumber', 'objective'], correlation]);
-        return { kind: 'conflict' as const, currentVersion: Number(existing.rows[0].version) };
+        return expectedVersion === 0 ? { kind: 'exists' as const } : { kind: 'conflict' as const, currentVersion: Number(existing.rows[0].version) };
       }
       if (expectedVersion !== 0) {
         await client.query(`select eb_audit.append_event($1::uuid, $2::uuid, 'weekly_plan.conflict', 'cohort', $3::uuid, false, 'VERSION_CONFLICT', $4::text[], $5)`, [workspaceId, auth.userId, cohortId, ['weekNumber', 'objective'], correlation]);
@@ -54,6 +54,7 @@ export async function POST(request: Request, context: Context) {
       await client.query(`select eb_audit.append_event($1::uuid, $2::uuid, 'weekly_plan.created', 'weekly_plan', $3::uuid, true, 'WORKSHOP_OWNER', $4::text[], $5)`, [workspaceId, auth.userId, planId, ['weekNumber', 'objective'], correlation]);
       return { kind: 'success' as const, ...inserted.rows[0], replayed: false };
     });
+    if (result.kind === 'exists') return Response.json({ error: 'PLAN_WEEK_ALREADY_EXISTS' }, { status: 409 });
     if (result.kind === 'conflict') return Response.json({ error: 'VERSION_CONFLICT', currentVersion: result.currentVersion }, { status: 409 });
     return Response.json({ plan: result }, { status: result.replayed ? 200 : 201, ...(result.replayed ? { headers: { 'idempotent-replay': 'true' } } : {}) });
   });

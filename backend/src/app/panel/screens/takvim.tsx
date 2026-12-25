@@ -5,6 +5,7 @@ import './takvim.css';
 import { useMemo, useState, type FormEvent } from 'react';
 import { ApiError, api, errorText } from '../api.js';
 import { dayText, momentText, todayIso } from '../format.js';
+import { Sil } from '../sil.js';
 import { Badge, Dialog, Empty, Loadable, PageHead, useApi, usePanel } from '../ui.js';
 import type { BoardResponse, BoardTask } from '../types.js';
 
@@ -176,7 +177,8 @@ function EditEventDialog({ event, onClose, onSaved, onConflict }: { event: Calen
   return <Dialog title={`${eventLabel(event)} ayrıntısı`} onClose={onClose}><EventForm submitLabel="Değişiklikleri kaydet" initial={{ title: event.title, eventKind: event.eventKind, day: localDay(event.startsAt), startsAt: localTime(event.startsAt), endsAt: localTime(event.endsAt), description: event.description ?? '' }} onSubmit={save} onCancel={cancel} /></Dialog>;
 }
 
-function EventReadDialog({ event, canManage, onClose, onEdit }: { event: CalendarEvent; canManage: boolean; onClose: () => void; onEdit: () => void }) {
+function EventReadDialog({ event, canManage, onClose, onEdit, onDeleted }: { event: CalendarEvent; canManage: boolean; onClose: () => void; onEdit: () => void; onDeleted: () => void }) {
+  const { me } = usePanel();
   return <Dialog title={event.title} onClose={onClose}>
     <div className="pg tk-event-detail">
       <Badge tone={event.eventKind === 'blocked' ? 'yok' : event.eventKind === 'workshop' ? 'tes' : ''}>{eventLabel(event)}</Badge>
@@ -184,7 +186,7 @@ function EventReadDialog({ event, canManage, onClose, onEdit }: { event: Calenda
       {event.ownerName ? <p className="silik">Takvim sahibi: {event.ownerName}</p> : null}
       {event.description ? <p>{event.description}</p> : null}
     </div>
-    {canManage ? <div className="pa"><button type="button" className="dg ana" onClick={onEdit}>Etkinliği düzenle</button></div> : null}
+    {canManage || me.role === 'admin' ? <div className="pa"><Sil kind="calendar" id={event.id} name={event.title} onDone={onDeleted} />{canManage ? <button type="button" className="dg ana" onClick={onEdit}>Etkinliği düzenle</button> : null}</div> : null}
   </Dialog>;
 }
 
@@ -245,7 +247,7 @@ export default function TakvimScreen() {
       </div>
     </section>
     {newDay ? <NewEventDialog day={newDay} onClose={() => setNewDay(null)} onSaved={() => saveFeedback('Etkinlik takvime eklendi.')} /> : null}
-    {selectedEvent ? <EventReadDialog event={selectedEvent} canManage={detailCanManage} onClose={() => setSelectedEvent(null)} onEdit={() => { setEditingEvent(selectedEvent); setSelectedEvent(null); }} /> : null}
+    {selectedEvent ? <EventReadDialog event={selectedEvent} canManage={detailCanManage} onDeleted={() => { setSelectedEvent(null); refresh(); }} onClose={() => setSelectedEvent(null)} onEdit={() => { setEditingEvent(selectedEvent); setSelectedEvent(null); }} /> : null}
     {editingEvent ? <EditEventDialog event={editingEvent} onClose={() => setEditingEvent(null)} onSaved={() => saveFeedback('Etkinlik güncellendi.')} onConflict={() => saveFeedback('Bu etkinlik az önce değişti, güncel hali yüklendi. Kontrol edip yeniden dene.')} /> : null}
   </>;
 }

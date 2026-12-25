@@ -12,6 +12,7 @@ export async function GET(request: Request) {
       select "editorId" as id, "displayName", role, "customRoleId", "customRoleCode", "customRoleLabel", status, version, "profileStatus", "workCount", "workshopCount"
       from eb_security.workspace_team_summary
       where workspace_id = $1::uuid
+        and not exists (select 1 from eb_security.hidden_record h where h.kind = 'member' and h.record_id = "editorId")
       order by "displayName"
     `, [workspaceId]);
     return Response.json({ members: result.rows });

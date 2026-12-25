@@ -74,9 +74,10 @@ export async function POST(request: Request) {
     const body = await readBody(request);
     assertAllowedFields(body, ['displayName', 'email', 'phone', 'privateNotes']);
     const displayName = requiredText(body.displayName, 160);
-    const email = optionalText(body.email, 320);
-    const phone = optionalText(body.phone, 40);
-    const privateNotes = optionalText(body.privateNotes, 8000);
+    // Gönderilmeyen isteğe bağlı alan boş sayılır; yalnız yanlış türdeki değer reddedilir.
+    const email = optionalText(body.email ?? null, 320);
+    const phone = optionalText(body.phone ?? null, 40);
+    const privateNotes = optionalText(body.privateNotes ?? null, 8000);
     if (!displayName || email === undefined || phone === undefined || privateNotes === undefined || (email !== null && !EMAIL_PATTERN.test(email))) {
       return Response.json({ error: 'AUTHOR_INPUT_INVALID' }, { status: 400 });
     }

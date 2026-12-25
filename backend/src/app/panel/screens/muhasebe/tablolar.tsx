@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { api, errorText } from '../../api.js';
 import { dayText, money } from '../../format.js';
+import { Sil } from '../../sil.js';
 import { Loadable, useApi } from '../../ui.js';
 import type { FinanceDeal, FinanceMovement, FinancePayable, FinanceSummary, FinanceWorkRow } from '../../types.js';
 import {
@@ -20,10 +21,12 @@ export function MovementTab({
   range,
   canEdit,
   onReverse,
+  onDeleted,
 }: {
   range: DateRange;
   canEdit: boolean;
   onReverse: (movement: FinanceMovement) => void;
+  onDeleted: () => void;
 }) {
   const path = `/api/finance/movements?from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}`;
   const result = useApi<MovementsResponse>(path);
@@ -61,7 +64,7 @@ export function MovementTab({
   return (
     <>
       <div className="finance-table-wrap" tabIndex={0} role="region" aria-label="Para hareketleri tablosu">
-        <table className="finance-table">
+        <table className="finance-table finance-movements">
           <thead>
             <tr>
               <th>Gün</th><th>Tür</th><th>Akış</th><th className="para">Tutar</th><th>Bağlantı</th>
@@ -80,7 +83,8 @@ export function MovementTab({
                   <td className="finance-table-action">
                     {movement.reversesId ? <span className="finance-status">Ters kayıt</span> : null}
                     {!movement.reversesId && movement.reversedById ? <span className="finance-status">Ters kaydı var</span> : null}
-                    {!movement.reversesId && !movement.reversedById ? <button type="button" className="dg" onClick={() => onReverse(movement)}>Ters kayıt aç</button> : null}
+                    {!movement.reversesId && !movement.reversedById ? <button type="button" className="dg" onClick={() => onReverse(movement)}>Ters kayıt aç</button> : null}{' '}
+                    <Sil kind="movement" id={movement.id} name={`${dayText(movement.occurredOn)}, ${money(movement.amountKurus)}`} onDone={onDeleted} />
                   </td>
                 ) : null}
               </tr>
@@ -94,7 +98,7 @@ export function MovementTab({
   );
 }
 
-export function DealsTab({ data, loading, error, onRetry, canEdit, onEdit }: { data: { deals: FinanceDeal[] } | null; loading: boolean; error: string; onRetry: () => void; canEdit: boolean; onEdit: (deal: FinanceDeal) => void }) {
+export function DealsTab({ data, loading, error, onRetry, canEdit, onEdit, onDeleted }: { data: { deals: FinanceDeal[] } | null; loading: boolean; error: string; onRetry: () => void; canEdit: boolean; onEdit: (deal: FinanceDeal) => void; onDeleted: () => void }) {
   if (loading) return <Loadable loading error="" onRetry={onRetry} />;
   if (error) return <Loadable loading={false} error={error} onRetry={onRetry} />;
   if (!data?.deals.length) return <div className="finance-empty"><strong>Henüz anlaşma yok.</strong><p>İlk anlaşmayı eklediğinde taksit planı ve tahsilat durumu burada görünür.</p></div>;
@@ -109,6 +113,7 @@ export function DealsTab({ data, loading, error, onRetry, canEdit, onEdit }: { d
             <div className="finance-deal-actions">
             <span className={`finance-status ${deal.status}`}>{DEAL_LABEL[deal.status]}</span>
             {canEdit ? <button type="button" className="dg finance-edit" onClick={() => onEdit(deal)}>Anlaşmayı düzenle</button> : null}
+            <Sil kind="deal" id={deal.id} name={deal.clientName} onDone={onDeleted} />
             </div>
           </div>
           <strong>{money(deal.receivedKurus)} / {money(deal.totalKurus)}</strong>
@@ -134,6 +139,7 @@ export function PayablesTab({
   canEdit,
   onPay,
   onEdit,
+  onDeleted,
 }: {
   data: { canEdit: boolean; payables: FinancePayable[] } | null;
   loading: boolean;
@@ -142,6 +148,7 @@ export function PayablesTab({
   canEdit: boolean;
   onPay: (payable: FinancePayable) => void;
   onEdit: (payable: FinancePayable) => void;
+  onDeleted: () => void;
 }) {
   if (loading) return <Loadable loading error="" onRetry={onRetry} />;
   if (error) return <Loadable loading={false} error={error} onRetry={onRetry} />;
@@ -154,10 +161,13 @@ export function PayablesTab({
           <div><strong>{payable.editorName}</strong><p>{payable.description}{payable.workTitle ? `, ${payable.workTitle}` : ''}</p></div>
           <strong>{money(payable.paidKurus)} / {money(payable.amountKurus)}</strong>
           <span className={`finance-status ${payable.status}`}>{PAYABLE_LABEL[payable.status]}</span>
-          {canEdit && payable.status !== 'paid' && payable.status !== 'cancelled' ? (
+          {canEdit ? (
             <div className="finance-payable-actions">
-              <button type="button" className="dg ana" onClick={() => onPay(payable)}>Ödeme kaydet</button>
-              <button type="button" className="dg" onClick={() => onEdit(payable)}>Düzenle</button>
+              {payable.status !== 'paid' && payable.status !== 'cancelled' ? <>
+                <button type="button" className="dg ana" onClick={() => onPay(payable)}>Ödeme kaydet</button>
+                <button type="button" className="dg" onClick={() => onEdit(payable)}>Düzenle</button>
+              </> : null}
+              <Sil kind="payable" id={payable.id} name={`${payable.editorName}, ${money(payable.amountKurus)}`} onDone={onDeleted} />
             </div>
           ) : null}
         </article>

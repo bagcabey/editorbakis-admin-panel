@@ -811,7 +811,7 @@ function RefundForm({ nodes, deals, ...props }: RefundDialogProps) {
   );
 }
 
-export function NodeDialog({ parent, ...props }: DialogProps & { parent: FinanceNode }) {
+export function NodeDialog({ parent, ...props }: Omit<DialogProps, 'onSuccess'> & { parent: FinanceNode; onSuccess: (message: string, node: FinanceNode) => void }) {
   const [name, setName] = useState('');
   const [note, setNote] = useState('');
   const [share, setShare] = useState('');
@@ -831,13 +831,13 @@ export function NodeDialog({ parent, ...props }: DialogProps & { parent: Finance
     }
     setBusy(true);
     setError('');
-    void api('/api/finance/nodes', 'POST', {
+    void api<{ node: FinanceNode }>('/api/finance/nodes', 'POST', {
       parentId: parent.id,
       name: name.trim(),
       note: note.trim(),
       shareBp,
       monthlyPlanKurus,
-    }).then(() => props.onSuccess('Alt dal eklendi.'))
+    }).then(({ node }) => props.onSuccess('Alt dal eklendi.', node))
       .catch((caught: unknown) => {
         setError(errorText(caught));
         setBusy(false);

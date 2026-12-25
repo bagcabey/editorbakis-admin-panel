@@ -26,7 +26,7 @@ export async function GET(request: Request) {
     try {
       requireRole(context, workspaceId, ['admin']);
       const [itemsResult, domainsResult] = await Promise.all([
-        query<Record<string, unknown>>(`${catalogSelectSql()} order by sci.domain, sci.sort_order, sci.canonical_name`),
+        query<Record<string, unknown>>(`${catalogSelectSql()} where not exists (select 1 from eb_security.hidden_record h where h.kind = 'service' and h.record_id = sci.id) order by sci.domain, sci.sort_order, sci.canonical_name`),
         query<Record<string, unknown>>(`select code, name, description, sort_order as "sortOrder" from service_catalog_domain where active = true order by sort_order, code`),
       ]);
       return Response.json({ items: itemsResult.rows.map(safeCatalogItem), domains: domainsResult.rows }, { headers: headers() });

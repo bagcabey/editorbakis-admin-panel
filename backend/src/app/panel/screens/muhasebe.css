@@ -219,3 +219,14 @@
 .finance-form .finance-edit-row > small, .finance-form .finance-edit-row > p { grid-column: 1 / -1; margin: 0; }
 .finance-form .finance-edit-total { display: flex; justify-content: space-between; gap: 12px; padding-top: 12px; font-weight: 700; }
 @media (max-width: 620px) { .finance-form .finance-edit-row { grid-template-columns: 1fr; } }
+
+/* Telefonda para hareketleri kart olur; işlem düğmeleri ekranın dışında kalmaz. */
+@media (max-width: 760px) {
+  .muhasebe .finance-movements { min-width: 0; display: block; }
+  .muhasebe .finance-movements thead { display: none; }
+  .muhasebe .finance-movements tbody { display: block; }
+  .muhasebe .finance-movements tr { display: grid; gap: 4px; padding: 14px; border-bottom: 1px solid var(--cizgi); }
+  .muhasebe .finance-movements tr:last-child { border-bottom: 0; }
+  .muhasebe .finance-movements td, .muhasebe .finance-movements td.para { display: block; padding: 0; border: 0; text-align: left; overflow-wrap: anywhere; }
+  .muhasebe .finance-movements .finance-table-action { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; white-space: normal; }
+}

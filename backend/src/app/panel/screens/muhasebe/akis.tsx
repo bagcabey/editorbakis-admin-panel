@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { dayText, money } from '../../format.js';
+import { Sil } from '../../sil.js';
 import { Empty, Loadable, useApi } from '../../ui.js';
 import type { FinanceMovement, FinanceNode, FinanceProblem, FinanceSummary } from '../../types.js';
 import { activeFinanceNodes, columnLeft, connectedFinanceNodes, edgeWidth, fitFinanceScale, layoutFinance, nodeDepth } from './yerlesim.js';
@@ -22,6 +23,7 @@ type GraphProps = {
   selectedId: string | null;
   onSelect: (id: string) => void;
   collapsed: ReadonlySet<string>;
+  pinnedIds: readonly string[];
   onToggle: (id: string) => void;
   canEdit: boolean;
   onIncome: () => void;
@@ -64,11 +66,11 @@ function FinanceSkeleton({ canEdit, onIncome }: { canEdit: boolean; onIncome: ()
 
 const DETAIL_WIDTH = 346;
 
-export function FlowGraph({ summary, selectedId, onSelect, collapsed, onToggle, canEdit, onIncome }: GraphProps) {
+export function FlowGraph({ summary, selectedId, onSelect, collapsed, pinnedIds, onToggle, canEdit, onIncome }: GraphProps) {
   const [showIdle, setShowIdle] = useState(false);
   const activeNodes = useMemo(
-    () => activeFinanceNodes(summary.nodes, summary.edges, summary.problems),
-    [summary.nodes, summary.edges, summary.problems],
+    () => activeFinanceNodes(summary.nodes, summary.edges, [...summary.problems, ...[...pinnedIds, selectedId].map((nodeId) => ({ nodeId }))]),
+    [summary.nodes, summary.edges, summary.problems, pinnedIds, selectedId],
   );
   const idleCount = summary.nodes.length - activeNodes.length;
   const shownNodes = showIdle ? summary.nodes : activeNodes;
@@ -298,7 +300,7 @@ function treeOrder(nodes: FinanceNode[]): FinanceNode[] {
   return ordered;
 }
 
-function MobileFlow({ summary, selectedId, onSelect, collapsed, onToggle }: Omit<GraphProps, 'canEdit' | 'onIncome'>) {
+function MobileFlow({ summary, selectedId, onSelect, collapsed, onToggle }: Omit<GraphProps, 'canEdit' | 'onIncome' | 'pinnedIds'>) {
   const layout = layoutFinance(summary.nodes, summary.edges, collapsed);
   const visibleIds = new Set(layout.nodes.map((item) => item.node.id));
   const max = Math.max(1, ...summary.nodes.map((node) => Math.max(node.inKurus, node.outKurus)));
@@ -340,9 +342,10 @@ type FlowDetailsProps = {
   onAddNode: (node: FinanceNode) => void;
   onTransfer: () => void;
   onClose: () => void;
+  onDeleted: () => void;
 };
 
-export function FlowDetails({ summary, selectedId, canEdit, onEdit, onAddNode, onTransfer, onClose }: FlowDetailsProps) {
+export function FlowDetails({ summary, selectedId, canEdit, onEdit, onAddNode, onTransfer, onClose, onDeleted }: FlowDetailsProps) {
   const node = summary.nodes.find((item) => item.id === selectedId) ?? null;
   const params = new URLSearchParams({ from: summary.from, to: summary.to });
   if (node) params.set('nodeId', node.id);
@@ -379,7 +382,7 @@ export function FlowDetails({ summary, selectedId, canEdit, onEdit, onAddNode, o
         </div>
       ) : null}
       <div className="finance-detail-actions">
-        {canEdit ? <><button type="button" className="dg" onClick={() => onEdit(node)}>Düzenle</button><button type="button" className="dg" onClick={() => onAddNode(node)}>Alt dal ekle</button><button type="button" className="dg" onClick={onTransfer}>Para taşı</button></> : null}
+        {canEdit ? <><button type="button" className="dg" onClick={() => onEdit(node)}>Düzenle</button><button type="button" className="dg" onClick={() => onAddNode(node)}>Alt dal ekle</button><button type="button" className="dg" onClick={onTransfer}>Para taşı</button>{node.parentId ? <Sil kind="node" id={node.id} name={node.name} onDone={onDeleted} /> : null}</> : null}
       </div>
       <h3>Son hareketler</h3>
       {recent.loading ? <Loadable loading error="" onRetry={recent.reload} /> : recent.error ? <Loadable loading={false} error={recent.error} onRetry={recent.reload} /> : recent.data?.movements.length ? (

@@ -32,7 +32,8 @@ test('public smoke uç manifesti gerçek korumalı route kökleriyle eşleşmeli
     protectedSmokeRoutes.includes(route)
     || route.startsWith('/api/admin/')
   )))].sort();
-  const declared = [...protectedSmokeRoutes].sort();
+  // Yalnız alt adresi olan uçlar örnek kimlikle denenir; karşılaştırma köke indirgenir.
+  const declared = protectedSmokeRoutes.map((route) => /^\/api\/admin\/[^/]+/u.exec(route)?.[0] ?? route).sort();
   assert.deepEqual(declared, actual, 'Yeni veya kaldırılan korumalı API kökü smoke manifestine yansıtılmalı');
 });
 

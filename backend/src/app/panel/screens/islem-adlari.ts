@@ -1,6 +1,7 @@
 /** Denetim kayıtlarının okunur adları. Eser/atölye geçmişi ve Güvenlik sekmesi aynı sözlüğü kullanır. */
 const ACTIONS: Record<string, string> = {
   'work.created': 'Eser eklendi', 'work.updated': 'Eser bilgileri değişti', 'work.archived': 'Eser arşive kaldırıldı', 'work.restored': 'Eser arşivden çıkarıldı',
+  'record.deleted': 'Kayıt silindi', 'record.restored': 'Silinen kayıt geri alındı', 'record.purged': 'Kayıt kalıcı olarak silindi',
   'work.message.created': 'Mesaj yazıldı',
   'task.assigned': 'Görev verildi', 'task.accepted': 'Görev kabul edildi', 'task.submitted': 'İş teslim edildi', 'task.returned': 'İş düzeltmeye geri gönderildi',
   'revision.created': 'Düzeltme turu açıldı', 'revision.status_changed': 'Düzeltme turunun durumu değişti',

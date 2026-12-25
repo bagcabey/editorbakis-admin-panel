@@ -123,3 +123,5 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;min-height:0;accen
 @media(max-width:760px){.genis-menu{display:none!important}.dar-menu{display:flex}.dar-menu button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px;min-height:56px;padding:6px 2px;border:0;background:none;color:var(--yan-yazi);font-weight:600}}
 .dar-menu button[aria-current]{background:var(--yan-secili);color:var(--yan-secili-yazi);border-radius:8px}
 ::placeholder{color:var(--kursun);opacity:1}
+.sil-liste { margin: 6px 0 0; padding-left: 20px; }
+.sil-bag { padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }

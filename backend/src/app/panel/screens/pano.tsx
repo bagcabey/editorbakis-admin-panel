@@ -3,6 +3,7 @@
 import { useMemo, useState, type CSSProperties, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { api, errorText } from '../api.js';
 import { daysUntil, dueText, genreName } from '../format.js';
+import { Sil } from '../sil.js';
 import { Avatar, Badge, Cover, Dialog, Loadable, PageHead, useApi, usePanel } from '../ui.js';
 import type { BoardEditor, BoardResponse, BoardTask, BoardWork, TaskAction } from '../types.js';
 import { GorevVerDialog } from './gorev-ver.js';
@@ -234,6 +235,8 @@ export default function PanoScreen({ mode }: PanoScreenProps) {
       {task ? <TaskBadges task={task} /> : <div className="rzl"><Badge tone="yok">Kimsede değil</Badge></div>}
       {task?.returnNote ? <p className="not"><b>Geri gönderme notu:</b> {task.returnNote}</p> : null}
       {button}
+      {task ? <Sil kind="task" id={task.id} name={`${card.work.title}, ${task.serviceName}`} label="Görevi sil" className="dg tehlike tam" onDone={board.reload} />
+        : <Sil kind="work" id={card.work.id} name={card.work.title} label="Eseri sil" className="dg tehlike tam" onDone={board.reload} />}
     </li>;
   };
 

@@ -105,7 +105,8 @@ test('ortak görünüm yeni panelde özel kayıt ayrıntılarını ve yazma sın
   assert.match(calendar, /const canCreate = me\.role === 'admin'/u);
   assert.match(calendar, /const detailCanManage = selectedEvent\?\.ownerId === me\.id && me\.role === 'admin'/u);
   assert.match(calendar, /function EventReadDialog\(\{ event, canManage/u);
-  assert.match(calendar, /\{canManage \? <div className="pa">/u);
+  assert.match(calendar, /\{canManage \|\| me\.role === 'admin' \? <div className="pa">/u);
+  assert.match(calendar, /\{canManage \? <button type="button" className="dg ana" onClick=\{onEdit\}>/u);
 
   assert.match(workshops, /const canManage = detail\.data\?\.workshop\.canManage === true/u);
   assert.match(workshops, /const students = useApi<StudentsResponse>\(canView \?/u);

@@ -17,8 +17,10 @@ export const protectedSmokeRoutes = Object.freeze([
   '/api/earnings',
   '/api/documents',
   '/api/admin/catalog',
+  '/api/admin/records/work/00000000-0000-4000-8000-000000000000',
   '/api/admin/roles',
   '/api/admin/security',
+  '/api/admin/trash',
   '/api/admin/view-as',
 ]);
 

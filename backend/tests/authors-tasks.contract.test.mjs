@@ -46,6 +46,9 @@ test('authors routes expose a role-gated CRUD surface with optimistic versioning
   assert.doesNotMatch(detail, /select[^`]*private_notes/u);
   assert.match(collection, /requireRole\(context, workspaceId, \['admin'\]\)/u);
   assert.match(collection, /author\.created/u);
+  for (const field of ['email', 'phone', 'privateNotes']) {
+    assert.ok(collection.includes(`optionalText(body.${field} ?? null,`), `${field} gönderilmeden de yazar eklenebilmeli`);
+  }
   assert.match(collection, /privateNotes/u);
   assert.match(detail, /UUID_PATTERN/u);
   assert.match(detail, /workspace_author_work_summary/u);

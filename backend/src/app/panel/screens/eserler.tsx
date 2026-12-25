@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api, errorText } from '../api.js';
 import { dayText, daysUntil, dueText, genreName, momentText, stageName } from '../format.js';
+import { Sil } from '../sil.js';
 import { Avatar, Badge, Cover, Dialog, Empty, Loadable, PageHead, useApi, usePanel } from '../ui.js';
 import { GENRES, type BoardTask, type BoardWork, type GenreCode, type StageCode, type StageStatus, type TaskStatus, type WorkDetailResponse, type WorkInput, type WorkMessage, type WorkPatch, type WorkRow, type WorksResponse } from '../types.js';
 import { IslemGecmisi } from './gecmis.js';
@@ -119,7 +120,7 @@ function WorkList() {
               {task ? <><div className="kim"><Avatar id={task.editorId} name={task.editorName} /><span>{task.editorName}</span></div><span className="silik">{task.serviceName}</span></> : work.doneServices.length ? <><span className="silik">Açık görev yok</span><span className="silik">Biten: {work.doneServices.join(', ')}</span></> : <span className="silik">Henüz görev verilmedi</span>}
             </div>
             <div className="eserler-teslim"><Badge tone={task ? taskTone(task) : ''}>{task?.status === 'ready_for_review' ? 'Teslim edildi' : due}</Badge>{task?.dueOn ? <span className="silik">{dayText(task.dueOn, true)}</span> : null}</div>
-            <div className="eserler-asama"><span className="rz">{work.stage ? stageName(work.stage) : 'Aşama başlamadı'}</span>{work.status === 'archived' ? <Badge tone="yok">Arşiv</Badge> : null}<div className="eserler-satir-eylemleri">{assignmentAllowed && !task ? <button type="button" className="dg ana" onClick={() => setAssignment({ work })}>Görev ver</button> : null}<button type="button" className="dg" onClick={() => go('eser', work.id)}>Aç</button></div></div>
+            <div className="eserler-asama"><span className="rz">{work.stage ? stageName(work.stage) : 'Aşama başlamadı'}</span>{work.status === 'archived' ? <Badge tone="yok">Arşiv</Badge> : null}<div className="eserler-satir-eylemleri">{assignmentAllowed && !task ? <button type="button" className="dg ana" onClick={() => setAssignment({ work })}>Görev ver</button> : null}<button type="button" className="dg" onClick={() => go('eser', work.id)}>Aç</button><Sil kind="work" id={work.id} name={work.title} onDone={worksApi.reload} /></div></div>
           </li>;
         })}
       </ul>
@@ -292,13 +293,14 @@ function WorkDetail({ workId }: { workId: string }) {
             {detail.canEdit ? <div className="eserler-satir-eylemleri eserler-dosya">
               <button type="button" className="dg" onClick={() => setEditing(true)}>Eseri düzenle</button>
               <button type="button" className="dg" disabled={archiveBusy || (activeTasks.length > 0 && detail.work.status === 'active')} onClick={() => { void toggleArchive(); }}>{detail.work.status === 'archived' ? 'Arşivden çıkar' : 'Arşive kaldır'}</button>
+              <Sil kind="work" id={detail.work.id} name={detail.work.title} label="Eseri sil" onDone={() => go('eserler')} onRestored={() => go('eser', detail.work.id)} />
               {activeTasks.length > 0 && detail.work.status === 'active' ? <p className="silik eserler-arsiv-not">Süren görev varken arşive kaldırılamaz.</p> : null}
             </div> : null}
           </div>
         </section>
         <section className="kutu">
           <div className="eserler-bolum-bas"><h2>Şu anki görev</h2></div>
-          {activeTasks.length ? <ul className="liste eserler-aktif-gorevler">{activeTasks.map((task) => <TaskItem key={task.id} task={task} canAssign={canAssign} onAssign={() => setAssignment({ task })} />)}</ul> : <div className="isk"><p className="kim">Bu eser için şu anda süren görev yok.</p>{canAssign ? <button type="button" className="dg ana" onClick={() => setAssignment({})}>Görev ver</button> : null}</div>}
+          {activeTasks.length ? <ul className="liste eserler-aktif-gorevler">{activeTasks.map((task) => <TaskItem key={task.id} task={task} canAssign={canAssign} onAssign={() => setAssignment({ task })} onDeleted={detailApi.reload} />)}</ul> : <div className="isk"><p className="kim">Bu eser için şu anda süren görev yok.</p>{canAssign ? <button type="button" className="dg ana" onClick={() => setAssignment({})}>Görev ver</button> : null}</div>}
         </section>
         <section className="kutu">
           <div className="eserler-bolum-bas"><h2>Aşamalar</h2>{detail.canEdit ? <span className="silik">Sekiz aşamayı yönet</span> : null}</div>
@@ -309,7 +311,7 @@ function WorkDetail({ workId }: { workId: string }) {
           </form> : <ol className="yol eserler-yol">{detail.stages.map((stage) => <li className={stage.status === 'done' ? 'ok' : stage.status === 'active' ? 'simdi' : ''} key={stage.code}><strong>{stageName(stage.code)}</strong><span>{STAGE_STATUS_TEXT[stage.status]}</span></li>)}</ol>}
         </section>
         <section className="kutu eserler-gorevler">
-          <div className="eserler-gorev-grup"><h2>Yapılan görevler</h2>{pastTasks.length ? <ul className="liste">{pastTasks.map((task) => <TaskItem key={task.id} task={task} canAssign={false} />)}</ul> : <p className="silik">Henüz yapılan görev yok.</p>}</div>
+          <div className="eserler-gorev-grup"><h2>Yapılan görevler</h2>{pastTasks.length ? <ul className="liste">{pastTasks.map((task) => <TaskItem key={task.id} task={task} canAssign={false} onDeleted={detailApi.reload} />)}</ul> : <p className="silik">Henüz yapılan görev yok.</p>}</div>
         </section>
       </div>
       <div>
@@ -318,7 +320,7 @@ function WorkDetail({ workId }: { workId: string }) {
           {!detail.canReadMessages ? <p className="silik eserler-mesaj-izin">Bu eserin mesajlarını görevli editör, baş editör ve yönetici görür.</p> : <>
             {messagesApi.error ? <div className="uyari eserler-uyari" role="alert"><p>{messagesApi.error}</p><button type="button" className="dg" onClick={messagesApi.reload}>Yeniden dene</button></div> : null}
             <ol ref={messageList} className="msj eserler-mesaj-list" aria-live="polite">
-              {(messagesApi.data?.messages ?? []).map((message) => <li className={message.authorId === me.id ? 'ben' : ''} key={message.id}><b>{message.authorName}</b><span>{message.body}</span><small>{momentText(message.createdAt)}</small></li>)}
+              {(messagesApi.data?.messages ?? []).map((message) => <li className={message.authorId === me.id ? 'ben' : ''} key={message.id}><b>{message.authorName}</b><span>{message.body}</span><small>{momentText(message.createdAt)}</small><Sil kind="message" id={message.id} name={`${message.authorName} mesajı`} className="sil-bag" onDone={messagesApi.reload} /></li>)}
               {!messagesApi.loading && !messagesApi.data?.messages.length ? <li className="eserler-mesaj-bos">Henüz mesaj yok.</li> : null}
               {messagesApi.loading && !messagesApi.data ? <li className="silik">Mesajlar yükleniyor…</li> : null}
             </ol>
@@ -337,11 +339,12 @@ function WorkDetail({ workId }: { workId: string }) {
   </>;
 }
 
-function TaskItem({ task, canAssign, onAssign }: { task: BoardTask; canAssign: boolean; onAssign?: () => void }) {
+function TaskItem({ task, canAssign, onAssign, onDeleted }: { task: BoardTask; canAssign: boolean; onAssign?: () => void; onDeleted: () => void }) {
   return <li className="eserler-gorev">
     <div><strong>{task.serviceName}</strong><span className="silik">{task.editorName}</span></div>
     <div className="eserler-gorev-meta"><Badge tone={taskTone(task)}>{TASK_STATUS_TEXT[task.status]}</Badge>{task.dueOn ? <span>{dueText(task.dueOn)}</span> : <span className="silik">Teslim tarihi yok</span>}</div>
     {task.note ? <p>{task.note}</p> : null}{task.returnNote ? <p className="not">Geri dönüş: {task.returnNote}</p> : null}
-    {canAssign && onAssign ? <button type="button" className="dg" onClick={onAssign}>Görevi değiştir</button> : null}
+    {canAssign && onAssign ? <button type="button" className="dg" onClick={onAssign}>Görevi değiştir</button> : null}{' '}
+    <Sil kind="task" id={task.id} name={`${task.serviceName}, ${task.editorName}`} onDone={onDeleted} />
   </li>;
 }

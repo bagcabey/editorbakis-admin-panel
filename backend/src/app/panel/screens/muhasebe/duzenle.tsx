@@ -139,3 +139,39 @@ export function EditPayableDialog({ payable, onClose, onSuccess }: DialogProps &
     </FinanceDialog>
   );
 }
+
+export function AddPayableDialog({ editors, works, loading, loadError, onRetry, onClose, onSuccess }: DialogProps & { editors: { id: string; displayName: string }[]; works: { id: string; title: string }[]; loading: boolean; loadError: string; onRetry: () => void }) {
+  const [editorId, setEditorId] = useState('');
+  const [workId, setWorkId] = useState('');
+  const [amount, setAmount] = useState('');
+  const [dueOn, setDueOn] = useState('');
+  const [description, setDescription] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy) return;
+    const amountKurus = parseMoney(amount);
+    if (!editorId) { setError('Editörü seç.'); return; }
+    if (amountKurus === null || amountKurus <= 0) { setError('Tutarı 1.500,00 biçiminde yaz.'); return; }
+    setBusy(true);
+    setError('');
+    void api('/api/finance/payables', 'POST', { editorId, workId: workId || null, amountKurus, dueOn: dueOn || null, description: description.trim() })
+      .then(() => onSuccess('Editör alacağı eklendi.'))
+      .catch((caught: unknown) => { setError(errorText(caught)); setBusy(false); });
+  };
+
+  return (
+    <FinanceDialog title="Editör alacağı ekle" submitLabel="Alacağı ekle" busy={busy} error={error} onClose={onClose} onSubmit={submit}>
+      {loadError ? <div className="uyari" role="alert"><p>{loadError}</p><button type="button" className="dg" onClick={onRetry}>Yeniden dene</button></div> : null}
+      <Field label="Editör"><select value={editorId} disabled={loading} onChange={(event) => setEditorId(event.target.value)} required><option value="">{loading ? 'Yükleniyor…' : 'Seç'}</option>{editors.map((editor) => <option key={editor.id} value={editor.id}>{editor.displayName}</option>)}</select></Field>
+      <Field label="Eser (isteğe bağlı)"><select value={workId} disabled={loading} onChange={(event) => setWorkId(event.target.value)}><option value="">Bir esere bağlı değil</option>{works.map((work) => <option key={work.id} value={work.id}>{work.title}</option>)}</select></Field>
+      <div className="finance-inline">
+        <Field label="Tutar"><input value={amount} inputMode="decimal" onChange={(event) => setAmount(event.target.value)} required /></Field>
+        <Field label="Ödeme günü"><input type="date" value={dueOn} onChange={(event) => setDueOn(event.target.value)} /></Field>
+      </div>
+      <Field label="Açıklama"><textarea value={description} onChange={(event) => setDescription(event.target.value)} required /></Field>
+    </FinanceDialog>
+  );
+}

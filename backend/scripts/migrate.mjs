@@ -92,6 +92,7 @@ const migrationFiles = [
   '052_audit_readers.sql',
   '053_homework_submission_read.sql',
   '054_member_directory.sql',
+  '055_record_trash.sql',
 ];
 const bootstrapMigrations = new Set([
   '001_core.sql',

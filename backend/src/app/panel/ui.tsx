@@ -56,7 +56,7 @@ export function Dialog({ title, onClose, wide = false, children }: { title: stri
     if (node && !node.open) node.showModal();
     return () => { node?.close(); if (back instanceof HTMLElement) back.focus(); };
   }, []);
-  return <dialog ref={ref} className={wide ? 'genis' : ''} aria-labelledby={label} onCancel={(event) => { event.preventDefault(); onClose(); }}>
+  return <dialog ref={ref} className={wide ? 'genis' : ''} aria-labelledby={label} onCancel={(event) => { if (event.target !== event.currentTarget) return; event.preventDefault(); onClose(); }}>
     <div className="pb"><h2 id={label}>{title}</h2><button type="button" onClick={onClose}>Kapat</button></div>{children}
   </dialog>;
 }
