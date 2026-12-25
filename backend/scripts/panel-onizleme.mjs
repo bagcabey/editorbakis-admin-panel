@@ -14,7 +14,8 @@ const pgBin = process.env.EDITORBAKIS_PG_BIN ?? 'C:/Program Files/PostgreSQL/17/
 const pgData = join(root, 'pgdata');
 const settingsFile = join(root, 'ayar.json');
 const PG_PORT = '55433';
-const PORT = '4190';
+// 4190 kullanılamaz: tarayıcılar ve fetch bu kapıyı güvensiz sayıp engeller.
+const PORT = '4195';
 const base = `http://127.0.0.1:${PORT}`;
 const mailDirectory = join(root, 'posta');
 const SMTP_PORT = '4191';
@@ -51,6 +52,7 @@ async function startMail() {
     if (await responds(mailbox)) return server.pid;
     await wait(250);
   }
+  stopServer(server.pid);
   throw new Error(`Posta kutusu açılamadı, ayrıntı: ${join(root, 'posta.log')}`);
 }
 
@@ -66,6 +68,7 @@ async function startServer(environment) {
     if (await responds()) return server.pid;
     await wait(250);
   }
+  stopServer(server.pid);
   throw new Error(`Panel açılamadı, ayrıntı: ${join(root, 'sunucu.log')}`);
 }
 

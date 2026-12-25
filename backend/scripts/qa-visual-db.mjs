@@ -414,6 +414,37 @@ async function runScreen(page, role, account, theme, [screen, label], width, kno
   };
 }
 
+// Oturum açılmadan görülen ekranlar: içerik ekrana sığmalı, telefonda tek sütun olmalı.
+async function runEntryScreen(browser, theme, width) {
+  const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 1000 } });
+  await context.addInitScript((value) => window.localStorage.setItem('editorbakis-theme', value), theme);
+  const page = await context.newPage();
+  await page.goto(`${baseUrl}/`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+  await page.waitForSelector('#giris-email', { state: 'visible', timeout: 10_000 });
+  const state = await page.evaluate(() => {
+    const boxes = [...document.querySelectorAll('.giris-ic, .giris-ic input, .giris-ic button')].map((element) => element.getBoundingClientRect());
+    return {
+      overflow: document.documentElement.scrollWidth > innerWidth + 1,
+      outside: boxes.filter((box) => box.left < 0 || box.right > innerWidth + 1).length,
+      columns: getComputedStyle(document.querySelector('.giris-kabugu')).gridTemplateColumns.split(' ').length,
+      formWidth: Math.round(boxes[0].width),
+    };
+  });
+  const screenshotPath = join(reportDirectory, `giris-${theme}-${width}.png`);
+  await page.screenshot({ path: screenshotPath, fullPage: true });
+  await context.close();
+  const checks = [
+    { name: 'yatay taşma yok', passed: !state.overflow },
+    { name: 'form ekranın içinde', passed: state.outside === 0, detail: String(state.outside) },
+    { name: 'telefonda tek sütun', passed: width > 760 || state.columns === 1, detail: String(state.columns) },
+    { name: 'form okunur genişlikte', passed: state.formWidth >= 340, detail: String(state.formWidth) },
+  ];
+  return {
+    role: 'ziyaretçi', account: 'oturumsuz', theme, screen: 'giris', width, label: 'Giriş', passed: checks.every((check) => check.passed),
+    state: { emptyVisible: false, errorVisible: false }, checks, screenshot: relative(workspaceDirectory, screenshotPath),
+  };
+}
+
 async function writeReport(results, status = 'TESTED') {
   const failures = results.filter((result) => !result.passed);
   const lines = [
@@ -470,6 +501,7 @@ async function main() {
     await waitForServer();
     browser = await chromium.launch({ headless: true });
     const results = [];
+    for (const theme of themes) for (const width of widths) results.push(await runEntryScreen(browser, theme, width));
     for (const [userIndex, user] of fixture.users.entries()) {
       const account = `${user.role}-${userIndex + 1}`;
       const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
