@@ -109,14 +109,14 @@ function WorkList() {
         {visibleWorks.map((work) => {
           const task = work.openTasks.find(isOpenTask) ?? work.openTasks[0];
           const assignmentAllowed = me.role === 'admin' && worksApi.data?.canEdit === true;
-          const due = task?.dueOn ? dueText(task.dueOn) : 'Teslim tarihi yok';
+          const due = task?.dueOn ? dueText(task.dueOn) : task ? 'Teslim tarihi yok' : work.doneServices.length ? 'Teslim alındı' : 'Görev bekliyor';
           return <li className="str eserler-satir" key={work.id}>
             <div className="kust">
               <Cover id={work.id} title={work.title} />
               <div><button type="button" className="ad" onClick={() => go('eser', work.id)}>{work.title}</button><p className="silik">{work.author}</p></div>
             </div>
             <div className="eserler-sorumlu">
-              {task ? <><div className="kim"><Avatar id={task.editorId} name={task.editorName} /><span>{task.editorName}</span></div><span className="silik">{task.serviceName}</span></> : <><span className="silik">Editör seçilmedi</span><span className="silik">İş seçilmedi</span></>}
+              {task ? <><div className="kim"><Avatar id={task.editorId} name={task.editorName} /><span>{task.editorName}</span></div><span className="silik">{task.serviceName}</span></> : work.doneServices.length ? <><span className="silik">Açık görev yok</span><span className="silik">Biten: {work.doneServices.join(', ')}</span></> : <span className="silik">Henüz görev verilmedi</span>}
             </div>
             <div className="eserler-teslim"><Badge tone={task ? taskTone(task) : ''}>{task?.status === 'ready_for_review' ? 'Teslim edildi' : due}</Badge>{task?.dueOn ? <span className="silik">{dayText(task.dueOn, true)}</span> : null}</div>
             <div className="eserler-asama"><span className="rz">{work.stage ? stageName(work.stage) : 'Aşama başlamadı'}</span>{work.status === 'archived' ? <Badge tone="yok">Arşiv</Badge> : null}<div className="eserler-satir-eylemleri">{assignmentAllowed && !task ? <button type="button" className="dg ana" onClick={() => setAssignment({ work })}>Görev ver</button> : null}<button type="button" className="dg" onClick={() => go('eser', work.id)}>Aç</button></div></div>
@@ -292,7 +292,7 @@ function WorkDetail({ workId }: { workId: string }) {
             {detail.canEdit ? <div className="eserler-satir-eylemleri eserler-dosya">
               <button type="button" className="dg" onClick={() => setEditing(true)}>Eseri düzenle</button>
               <button type="button" className="dg" disabled={archiveBusy || (activeTasks.length > 0 && detail.work.status === 'active')} onClick={() => { void toggleArchive(); }}>{detail.work.status === 'archived' ? 'Arşivden çıkar' : 'Arşive kaldır'}</button>
-              {activeTasks.length > 0 && detail.work.status === 'active' ? <span className="silik">Süren görev varken arşive kaldırılamaz.</span> : null}
+              {activeTasks.length > 0 && detail.work.status === 'active' ? <p className="silik eserler-arsiv-not">Süren görev varken arşive kaldırılamaz.</p> : null}
             </div> : null}
           </div>
         </section>
@@ -319,7 +319,7 @@ function WorkDetail({ workId }: { workId: string }) {
             {messagesApi.error ? <div className="uyari eserler-uyari" role="alert"><p>{messagesApi.error}</p><button type="button" className="dg" onClick={messagesApi.reload}>Yeniden dene</button></div> : null}
             <ol ref={messageList} className="msj eserler-mesaj-list" aria-live="polite">
               {(messagesApi.data?.messages ?? []).map((message) => <li className={message.authorId === me.id ? 'ben' : ''} key={message.id}><b>{message.authorName}</b><span>{message.body}</span><small>{momentText(message.createdAt)}</small></li>)}
-              {!messagesApi.loading && !messagesApi.data?.messages.length ? <li>Henüz mesaj yok.</li> : null}
+              {!messagesApi.loading && !messagesApi.data?.messages.length ? <li className="eserler-mesaj-bos">Henüz mesaj yok.</li> : null}
               {messagesApi.loading && !messagesApi.data ? <li className="silik">Mesajlar yükleniyor…</li> : null}
             </ol>
             {detail.canMessage ? <form className="yaz eserler-mesaj-form" onSubmit={(event) => { void sendMessage(event); }}>

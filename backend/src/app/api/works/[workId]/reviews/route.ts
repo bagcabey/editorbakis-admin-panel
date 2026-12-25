@@ -81,8 +81,8 @@ async function loadReviews(workId: string, workspaceId: string): Promise<ReviewR
        join project_service ps on ps.id = po.project_service_id
        join project p on p.id = ps.project_id
        join work w on w.id = p.work_id and w.workspace_id = p.workspace_id
-       join app_user requester on requester.id = r.requested_by
-       join app_user reviewer on reviewer.id = r.reviewer_id
+       join eb_security.member_directory requester on requester.id = r.requested_by
+       join eb_security.member_directory reviewer on reviewer.id = r.reviewer_id
       where w.id = $1::uuid
         and w.workspace_id = $2::uuid
         and ps.status <> 'cancelled'

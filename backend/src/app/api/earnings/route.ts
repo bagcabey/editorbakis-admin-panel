@@ -51,7 +51,7 @@ function listSql(scope: 'mine' | 'workspace'): string {
            er.net_amount::text as "netAmount", er.currency, er.status, er.note,
            er.version, er.created_at as "createdAt", er.updated_at as "updatedAt"
       from public.earnings_record er
-      join public.app_user au on au.id = er.owner_id
+      join eb_security.member_directory au on au.id = er.owner_id
      where er.workspace_id = $1::uuid
        and (${scope === 'workspace' ? 'true' : 'er.owner_id = $2::uuid'})
      order by er.period_end desc, er.created_at desc, er.id desc`;

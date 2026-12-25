@@ -640,7 +640,7 @@ declare
   wanted boolean;
   next_status text;
 begin
-  select p.workspace_id, p.work_id, concat_ws(' · ', w.title, new.title)
+  select p.workspace_id, p.work_id, coalesce(nullif(btrim(new.title), ''), w.title)
     into task_workspace, task_work, task_label
     from public.project_operation po
     join public.project_service ps on ps.id = po.project_service_id

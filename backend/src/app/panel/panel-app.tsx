@@ -132,7 +132,7 @@ export default function PanelApp() {
         <div className="marka">Editör Bakış</div>
         <nav className="menu genis-menu" aria-label="Ana menü">{menu.map((item) => link(item, item.label))}</nav>
         <nav className="menu dar-menu" aria-label="Ana menü">{primary.map((item) => link(item, item.short))}
-          <button type="button" aria-expanded={more} onClick={() => setMore(true)}><Icon name="yonetim" />Diğer</button></nav>
+          <button type="button" aria-expanded={more} aria-current={primary.some((item) => item.view === view) || (view === 'eser' && primary.some((item) => item.view === 'eserler')) ? undefined : 'page'} onClick={() => setMore(true)}><Icon name="yonetim" />Diğer</button></nav>
         <div className="rol"><div className="altmenu">{account}</div><p><b>{me.displayName}</b><br />{roleName(me.role)}</p></div>
       </aside>
       <main id="icerik" tabIndex={-1}>

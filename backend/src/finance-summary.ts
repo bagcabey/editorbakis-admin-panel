@@ -197,7 +197,7 @@ export async function loadFinanceSummary(
             greatest(coalesce(e.earned, 0) - coalesce(pa.paid, 0), 0)::numeric as due,
             coalesce(t.open_count, 0)::integer as open_count
        from workspace_membership wm
-       join app_user au on au.id = wm.user_id
+       join eb_security.member_directory au on au.id = wm.user_id
        left join earned e on e.editor_id = au.id
        left join paid pa on pa.editor_id = au.id
        left join tasks t on t.assignee_id = au.id
@@ -242,7 +242,7 @@ export async function loadFinanceSummary(
             (now() at time zone 'Europe/Istanbul')::date - p.due_on as days_late, au.display_name as editor_name,
             coalesce(sum(case when m.reverses_id is null then m.amount_kurus else -m.amount_kurus end), 0)::numeric as paid
        from finance_payable p
-       join app_user au on au.id = p.editor_id
+       join eb_security.member_directory au on au.id = p.editor_id
        left join finance_movement m on m.payable_id = p.id
       where p.workspace_id = $1::uuid and p.due_on < (now() at time zone 'Europe/Istanbul')::date and p.status not in ('cancelled', 'paid')
       group by p.id, p.amount_kurus, p.due_on, p.description, p.work_id, au.display_name

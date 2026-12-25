@@ -6,18 +6,18 @@
 .ekip-suzgec-alanlari label{display:grid;gap:6px;min-width:220px;font-weight:700}
 .ekip-suzgec-temizle{align-self:end}
 .ekip-listesi{grid-template-columns:repeat(auto-fill,minmax(330px,1fr))}
-.ekip-kisi{display:grid;gap:16px;align-content:start}
+.ekip-kisi{display:flex;flex-direction:column;gap:16px}
 .ekip-kisi-baslik{display:flex;align-items:center;gap:12px}
 .ekip-kisi-baslik h2{overflow-wrap:anywhere}
 .ekip-ozet{display:flex;gap:10px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--masa);border-bottom:1px solid var(--masa)}
-.ekip-ozet span{display:grid;gap:2px;min-width:130px;color:var(--kursun);font-size:15px}
+.ekip-ozet span{display:grid;gap:2px;min-width:130px;color:var(--kursun);font-size:16px}
 .ekip-ozet b{color:var(--murekkep);font-size:16px}
 .ekip-ozet .ekip-kapali b{color:var(--kirmizi-yazi)}
 .ekip-ilgiler{display:grid;gap:8px;min-height:92px}
 .ekip-ilgiler p{overflow-wrap:anywhere}
 .ekip-ilgiler b{display:block;margin-bottom:2px}
 .ekip-kisi-alt,.ekip-bolum-basligi,.ekip-davet-listesi li{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.ekip-kisi-alt{padding-top:4px}
+.ekip-kisi-alt{padding-top:4px;margin-top:auto}
 .ekip-kisi-alt .dgl{justify-content:flex-end}
 .ekip-durum{font-weight:700}
 .ekip-durum.acik{color:var(--yesil-yazi)}

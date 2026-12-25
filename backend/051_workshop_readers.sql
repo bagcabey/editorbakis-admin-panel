@@ -87,6 +87,10 @@ where c.workspace_id = eb_security.request_workspace_id()
     )
   );
 
+-- Öğrenci güncelleme ve çıkarma sürüm denetimini xmin ile yapar. 009 tablo
+-- okumasını sütun bazına indirdiği için bu sistem sütunu ayrıca açılır.
+grant select (xmin) on public.student_record to eb_app;
+
 create or replace view eb_security.student_workshop_safe as
 select
   sr.id,

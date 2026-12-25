@@ -37,12 +37,8 @@ function PasswordField({ id, label, value, onChange, autoComplete, minLength }: 
   return <div className="giris-sifre-alani"><label htmlFor={id}>{label}</label><div className="giris-sifre"><input id={id} type={visible ? 'text' : 'password'} value={value} onChange={(event) => onChange(event.target.value)} autoComplete={autoComplete} minLength={minLength} maxLength={128} required /><button type="button" className="giris-sifre-goster" aria-pressed={visible} onClick={() => setVisible((current) => !current)}>{visible ? 'Şifreyi gizle' : 'Şifreyi göster'}</button></div></div>;
 }
 
-function BrandMark() {
-  return <div className="giris-marka"><span aria-hidden="true">E</span><div><b>Editör Bakış</b><small>Çalışma merkezi</small></div></div>;
-}
-
-function AuthArt({ invitation }: { invitation: boolean }) {
-  return <section className="giris-tanitim"><div className="giris-yay giris-yay-bir" /><div className="giris-yay giris-yay-iki" /><div className="giris-tanitim-icerik"><span className="giris-etiket">Editör Bakış · Çalışma sistemi</span><h1>Dağınık işleri değil,<br /><em>ekosistemi</em> yönet.</h1><p>Editörlük, atölye ve takvim akışını aynı çalışma masasında güvenli biçimde buluştur.</p><div className="giris-ozet"><span><b>01</b> kendi takvimin</span><span><b>02</b> ekip özeti</span><span><b>03</b> kayıtlı akış</span></div></div><p className="giris-tanitim-notu">{invitation ? 'Bu bağlantı yalnızca bir kez kullanılabilir.' : 'Kendi hesabınla güvenli biçimde çalış.'}</p></section>;
+function Tanitim() {
+  return <section className="giris-tanitim"><b className="giris-marka">Editör Bakış</b><div className="giris-tanitim-icerik"><h1>Dosyadan kitaba, bütün iş tek masada.</h1><p>Eserler, atölyeler ve takvim burada. Sana düşen işi gör, bitirince teslim et.</p></div></section>;
 }
 
 function LoginView({ bootstrapAvailable, onDone }: { bootstrapAvailable: boolean; onDone: () => void }) {
@@ -67,7 +63,7 @@ function LoginView({ bootstrapAvailable, onDone }: { bootstrapAvailable: boolean
   }
 
   return <>
-    <div className="giris-baslik"><span className="giris-etiket">{mode === 'login' ? 'Güvenli giriş' : 'İlk kurulum'}</span><h2>{mode === 'login' ? 'Çalışma alanına gir' : 'İlk yönetici hesabını aç'}</h2><p>{mode === 'login' ? 'Editör Bakış ekibinin ortak çalışma masasına devam et.' : 'Bu adım yalnızca boş çalışma alanının ilk kurulumu içindir.'}</p></div>
+    <div className="giris-baslik"><h2>{mode === 'login' ? 'Giriş yap' : 'İlk yönetici hesabını aç'}</h2><p>{mode === 'login' ? 'Editör Bakış ekibinin ortak çalışma masasına devam et.' : 'Bu adım yalnızca boş çalışma alanının ilk kurulumu içindir.'}</p></div>
     <form className="giris-formu" onSubmit={(event) => { void submit(event); }}>
       {mode === 'bootstrap' ? <label htmlFor="giris-ad">Ad soyad<input id="giris-ad" value={displayName} onChange={(event) => setDisplayName(event.target.value)} autoComplete="name" maxLength={120} required /></label> : null}
       <label htmlFor="giris-email">E-posta<input id="giris-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required /></label>
@@ -76,7 +72,7 @@ function LoginView({ bootstrapAvailable, onDone }: { bootstrapAvailable: boolean
       <ErrorMessage message={error} />
       <button type="submit" className="giris-ana-dugme" disabled={busy}>{busy ? 'İşleniyor…' : mode === 'login' ? 'Giriş yap' : 'Çalışma alanını kur'}</button>
     </form>
-    <div className="giris-alt"><div>{bootstrapAvailable ? <button type="button" className="giris-metin-dugme" onClick={() => { setMode((current) => current === 'bootstrap' ? 'login' : 'bootstrap'); setError(''); }}>{mode === 'bootstrap' ? 'Giriş ekranına dön' : 'İlk kurulumu aç'}</button> : null}</div><span>Oturumlar süreli tutulur.</span></div>
+    <div className="giris-alt"><div>{bootstrapAvailable ? <button type="button" className="giris-metin-dugme" onClick={() => { setMode((current) => current === 'bootstrap' ? 'login' : 'bootstrap'); setError(''); }}>{mode === 'bootstrap' ? 'Giriş ekranına dön' : 'İlk kurulumu aç'}</button> : null}</div></div>
   </>;
 }
 
@@ -124,14 +120,14 @@ function InvitationView({ token, onDone }: { token: string; onDone: () => void }
     }
   }
 
-  if (invitation.status === 'checking') return <div className="giris-baslik" role="status" aria-live="polite"><span className="giris-etiket">Davet</span><h2>Davetin kontrol ediliyor…</h2><p>Bağlantının geçerli olup olmadığını denetliyoruz.</p></div>;
-  if (invitation.status === 'error') return <><div className="giris-baslik" role="alert"><span className="giris-etiket">Davet</span><h2>Davet kontrol edilemedi</h2><p>{invitation.message}</p></div><button type="button" className="giris-ana-dugme" onClick={() => { void retry(); }}>Tekrar dene</button></>;
+  if (invitation.status === 'checking') return <div className="giris-baslik" role="status" aria-live="polite"><h2>Davetin kontrol ediliyor…</h2><p>Bağlantının geçerli olup olmadığını denetliyoruz.</p></div>;
+  if (invitation.status === 'error') return <><div className="giris-baslik" role="alert"><h2>Davet kontrol edilemedi</h2><p>{invitation.message}</p></div><button type="button" className="giris-ana-dugme" onClick={() => { void retry(); }}>Tekrar dene</button></>;
   if (invitation.status !== 'valid') {
     const copy = closedInvitationCopy[invitation.status];
-    return <><div className="giris-baslik" role="alert"><span className="giris-etiket">Davet kapalı</span><h2>{copy.title}</h2><p>{copy.text}</p></div><button type="button" className="giris-ana-dugme" onClick={onDone}>Giriş ekranına git</button></>;
+    return <><div className="giris-baslik" role="alert"><h2>{copy.title}</h2><p>{copy.text}</p></div><button type="button" className="giris-ana-dugme" onClick={onDone}>Giriş ekranına git</button></>;
   }
   return <>
-    <div className="giris-baslik"><span className="giris-etiket">Tek seferlik davet</span><h2>Hesabını oluştur</h2><p>{roleNames[invitation.role] ?? roleName(invitation.role)} olarak davet edildin. Hesabın oluşunca bu bağlantı kapanır.</p></div>
+    <div className="giris-baslik"><h2>Hesabını oluştur</h2><p>{roleNames[invitation.role] ?? roleName(invitation.role)} olarak davet edildin. Hesabın oluşunca bu bağlantı kapanır.</p></div>
     <form className="giris-formu" onSubmit={(event) => { void submit(event); }}>
       <label htmlFor="davet-email">E-posta<input id="davet-email" type="email" value={invitation.email} autoComplete="username" readOnly /></label>
       <label htmlFor="davet-ad">Ad soyad<input id="davet-ad" value={displayName} onChange={(event) => setDisplayName(event.target.value)} autoComplete="name" maxLength={120} required /></label>
@@ -140,11 +136,11 @@ function InvitationView({ token, onDone }: { token: string; onDone: () => void }
       <ErrorMessage message={error} />
       <button type="submit" className="giris-ana-dugme" disabled={busy}>{busy ? 'Hesabın oluşturuluyor…' : 'Hesabımı oluştur'}</button>
     </form>
-    <div className="giris-alt"><span>Bağlantı yalnızca bir kez kullanılabilir.</span><button type="button" className="giris-metin-dugme" onClick={onDone}>Giriş ekranına git</button></div>
+    <div className="giris-alt"><button type="button" className="giris-metin-dugme" onClick={onDone}>Hesabım var, giriş yap</button></div>
   </>;
 }
 
 export default function GirisScreen(props: GirisProps) {
   const token = props.inviteToken ? inviteTokenFrom(props.inviteToken) : '';
-  return <main className="giris-kabugu"><AuthArt invitation={Boolean(token)} /><section className="giris-kart"><BrandMark />{token ? <InvitationView token={token} onDone={props.onDone} /> : <LoginView bootstrapAvailable={props.bootstrapAvailable} onDone={props.onDone} />}</section></main>;
+  return <main className="giris-kabugu"><Tanitim /><section className="giris-kart"><div className="giris-ic">{token ? <InvitationView token={token} onDone={props.onDone} /> : <LoginView bootstrapAvailable={props.bootstrapAvailable} onDone={props.onDone} />}</div></section></main>;
 }

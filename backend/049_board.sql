@@ -662,6 +662,7 @@ select
   wm.workspace_id::text as workspace_id,
   wm.user_id::text as id,
   au.display_name,
+  wm.role::text as role,
   coalesce(ex.accepting_work, false) as accepting_work,
   (
     select count(*)::int

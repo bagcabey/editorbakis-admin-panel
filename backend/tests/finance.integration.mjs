@@ -234,12 +234,12 @@ test('muhasebe: yönler, RLS, ters kayıt, dağıtım, taksit/hak ediş, yarış
     assert.equal((await GET_MOVEMENTS(request('/api/finance/movements?from=2026-12-01&to=2026-12-31', tokens.lead))).status, 200);
     // Görev ücreti hak edişi doğurur ve izler.
     const feeTask = randomUUID();
-    const payableOf = async () => (await client.query('select id::text, status, editor_id::text as editor, amount_kurus::int as amount, due_on::text as due, description from finance_payable where task_id = $1::uuid', [feeTask])).rows[0];
+    const payableOf = async () => (await client.query('select id::text, status, editor_id::text as editor, amount_kurus::int as amount, due_on::text as due, description, (select title from work where id = work_id) as work from finance_payable where task_id = $1::uuid', [feeTask])).rows[0];
     await client.query(`insert into editor_task (id, project_operation_id, title, assignee_id, status) values ($1::uuid, $2::uuid, 'Son okuma', $3::uuid, 'planned')`, [feeTask, operationId, ids.editor]);
     assert.equal(await payableOf(), undefined);
     await client.query("update editor_task set fee_kurus = 4000, due_on = '2027-01-10' where id = $1::uuid", [feeTask]);
     let fee = await payableOf();
-    assert.deepEqual([fee.status, fee.amount, fee.due, fee.description], ['planned', 4000, '2027-01-10', 'Zarar eden eser · Son okuma']);
+    assert.deepEqual([fee.status, fee.amount, fee.due, fee.description, fee.work], ['planned', 4000, '2027-01-10', 'Son okuma', 'Zarar eden eser']);
     await client.query('update editor_task set fee_kurus = 4500, assignee_id = $2::uuid where id = $1::uuid', [feeTask, ids.other]);
     fee = await payableOf();
     assert.deepEqual([fee.amount, fee.editor], [4500, ids.other]);

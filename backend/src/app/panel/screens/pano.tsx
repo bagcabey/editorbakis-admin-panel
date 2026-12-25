@@ -6,6 +6,7 @@ import { daysUntil, dueText, genreName } from '../format.js';
 import { Avatar, Badge, Cover, Dialog, Loadable, PageHead, useApi, usePanel } from '../ui.js';
 import type { BoardEditor, BoardResponse, BoardTask, BoardWork, TaskAction } from '../types.js';
 import { GorevVerDialog } from './gorev-ver.js';
+import './pano.css';
 
 type PanoScreenProps = { mode: 'board' | 'mine' };
 type BoardCard = { id: string; work: BoardWork; task?: BoardTask };
@@ -39,7 +40,7 @@ function WorkIdentity({ work, onOpen }: { work: BoardWork; onOpen?: () => void }
   return <div className="kust">
     <Cover id={work.id} title={work.title} />
     <div style={{ minWidth: 0 }}>
-      {onOpen ? <button type="button" className="ad" onClick={onOpen}>{work.title}</button> : <span className="ad" style={{ display: 'block' }}>{work.title}</span>}
+      {onOpen ? <button type="button" className="ad" onClick={onOpen}>{work.title}</button> : <span className="ad">{work.title}</span>}
       <p className="silik">{work.author}{work.genre ? `, ${genreName(work.genre)}` : ''}</p>
     </div>
   </div>;
@@ -75,14 +76,14 @@ function TeslimInceleDialog({ task, onClose, onDone }: { task: BoardTask; onClos
   };
 
   return <Dialog title="Teslimi incele" onClose={onClose}>
-    <form className="pg" onSubmit={(event) => { void submit(event); }}>
+    <form onSubmit={(event) => { void submit(event); }}><div className="pg">
       <WorkIdentity work={workFromTask(task)} />
       <div className="rzl"><Badge>{task.serviceName}</Badge>{task.dueOn ? <Badge>{dueText(task.dueOn)}</Badge> : null}</div>
       {task.note ? <p className="not"><b>Görev notu:</b> {task.note}</p> : null}
       <label>Geri gönderme notu<textarea value={returnNote} onChange={(event) => setReturnNote(event.target.value)}
         placeholder="Kabul etmiyorsan neyin düzeltilmesi gerektiğini yaz" /></label>
       {error ? <p className="uyari" role="alert">{error}</p> : null}
-      <div className="pa">
+      </div><div className="pa">
         <p>İncelemeyi seç: kabul et ya da düzeltme notuyla geri gönder.</p>
         <button type="button" className="dg" onClick={onClose} disabled={busy}>İptal</button>
         <button type="submit" name="action" value="return" className="dg" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Notla geri gönder'}</button>
@@ -122,8 +123,10 @@ export default function PanoScreen({ mode }: PanoScreenProps) {
   const canAssign = mode === 'board' && me.role === 'admin' && board.data?.canAssign === true;
   const taskCards = useMemo(() => (board.data?.tasks ?? []).filter((task) => ACTIVE_TASK_STATUSES.includes(task.status)).map(taskCard), [board.data?.tasks]);
   const unassignedCards = useMemo(() => (board.data?.unassigned ?? []).map((work): BoardCard => ({ id: `work-${work.id}`, work })), [board.data?.unassigned]);
-  const editors = useMemo(() => [...(board.data?.editors ?? [])].sort((left, right) =>
-    left.displayName.localeCompare(right.displayName, 'tr', { sensitivity: 'base' })), [board.data?.editors]);
+  const editors = useMemo(() => (board.data?.editors ?? [])
+    // Yönetici ve baş editör ancak elinde iş varsa sütun kaplar; görev penceresinden yine seçilebilirler.
+    .filter((editor) => editor.role === 'editor' || taskCards.some((card) => card.task?.editorId === editor.id))
+    .sort((left, right) => left.displayName.localeCompare(right.displayName, 'tr', { sensitivity: 'base' })), [board.data?.editors, taskCards]);
 
   const openAssignment = (card: BoardCard, editorId?: string) => {
     const next: AssignmentState = { work: card.work };

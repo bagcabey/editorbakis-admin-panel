@@ -277,7 +277,7 @@ export async function PATCH(request: Request, context: Context) {
           await client.query(
             `update public.work_stage
                 set status = $1,
-                    completed_on = case when $1 = 'done' then (now() at time zone 'Europe/Istanbul')::date else null end,
+                    completed_on = case when $1 = 'done' then coalesce(completed_on, (now() at time zone 'Europe/Istanbul')::date) else null end,
                     updated_at = now()
               where work_id = $2::uuid and code = $3`,
             [stage.status, workId, stage.code],

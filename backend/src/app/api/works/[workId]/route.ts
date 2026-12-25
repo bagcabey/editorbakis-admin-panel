@@ -315,7 +315,7 @@ export async function GET(request: Request, context: Context) {
               p.committed_due as "committedDue", p.primary_editor_id::text as "primaryEditorId",
               au.display_name as "primaryEditorName"
          from work w join project p on p.work_id = w.id and p.workspace_id = w.workspace_id
-         left join app_user au on au.id = p.primary_editor_id
+         left join eb_security.member_directory au on au.id = p.primary_editor_id
         where w.id = $1::uuid and w.workspace_id = $2::uuid`,
       [workId, workspaceId],
     );

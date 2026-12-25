@@ -35,7 +35,7 @@ function selectHomework(): string {
                  ha.due_at as "dueAt",
                  ha.status,
                  (select count(*)::int from homework_submission hs where hs.homework_assignment_id = ha.id) as "submissionCount",
-                 (select hs.status from homework_submission hs where hs.homework_assignment_id = ha.id order by hs.attempt_number desc, hs.created_at desc limit 1) as "latestSubmissionStatus",
+                 (select hs.status from homework_submission hs where hs.homework_assignment_id = ha.id order by hs.attempt_number desc, hs.submitted_at desc limit 1) as "latestSubmissionStatus",
                  exists (select 1 from homework_submission hs join feedback_entry fe on fe.homework_submission_id = hs.id where hs.homework_assignment_id = ha.id and fe.visibility = 'student_visible') as "feedbackReady",
                  ha.version::text as version,
                  ha.created_at as "createdAt",
@@ -131,7 +131,7 @@ export async function POST(request: Request, context: Context) {
       if (!student.rows[0]) throw new ApiError('STUDENT_NOT_FOUND', 404);
       if (idempotency) await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [idempotency]);
       const replay = await client.query<{ resource_id: string | null }>(
-        `select eb_audit.find_replay_resource($1::uuid, $2::uuid, $3, 'homework.created')::text as resource_id`,
+        `select eb_audit.find_replay_resource($1::uuid, $2::uuid, $3, 'workshop.homework.created')::text as resource_id`,
         [workspaceId, auth.userId, correlation],
       );
       const replayId = replay.rows[0]?.resource_id;

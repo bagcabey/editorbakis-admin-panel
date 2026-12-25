@@ -69,7 +69,7 @@ export async function GET(request: Request, context: Context) {
     );
     if (!assignment.rows[0]) throw new ApiError('HOMEWORK_NOT_FOUND', 404);
     const result = await query<SubmissionRow>(
-      `${submissionSelect.replace('where hs.id = $1::uuid and ha.id = $2::uuid and wp.cohort_id = $3::uuid', 'where ha.id = $1::uuid and wp.cohort_id = $2::uuid')} order by hs.attempt_number desc, hs.created_at desc`,
+      `${submissionSelect.replace('where hs.id = $1::uuid and ha.id = $2::uuid and wp.cohort_id = $3::uuid', 'where ha.id = $1::uuid and wp.cohort_id = $2::uuid')} order by hs.attempt_number desc, hs.submitted_at desc`,
       [assignmentId, cohortId],
     );
     return Response.json({ submissions: result.rows.map((row) => project(row, readsWorkshopDetail(access))) });

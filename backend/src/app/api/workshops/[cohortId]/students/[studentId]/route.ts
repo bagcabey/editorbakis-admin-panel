@@ -42,9 +42,22 @@ export async function PATCH(request: Request, context: Context) {
       if (owner.rows[0].owner_id !== auth.userId) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
       assertWorkshopNotArchived(owner.rows[0].status);
       const displayName = typeof body.displayName === 'string' && body.displayName.trim() ? encryptText(body.displayName.trim()) : null;
-      const updated = await client.query(`update student_record set display_name_ciphertext = coalesce($1, display_name_ciphertext), guardian_ref = case when $2::boolean then $3 else guardian_ref end, status = coalesce($4, status) where id = $5::uuid and cohort_id = $6::uuid and xmin::text = $7 returning id::text, opaque_ref, status, xmin::text as version`, [displayName, body.guardianRef !== undefined, body.guardianRef === null ? null : typeof body.guardianRef === 'string' ? body.guardianRef.trim() : null, typeof body.status === 'string' ? body.status : null, studentId, cohortId, version]);
+      // Veli bilgisi temel tablodan okunamaz; bu yüzden yalnız gönderilen sütunlar yazılır.
+      const values: unknown[] = [studentId, cohortId, version];
+      const assignments: string[] = [];
+      const changedFields: string[] = [];
+      const assign = (column: string, field: string, value: unknown) => {
+        values.push(value);
+        assignments.push(`${column} = $${values.length}`);
+        changedFields.push(field);
+      };
+      if (displayName) assign('display_name_ciphertext', 'displayName', displayName);
+      if (body.guardianRef !== undefined) assign('guardian_ref', 'guardianRef', typeof body.guardianRef === 'string' ? body.guardianRef.trim() || null : null);
+      if (typeof body.status === 'string') assign('status', 'status', body.status);
+      if (assignments.length === 0) throw new ApiError('NO_CHANGES', 400);
+      const updated = await client.query(`update student_record set ${assignments.join(', ')} where id = $1::uuid and cohort_id = $2::uuid and xmin::text = $3 returning id::text, opaque_ref, status, xmin::text as version`, values);
       if (updated.rowCount !== 1) throw new ApiError('VERSION_CONFLICT', 409);
-      await client.query(`select eb_audit.append_event($1::uuid, $2::uuid, 'student.updated', 'student_record', $3::uuid, true, 'WORKSHOP_OWNER', $4::text[], $5)`, [workspaceId, auth.userId, studentId, ['displayName', 'guardianRef', 'status'], requestId(request)]);
+      await client.query(`select eb_audit.append_event($1::uuid, $2::uuid, 'student.updated', 'student_record', $3::uuid, true, 'WORKSHOP_OWNER', $4::text[], $5)`, [workspaceId, auth.userId, studentId, changedFields, requestId(request)]);
       return updated.rows[0];
     });
     return Response.json({ student: result });

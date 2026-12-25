@@ -14,7 +14,7 @@ tamamlamak.
   ve Belgelerim, Eserler/İşlerim, Mesajlar kusur ailelerini yakaladı.
 - Belgeler satırı grid düzenine, koyu tablo başlığı ve form kontrolü tokenlarına, kapalı details
   görünürlük filtresine ve katalog/üye metriklerinin kök layout kurallarına bağlandı.
-- Final `npm run qa:visual:db`: `reports/visual/20261224-034815.396Z/` — 534 PASS / 0 FAIL.
+- Final `npm run qa:visual`: `reports/visual/20261224-034815.396Z/` — 534 PASS / 0 FAIL.
 - Kabul komutları son koşuda: `npm test` 210 testte 188 PASS / 0 FAIL / 22 SKIPPED,
   `npm run test:db` 210 testte 206 PASS / 0 FAIL / 4 SKIPPED, `npm run typecheck` ve
   `npm run next:build` çıkış kodu 0.
@@ -32,11 +32,11 @@ tamamlamak.
   API sınırları ve `/api/auth/me` `401 + authenticated:false` geçti; canlı deployment CSP
   başlığı taşımadığı için CSP/frame-ancestors bağımlı güvenlik kontrolleri geçmedi. Token veya
   canlı URL rapora yazılmadı; bu nedenle canlı smoke `UNVERIFIED` kaldı.
-- `npm run qa:visual:db`: TESTED — taze geçici PostgreSQL + 001–046 göçleri + örnek veri + `next start`; 1 CEO, 1 baş editör ve 2 editör gerçek giriş yaptı. 23/22 aktif route, üç genişlik ve iki temada 534/534 PASS, 0 taşma/console/network/focus/loading bulgusu ve 534 PNG üretildi. Final rapor: `reports/visual/20261223-234053.292Z/` (gitignore).
-- Brif G dedektör baseline: TESTED — güçlendirilmiş `qa:visual:db` eski UI üzerinde 534 senaryonun 24’ünü PASS, 510’unu FAIL verdi. İlk koşu; kırpılma, ham ISO tarih, çevrilmemiş durum/hizmet kodu, WCAG AA kontrast ve başlıkta kimlik bulgularını rapora yazdı. Rapor: `reports/visual/20261224-000647.328Z/` (gitignore).
+- `npm run qa:visual`: TESTED — taze geçici PostgreSQL + 001–046 göçleri + örnek veri + `next start`; 1 CEO, 1 baş editör ve 2 editör gerçek giriş yaptı. 23/22 aktif route, üç genişlik ve iki temada 534/534 PASS, 0 taşma/console/network/focus/loading bulgusu ve 534 PNG üretildi. Final rapor: `reports/visual/20261223-234053.292Z/` (gitignore).
+- Brif G dedektör baseline: TESTED — güçlendirilmiş `qa:visual` eski UI üzerinde 534 senaryonun 24’ünü PASS, 510’unu FAIL verdi. İlk koşu; kırpılma, ham ISO tarih, çevrilmemiş durum/hizmet kodu, WCAG AA kontrast ve başlıkta kimlik bulgularını rapora yazdı. Rapor: `reports/visual/20261224-000647.328Z/` (gitignore).
 - Brif G final: TESTED — dedektör; overflow clipping, ham ISO, kaynak enum sözlüğü, WCAG AA (4.5/3), dikey harf akışı ve başlık kimliği kontrolleriyle 534/534 PASS, 0 FAIL verdi. Ortak `tr-TR`/`Europe/Istanbul` tarih ve enum etiket katmanı, 390/820 responsive düzenleri ve koyu tema kontrast tokenları doğrulandı. Final rapor: `reports/visual/20261224-012546.942Z/` (gitignore).
 - Brif G kabul testleri: `npm test` TESTED — 210 test, 188 geçti, 0 başarısız, 22 `SKIPPED/UNVERIFIED`; `cd backend && npm run test:db` TESTED — geçici yerel PostgreSQL üzerinde 210 test, 206 geçti, 0 başarısız, 4 `SKIPPED/UNVERIFIED`; `npm run typecheck` ve `npm run next:build` TESTED — çıkış kodu 0.
-- `npm run qa:visual`: IMPLEMENTED — harici DB yoksa bilinçli `SKIPPED/UNVERIFIED` davranışı korunuyor; gerçek yerel kanıt için `qa:visual:db` kullanılmalı.
+- `npm run qa:visual`: IMPLEMENTED — harici DB yoksa bilinçli `SKIPPED/UNVERIFIED` davranışı korunuyor; gerçek yerel kanıt için `qa:visual` kullanılmalı.
 - EB-005 legacy temizliği: TESTED — aktif route import grafiği kontratı geçti; `Shell`, `Home`, `LegacyHome`, `Works`, `Calendar` ve `Workshops` kaldırıldı.
 - EB-005 tema seçicisi: TESTED — cihaz-başına `system/light/dark`, erken SSR tema script'i, açık/koyu token sözleşmesi ve kontrast kontrolleri geçti; backend/migration değişmedi.
 
@@ -76,7 +76,7 @@ tamamlamak.
 - Canlı browser screenshot: TESTED local — Playwright, taze DB seed’i ve `next start` ile 534/534 PASS; production deploy browser kanıtı ayrı kapsamda UNVERIFIED.
 - Tek kullanımlık davetle hesap açma: TESTED local — canlı veritabanı 046'da ve yönetici girişi canlıda doğrulandı; davet ekranı bu dal yayınlanınca canlıda kendi kutumuzla doğrulanacak.
 - Kimliksiz smoke: IMPLEMENTED; canlı deploy güvenlik başlıkları hâlâ ayrı doğrulama kapısı.
-- Yerel görsel QA runner'ı: TESTED; `qa:visual:db` ile gerçek screenshot koşusu tamamlandı.
+- Yerel görsel QA runner'ı: TESTED; `qa:visual` ile gerçek screenshot koşusu tamamlandı.
 
 ## Açık sıra
 

@@ -4,6 +4,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { api, errorText } from '../api.js';
 import { dayText, genreName, parseMoney, todayIso } from '../format.js';
 import { Avatar, Dialog, Empty, Loadable, useApi } from '../ui.js';
+import './gorev-ver.css';
 import type { BoardTask, BoardWork, Expertise, ExpertiseResponse, InterestLevel } from '../types.js';
 
 type GorevVerDialogProps = {
@@ -93,7 +94,8 @@ export function GorevVerDialog({ work, task, editorId, serviceCode, onClose, onD
 
   return <Dialog title={task ? 'Görevi değiştir' : 'Görev ver'} wide={false} onClose={onClose}>
     <Loadable loading={expertise.loading} error={expertise.error} onRetry={expertise.reload} />
-    {expertise.data ? <form className="pg" onSubmit={(event) => { void submit(event); }}>
+    {expertise.data ? <form onSubmit={(event) => { void submit(event); }}>
+      <div className="pg">
       <fieldset>
         <legend>1. Hangi hizmet?</legend>
         <select aria-label="Hangi hizmet" value={selectedService} disabled={Boolean(task)} onChange={(event) => setSelectedService(event.target.value)}>
@@ -105,7 +107,7 @@ export function GorevVerDialog({ work, task, editorId, serviceCode, onClose, onD
 
       <fieldset>
         <legend>2. Kime?</legend>
-        {editors.length ? <div className="kay" aria-label="Editör seçimi">
+        {editors.length ? <div className="gorev-adaylar" role="group" aria-label="Editör seçimi">
           {editors.map((editor) => {
             const serviceInterest = interestOf(editor.services, selectedService || null);
             const genreInterest = interestOf(editor.genres, work.genre);
@@ -118,7 +120,7 @@ export function GorevVerDialog({ work, task, editorId, serviceCode, onClose, onD
                 <span style={{ minWidth: 0, display: 'grid', gap: 5 }}>
                   <strong>{editor.displayName}</strong>
                   <span className="silik">Elinde {editor.openTaskCount} iş, {editor.acceptingWork ? 'iş alıyor' : 'şu an iş almıyor'}</span>
-                  <span><b>Hizmet:</b> {serviceInterest}, <b>{genreName(work.genre)}:</b> {genreInterest}</span>
+                  <span>{selectedService ? <><b>Hizmet:</b> {serviceInterest}, </> : null}<b>{genreName(work.genre)}:</b> {genreInterest}</span>
                   {editor.workingOn ? <span className="silik">Şu an: {editor.workingOn}</span> : null}
                 </span>
               </label>
@@ -148,9 +150,9 @@ export function GorevVerDialog({ work, task, editorId, serviceCode, onClose, onD
         <button type="button" className="dg" onClick={() => setCancelConfirm(false)} disabled={busy}>Vazgeç</button>
         <button type="button" className="dg tehlike" onClick={() => { void cancelTask(); }} disabled={busy}>{busy ? 'İptal ediliyor…' : 'Görevi iptal et'}</button>
       </div></div> : null}
+      </div>
       <div className="pa">
         <p>{selectedEditor && dueOn ? `${work.title} için görev hazır.` : 'Bilgileri tamamla.'}</p>
-        <button type="button" className="dg" onClick={onClose} disabled={busy}>Kapat</button>
         {task && !cancelConfirm ? <button type="button" className="dg tehlike" onClick={() => setCancelConfirm(true)} disabled={busy}>Görevi iptal et</button> : null}
         <button type="submit" className="dg ana" disabled={busy || !editors.length || cancelConfirm}>{busy ? 'Kaydediliyor…' : task ? 'Değişikliği kaydet' : 'Görevi ver'}</button>
       </div>

@@ -52,15 +52,15 @@ test('public smoke URL doğrulaması HTTPS zorunluluğunu ve URL gizliliğini ko
 
 test('yerel görsel QA kapısı production server, Playwright ve üç viewport sözleşmesini taşımalı', async () => {
   const packageJson = JSON.parse(await readFile(join(backendDirectory, 'package.json'), 'utf8'));
-  const visual = await readFile(join(backendDirectory, 'scripts', 'qa-visual.mjs'), 'utf8');
-  assert.equal(packageJson.scripts?.['qa:visual'], 'node scripts/qa-visual.mjs');
+  const visual = await readFile(join(backendDirectory, 'scripts', 'qa-visual-db.mjs'), 'utf8');
+  assert.equal(packageJson.scripts?.['qa:visual'], 'node scripts/qa-visual-db.mjs');
   assert.match(packageJson.devDependencies?.playwright ?? '', /1\.56\.1/u);
   assert.match(visual, /next:build/u);
   assert.match(visual, /'start',\s*'-p'/u);
   assert.match(visual, /chromium\.launch/u);
   assert.match(visual, /page\.screenshot/u);
   for (const width of [1440, 820, 390]) assert.match(visual, new RegExp(String(width), 'u'));
-  for (const marker of ['scrollWidth', 'focusedHidden', 'console-error', 'HTTP_', 'blankButtons', 'SKIPPED/UNVERIFIED']) {
+  for (const marker of ['scrollWidth', 'focusedHidden', 'consoleErrors', 'badResponses', 'recordIds']) {
     assert.match(visual, new RegExp(marker.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'), 'u'));
   }
 });

@@ -46,8 +46,8 @@ export const approvalSelect = `
     join project_service ps on ps.id = de.project_service_id
     join project p on p.id = ps.project_id
     join work w on w.id = p.work_id and w.workspace_id = p.workspace_id
-    join app_user requester on requester.id = da.requested_by
-    left join app_user reviewer on reviewer.id = da.reviewed_by`;
+    join eb_security.member_directory requester on requester.id = da.requested_by
+    left join eb_security.member_directory reviewer on reviewer.id = da.reviewed_by`;
 
 export function approvalProjection(row: ApprovalRow): Record<string, unknown> {
   return {

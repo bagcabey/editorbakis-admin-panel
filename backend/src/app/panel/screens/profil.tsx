@@ -183,7 +183,7 @@ function TaskList({ board, editorId, onOpen }: { board: BoardResponse; editorId:
 
 function ProfileTexts({ editor }: { editor: Expertise }) {
   return <dl className="profil-summary-texts">
-    <dt>Kendini tanıt</dt><dd>{editor.intro || 'Belirtilmemiş.'}</dd>
+    <dt>Kendi anlatımı</dt><dd>{editor.intro || 'Belirtilmemiş.'}</dd>
     <dt>Şu an ne üzerine çalışıyor?</dt><dd>{editor.workingOn || 'Belirtilmemiş.'}</dd>
     <dt>Nelere açık?</dt><dd>{editor.openTo || 'Belirtilmemiş.'}</dd>
     <dt>Yeni iş durumu</dt><dd>{editor.acceptingWork ? 'Yeni iş alıyor.' : 'Şu an yeni iş almıyor.'}{editor.capacityNote ? ` ${editor.capacityNote}` : ''}</dd>
@@ -432,7 +432,7 @@ export default function ProfilScreen() {
         </section>
 
         {saveError ? <p className="uyari profil-save-error" role="alert">{saveError}</p> : null}
-        <div className="profil-save-bar">
+        <div className={`profil-save-bar${dirty ? ' bekliyor' : ''}`}>
           <p>{dirty ? 'Değişikliklerini kaydetmeden çıkma.' : 'Profilin güncel.'}</p>
           <button type="submit" className="dg ana" disabled={!dirty || saving} aria-busy={saving}>{saving ? 'Kaydediliyor…' : 'Profili kaydet'}</button>
         </div>
@@ -443,7 +443,7 @@ export default function ProfilScreen() {
               {baseAvatarUrl ? <img className="profil-avatar" src={baseAvatarUrl} alt={`${editor.displayName} fotoğrafı`} /> : <Avatar id={editor.editorId} name={editor.displayName} />}
               <div>
                 <h2>{editor.displayName}</h2>
-                <p>{editor.headline || 'Kısa başlık belirtilmemiş.'}</p>
+                {editor.headline && editor.headline !== roleName(editor.role) ? <p>{editor.headline}</p> : null}
                 <span className="rz">{roleName(editor.role)}</span>
               </div>
             </div>

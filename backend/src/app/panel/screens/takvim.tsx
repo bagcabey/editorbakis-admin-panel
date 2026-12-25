@@ -94,13 +94,15 @@ function CalendarItemView({ item, onEvent, onTask }: { item: CalendarItem; onEve
     return <button type="button" className="tk-item tk-task" onClick={() => onTask(item.task)}>
       <span className="tk-item-label">Görev teslimi</span>
       <strong>{item.task.workTitle}</strong>
-      <span>{item.task.serviceName} · {item.task.editorName}</span>
+      <span>{item.task.serviceName}</span>
+      <span>{item.task.editorName}</span>
     </button>;
   }
   return <button type="button" className={`tk-item tk-${eventTone(item.event)}`} onClick={() => onEvent(item.event)}>
     <span className="tk-item-label">{eventLabel(item.event)}</span>
-    <strong>{item.event.title}</strong>
-    <span>{localTime(item.event.startsAt)} · {item.event.ownerName ?? 'Ekip takvimi'}</span>
+    {eventLabel(item.event).toLocaleLowerCase('tr').startsWith(item.event.title.toLocaleLowerCase('tr')) ? null : <strong>{item.event.title}</strong>}
+    <span>{localTime(item.event.startsAt)}</span>
+    <span>{item.event.ownerName ?? 'Ekip takvimi'}</span>
   </button>;
 }
 
@@ -164,10 +166,12 @@ function EditEventDialog({ event, onClose, onSaved, onConflict }: { event: Calen
     onSaved(); onClose();
   };
   const save = async (value: { title: string; eventKind: CalendarEvent['eventKind']; day: string; startsAt: string; endsAt: string; description: string }) => {
-    await guard(() => api(`/api/calendar/${encodeURIComponent(event.id)}`, 'PATCH', { version: event.version, title: value.title, description: value.description || null, startsAt: isoAt(value.day, value.startsAt), endsAt: isoAt(value.day, value.endsAt) }));
+    await guard(() => api(`/api/calendar/${encodeURIComponent(event.id)}`, 'PATCH', { version: event.version, title: value.title, description: value.description || null, startsAt: isoAt(value.day, value.startsAt), endsAt: isoAt(value.day, value.endsAt) }));
+
   };
   const cancel = async () => {
-    await guard(() => api(`/api/calendar/${encodeURIComponent(event.id)}?version=${encodeURIComponent(String(event.version))}`, 'DELETE'));
+    await guard(() => api(`/api/calendar/${encodeURIComponent(event.id)}?version=${encodeURIComponent(String(event.version))}`, 'DELETE'));
+
   };
   return <Dialog title={`${eventLabel(event)} ayrıntısı`} onClose={onClose}><EventForm submitLabel="Değişiklikleri kaydet" initial={{ title: event.title, eventKind: event.eventKind, day: localDay(event.startsAt), startsAt: localTime(event.startsAt), endsAt: localTime(event.endsAt), description: event.description ?? '' }} onSubmit={save} onCancel={cancel} /></Dialog>;
 }
@@ -221,14 +225,14 @@ export default function TakvimScreen() {
     {board.error ? <div className="uyari tk-board-warning" role="alert"><p>Görev teslim günleri yüklenemedi. Yeniden dene.</p><button type="button" className="dg" onClick={() => board.reload()}>Yeniden dene</button></div> : null}
     <div className="tk-legend" aria-label="Takvim türleri"><span className="tk-legend-item tk-legend-event">Etkinlik</span><span className="tk-legend-item tk-legend-workshop">Atölye oturumu</span><span className="tk-legend-item tk-legend-task">Görev teslimi</span></div>
     <section className="tk-calendar" aria-label={`${monthName} takvimi`}>
-      <div className="tk-grid" role="grid">
-        {['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'].map((name) => <b key={name} className="tk-weekday" role="columnheader">{name}</b>)}
+      <div className="tk-grid">
+        {['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'].map((name) => <b key={name} className="tk-weekday">{name}</b>)}
         {days.map((day) => {
           const key = dateKey(day);
           const inMonth = key.slice(0, 7) === monthKey(month);
           const dayItems = itemList(key);
-          return <div key={key} className={`tk-day ${inMonth ? '' : 'tk-day-other'} ${key === todayIso() ? 'tk-day-today' : ''}`} role="gridcell">
-            <div className="tk-day-head"><span>{day.getUTCDate()}{key === todayIso() ? ' · Bugün' : ''}</span>{canCreate && inMonth ? <button type="button" aria-label={`${dayText(key)} gününe etkinlik ekle`} onClick={() => setNewDay(key)}>+</button> : null}</div>
+          return <div key={key} className={`tk-day ${inMonth ? '' : 'tk-day-other'} ${key === todayIso() ? 'tk-day-today' : ''}`}>
+            <div className="tk-day-head"><span>{day.getUTCDate()}{key === todayIso() ? <span className="tk-today-word"> bugün</span> : null}</span>{canCreate && inMonth ? <button type="button" aria-label={`${dayText(key)} gününe etkinlik ekle`} onClick={() => setNewDay(key)}>+</button> : null}</div>
             {dayItems.map((item) => <CalendarItemView key={item.kind === 'task' ? `task-${item.task.id}` : `event-${item.event.id}`} item={item} onEvent={setSelectedEvent} onTask={(task) => go('eser', task.workId)} />)}
           </div>;
         })}
@@ -236,7 +240,7 @@ export default function TakvimScreen() {
       <div className="tk-agenda" aria-label={`${monthName} gündemi`}>
         {agendaDays.length ? agendaDays.map((day) => {
           const key = dateKey(day);
-          return <section className="tk-agenda-day" key={key}><h2>{dayText(key, true)}{key === todayIso() ? ' · Bugün' : ''}</h2>{itemList(key).map((item) => <CalendarItemView key={item.kind === 'task' ? `task-${item.task.id}` : `event-${item.event.id}`} item={item} onEvent={setSelectedEvent} onTask={(task) => go('eser', task.workId)} />)}</section>;
+          return <section className="tk-agenda-day" key={key}><h2>{dayText(key, true)}{key === todayIso() ? ', bugün' : ''}</h2>{itemList(key).map((item) => <CalendarItemView key={item.kind === 'task' ? `task-${item.task.id}` : `event-${item.event.id}`} item={item} onEvent={setSelectedEvent} onTask={(task) => go('eser', task.workId)} />)}</section>;
         }) : <Empty>Bu ay için kayıt yok.</Empty>}
       </div>
     </section>

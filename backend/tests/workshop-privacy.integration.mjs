@@ -33,7 +33,12 @@ test('workshop route contract keeps student-sensitive fields owner-only', async 
   assert.match(detail, /if \(!access \|\| !readsWorkshopDetail\(access\)\)/);
   assert.match(detail, /projection: 'team_summary'/);
   const nonOwnerProjection = detail.split('if (!access || !readsWorkshopDetail(access))')[1]?.split('const [sessions')[0] ?? '';
-  assert.doesNotMatch(nonOwnerProjection, /title|ageBand|ownerName/);
+  assert.notEqual(nonOwnerProjection, '');
+  assert.match(detail, /const safe = await query\(`[^`]*from eb_security\.workshop_directory/);
+  assert.doesNotMatch(nonOwnerProjection, /from cohort\b|student|guardian|display_name|attendance|homework/i);
+  const directoryMigration = await readFile(join(backendDirectory, '054_member_directory.sql'), 'utf8');
+  assert.match(directoryMigration, /case when c\.capacity = 1 then 'Birebir atölye' else c\.title end as "safeLabel"/);
+  assert.match(directoryMigration, /case when c\.capacity = 1 then null else c\.age_band end/);
   assert.match(detail, /wp\.xmin::text as version/);
   assert.match(plan, /owner_id::text from cohort/);
   assert.match(plan, /if \(!access \|\| !readsWorkshopDetail\(access\)\)/);
@@ -63,7 +68,7 @@ test('workshop route contract keeps student-sensitive fields owner-only', async 
   assert.match(studentDetail, /from eb_security\.student_owner_detail where id = \$1::uuid and cohort_id = \$2::uuid/);
   assert.match(studentDetail, /if \(visibleCohort\.rows\[0\]\) throw new ApiError\('WORKSHOP_OWNER_REQUIRED', 403\)/);
   assert.match(planDetail, /current\.rows\[0\]\.owner_id !== auth\.userId\) throw new ApiError\('WORKSHOP_OWNER_REQUIRED', 403\)/);
-  assert.match(sessions, /Atölye oturumu · Hafta/);
+  assert.match(sessions, /`Atölye, \$\{weekNumber\}\. hafta`/);
   assert.doesNotMatch(sessions, /\$\{cohort\.title\}/);
   assert.match(sessionDetail, /projection: 'team_summary'/);
   assert.doesNotMatch(sessionDetail, /safeLabel: row\.title/);

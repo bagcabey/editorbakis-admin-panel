@@ -35,6 +35,8 @@ export async function PATCH(request: Request, context: Context) {
       if (!current.rows[0]) throw new Error('WORKSHOP_OWNER_REQUIRED');
       const row = current.rows[0];
       assertWorkshopNotArchived(row.cohortStatus);
+      // Önce sürüm: eski kopyayla gelen istek geçiş hatası değil çakışma almalı.
+      if (Number(row.version) !== version) throw new Error('VERSION_CONFLICT');
       const effectiveStartsAt = startsAt ?? row.startsAt;
       const effectiveEndsAt = endsAt ?? row.endsAt;
       const effectiveTimezone = timezone ?? row.timezone;

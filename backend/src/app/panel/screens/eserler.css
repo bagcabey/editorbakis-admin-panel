@@ -20,7 +20,7 @@
 .eserler-tanit{align-items:flex-start}
 .eserler-tanit>div{min-width:0}
 .eserler-tanit h1{overflow-wrap:anywhere}
-.eserler-meta{margin-top:16px}
+.eserler-meta{grid-template-columns:max-content 1fr;margin-top:16px}
 .eserler-dosya{margin-top:16px}
 .eserler-bolum-bas{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .eserler-aktif-gorevler{display:grid;gap:12px;margin-top:14px}
@@ -36,7 +36,7 @@
 .eserler-yol li{min-width:0;display:grid;gap:10px}
 .eserler-yol li strong{overflow-wrap:anywhere}
 .eserler-yol li span{overflow-wrap:anywhere}
-.eserler-yol select{min-height:44px;padding:7px 10px;background:var(--kagit)}
+.eserler-yol select{min-height:44px;padding:7px 10px;background:var(--kagit);color:var(--murekkep);width:100%}
 .eserler-kaydet{display:flex;justify-content:flex-end;margin-top:14px}
 .eserler-mesajlar{min-width:0}
 .eserler-mesaj-izin{margin-top:14px}
@@ -55,3 +55,5 @@
   .eserler-kaydet .dg{width:100%}
   .eserler-mesaj-list{max-height:420px}
 }
+.eserler-mesaj-list li.eserler-mesaj-bos{background:none;padding:0;color:var(--kursun)}
+.eserler-arsiv-not{flex-basis:100%;margin:0}

@@ -84,27 +84,24 @@ function optionalTextField(value: unknown, field: 'location' | 'description', ma
 }
 
 async function loadCohortSummary(client: { query: Function }, cohortId: string, workspaceId: string, userId: string) {
-  const result = await client.query(`select c.id::text, c.title, c.age_band as "ageBand", c.capacity, to_char(c.starts_on, 'YYYY-MM-DD') as "startsOn", case when c.ends_on is null then null else to_char(c.ends_on, 'YYYY-MM-DD') end as "endsOn", c.timezone, c.status, c.version, c.owner_id::text as "ownerId", au.display_name as "ownerName", count(distinct ws.id) filter (where ws.status <> 'cancelled')::int as "sessionCount", case when c.owner_id = $3::uuid then count(distinct sr.id) filter (where sr.status <> 'withdrawn')::int else null end as "studentCount", c.owner_id = $3::uuid as "canManage" from cohort c join app_user au on au.id = c.owner_id left join eb_security.student_workshop_safe sr on sr.cohort_id = c.id left join workshop_session ws on ws.cohort_id = c.id where c.id = $1::uuid and c.workspace_id = $2::uuid group by c.id, au.display_name`, [cohortId, workspaceId, userId]);
+  const result = await client.query(`select c.id::text, c.title, c.age_band as "ageBand", c.capacity, to_char(c.starts_on, 'YYYY-MM-DD') as "startsOn", case when c.ends_on is null then null else to_char(c.ends_on, 'YYYY-MM-DD') end as "endsOn", c.timezone, c.status, c.version, c.owner_id::text as "ownerId", au.display_name as "ownerName", count(distinct ws.id) filter (where ws.status <> 'cancelled')::int as "sessionCount", case when c.owner_id = $3::uuid then count(distinct sr.id) filter (where sr.status <> 'withdrawn')::int else null end as "studentCount", c.owner_id = $3::uuid as "canManage" from cohort c join eb_security.member_directory au on au.id = c.owner_id left join eb_security.student_workshop_safe sr on sr.cohort_id = c.id left join workshop_session ws on ws.cohort_id = c.id where c.id = $1::uuid and c.workspace_id = $2::uuid group by c.id, au.display_name`, [cohortId, workspaceId, userId]);
   return result.rows[0] ?? null;
 }
 
 export async function GET(request: Request) {
   return withAuthenticatedRequest(request, async (context, workspaceId) => {
   await requirePermission(context, workspaceId, 'workshop.read.summary');
-  const result = await query(`select c.id::text, c.title as "safeLabel", c.age_band as "programClass", c.capacity, to_char(c.starts_on, 'YYYY-MM-DD') as "startsOn", case when c.ends_on is null then null else to_char(c.ends_on, 'YYYY-MM-DD') end as "endsOn", c.timezone, c.status, c.location, c.description, c.version, c.owner_id::text as "ownerId", au.display_name as "ownerName", coalesce(jsonb_agg(distinct jsonb_build_object('code', sci.code, 'name', coalesce(cs.catalog_snapshot->>'name', sci.canonical_name))) filter (where cs.catalog_item_id is not null and cs.status = 'active'), '[]'::jsonb) as services, count(distinct ws.id) filter (where ws.status <> 'cancelled')::int as "sessionCount", case when c.owner_id = $2::uuid or eb_security.has_workspace_role($1::uuid, $2::uuid, array['admin', 'lead_editor']::workspace_role[]) then count(distinct sr.id) filter (where sr.status <> 'withdrawn')::int else null end as "studentCount", c.owner_id = $2::uuid as "canManage", (c.owner_id = $2::uuid or eb_security.has_workspace_role($1::uuid, $2::uuid, array['admin', 'lead_editor']::workspace_role[])) as "canView" from cohort c join app_user au on au.id = c.owner_id left join cohort_service cs on cs.cohort_id = c.id left join service_catalog_item sci on sci.id = cs.catalog_item_id left join eb_security.student_workshop_safe sr on sr.cohort_id = c.id left join workshop_session ws on ws.cohort_id = c.id where c.workspace_id = $1::uuid group by c.id, au.display_name order by c.starts_on desc`, [workspaceId, context.userId]);
-    return Response.json({ workshops: result.rows.map((workshop) => workshop.canView
-      ? { ...workshop, projection: 'owner_detail' }
-      : {
-          id: workshop.id,
-          capacity: workshop.capacity,
-          startsOn: workshop.startsOn,
-          endsOn: workshop.endsOn,
-          timezone: workshop.timezone,
-          status: workshop.status,
-          services: workshop.services,
-          sessionCount: workshop.sessionCount,
-          projection: 'team_summary',
-        }) });
+  const result = await query(`select c.id::text, c.title as "safeLabel", c.age_band as "programClass", c.capacity, to_char(c.starts_on, 'YYYY-MM-DD') as "startsOn", case when c.ends_on is null then null else to_char(c.ends_on, 'YYYY-MM-DD') end as "endsOn", c.timezone, c.status, c.location, c.description, c.version, c.owner_id::text as "ownerId", au.display_name as "ownerName", coalesce(jsonb_agg(distinct jsonb_build_object('code', sci.code, 'name', coalesce(cs.catalog_snapshot->>'name', sci.canonical_name))) filter (where cs.catalog_item_id is not null and cs.status = 'active'), '[]'::jsonb) as services, count(distinct ws.id) filter (where ws.status <> 'cancelled')::int as "sessionCount", case when c.owner_id = $2::uuid or eb_security.has_workspace_role($1::uuid, $2::uuid, array['admin', 'lead_editor']::workspace_role[]) then count(distinct sr.id) filter (where sr.status <> 'withdrawn')::int else null end as "studentCount", c.owner_id = $2::uuid as "canManage", (c.owner_id = $2::uuid or eb_security.has_workspace_role($1::uuid, $2::uuid, array['admin', 'lead_editor']::workspace_role[])) as "canView" from cohort c join eb_security.member_directory au on au.id = c.owner_id left join cohort_service cs on cs.cohort_id = c.id left join service_catalog_item sci on sci.id = cs.catalog_item_id left join eb_security.student_workshop_safe sr on sr.cohort_id = c.id left join workshop_session ws on ws.cohort_id = c.id where c.workspace_id = $1::uuid group by c.id, au.display_name order by c.starts_on desc`, [workspaceId, context.userId]);
+    const detailed = result.rows.filter((workshop) => workshop.canView);
+    const seen = new Set(detailed.map((workshop) => workshop.id));
+    // Katılımcısı olunmayan atölyeler yalnız dizin görünümünden, kişisel veri olmadan okunur.
+    const directory = await query(`select id, "safeLabel", "programClass", capacity, to_char("startsOn"::date, 'YYYY-MM-DD') as "startsOn", case when "endsOn" is null then null else to_char("endsOn"::date, 'YYYY-MM-DD') end as "endsOn", timezone, status, "ownerName", services, "sessionCount" from eb_security.workshop_directory`);
+    const workshops: Array<Record<string, unknown>> = [
+      ...detailed.map((workshop) => ({ ...workshop, projection: 'owner_detail' })),
+      ...directory.rows.filter((workshop) => !seen.has(workshop.id)).map((workshop) => ({ ...workshop, canManage: false, canView: false, projection: 'team_summary' })),
+    ];
+    workshops.sort((left, right) => String(right.startsOn).localeCompare(String(left.startsOn)));
+    return Response.json({ workshops });
   });
 }
 
@@ -162,7 +159,7 @@ export async function POST(request: Request) {
           const window = await localWeekWindow(client, first, timezone, index, duration);
           await assertNoScheduleConflict(client, workspaceId, context.userId, window.startsAt, window.endsAt);
           const session = await client.query<{ id: string }>('insert into workshop_session (cohort_id, week_number, starts_at, ends_at, timezone) values ($1::uuid, $2, $3::timestamptz, $4::timestamptz, $5) returning id::text', [cohortId, index + 1, window.startsAt, window.endsAt, timezone]);
-          const calendar = await client.query<{ id: string }>('insert into calendar_entry (workspace_id, owner_id, workshop_session_id, event_kind, visibility, title, starts_at, ends_at, timezone, recurrence_series_id) values ($1::uuid, $2::uuid, $3::uuid, \'workshop\', \'team_summary\', $4, $5::timestamptz, $6::timestamptz, $7, $8::uuid) returning id::text', [workspaceId, context.userId, session.rows[0]!.id, `Atölye oturumu · Hafta ${index + 1}`, window.startsAt, window.endsAt, timezone, seriesId]);
+          const calendar = await client.query<{ id: string }>('insert into calendar_entry (workspace_id, owner_id, workshop_session_id, event_kind, visibility, title, starts_at, ends_at, timezone, recurrence_series_id) values ($1::uuid, $2::uuid, $3::uuid, \'workshop\', \'team_summary\', $4, $5::timestamptz, $6::timestamptz, $7, $8::uuid) returning id::text', [workspaceId, context.userId, session.rows[0]!.id, `Atölye, ${index + 1}. hafta`, window.startsAt, window.endsAt, timezone, seriesId]);
           await client.query('update workshop_session set calendar_entry_id = $1::uuid where id = $2::uuid', [calendar.rows[0]!.id, session.rows[0]!.id]);
         }
       }

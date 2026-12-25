@@ -41,6 +41,7 @@ export async function PATCH(request: Request, context: Context) {
       const target = current.rows[0];
       if (!target) throw new ApiError('SESSION_NOT_FOUND', 404);
       if (target.ownerId !== auth.userId) throw new ApiError('WORKSHOP_OWNER_REQUIRED', 403);
+      if (String(target.version) !== String(version)) throw new ApiError('VERSION_CONFLICT', 409);
       if (body.status !== undefined) {
         if (typeof body.status !== 'string' || !['planned', 'ready', 'in_progress', 'completed', 'cancelled'].includes(body.status)) throw new ApiError('SESSION_STATUS_INVALID', 400);
         assertSessionStatusTransition(target.status, body.status);

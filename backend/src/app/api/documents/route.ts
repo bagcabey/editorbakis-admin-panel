@@ -75,7 +75,7 @@ function projectionSql(scope: 'mine' | 'workspace'): string {
            pd.storage_available as "storageAvailable", pd.scan_reason as "scanReason",
            pd.scanned_at as "scannedAt", pd.version, pd.created_at as "createdAt", pd.updated_at as "updatedAt"
       from public.private_document pd
-      join public.app_user au on au.id = pd.owner_id
+      join eb_security.member_directory au on au.id = pd.owner_id
      where pd.workspace_id = $1::uuid
        and (${scope === 'workspace' ? 'true' : 'pd.owner_id = $2::uuid'})
      order by pd.created_at desc, pd.id desc`;

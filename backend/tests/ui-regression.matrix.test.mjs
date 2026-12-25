@@ -112,7 +112,11 @@ test('yeni panel projection regresyonu: yazar adı ortak görünür, gizli katı
   assert.match(workshops, /const knownStudents = workshop\.studentCount !== null && workshop\.studentCount !== undefined/u);
   assert.match(workshops, /knownStudents \? count : workshop\.capacity/u, 'Gizli katılımcı sayısı kapasite yerine sızıyor');
 
-  const teamSummary = workshopRoute.match(/: \{\s*id: workshop\.id,[\s\S]*?projection: 'team_summary',\s*\}/u)?.[0] ?? '';
+  const directory = await read('054_member_directory.sql');
+  const directoryView = directory.match(/create or replace view eb_security\.workshop_directory as[\s\S]*?;/u)?.[0] ?? '';
+  assert.notEqual(directoryView, '', 'Atölye dizini görünümü bulunamadı');
+  assert.doesNotMatch(directoryView, /student|guardian/u, 'Atölye dizini görünümünde öğrenci verisi var');
+  const teamSummary = workshopRoute.match(/from eb_security\.workshop_directory[\s\S]*?projection: 'team_summary'/u)?.[0] ?? '';
   assert.notEqual(teamSummary, '', 'Atölye ekip özeti projectionı bulunamadı');
   assert.doesNotMatch(teamSummary, /studentCount/u, 'Atölye ekip özetinde gizli katılımcı sayısı sızıyor');
 });

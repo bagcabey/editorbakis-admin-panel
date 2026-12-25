@@ -88,6 +88,7 @@ export async function GET(request: Request) {
                 select jsonb_agg(jsonb_build_object(
                   'id', members.id,
                   'displayName', members.display_name,
+                  'role', members.role,
                   'openTaskCount', members.open_task_count,
                   'acceptingWork', members.accepting_work
                 ) order by members.display_name, members.id)

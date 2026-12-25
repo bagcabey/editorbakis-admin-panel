@@ -145,7 +145,7 @@ export async function loadIncidentDetails(client: { query: Function } | null, in
             i.containment_summary as "containmentSummary", i.contained_at as "containedAt",
             i.resolution_summary as "resolutionSummary", i.resolved_at as "resolvedAt"
        from incident i
-       join app_user au on au.id = i.owner_id
+       join eb_security.member_directory au on au.id = i.owner_id
       where i.id = $1::uuid and i.workspace_id = $2::uuid`,
     [incidentId, workspaceId],
   );

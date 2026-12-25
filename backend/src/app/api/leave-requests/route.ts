@@ -25,7 +25,7 @@ function listSql(scope: 'mine' | 'workspace'): string {
            lr.reviewed_by::text as "reviewedBy", lr.reviewed_at as "reviewedAt",
            lr.reviewer_note as "reviewerNote", lr.version, lr.created_at as "createdAt", lr.updated_at as "updatedAt"
       from public.editor_leave_request lr
-      join public.app_user au on au.id = lr.owner_id
+      join eb_security.member_directory au on au.id = lr.owner_id
      where lr.workspace_id = $1::uuid
        and (${scope === 'workspace' ? 'true' : 'lr.owner_id = $2::uuid'})
      order by lr.starts_on desc, lr.created_at desc, lr.id desc`;

@@ -44,7 +44,7 @@ export type BoardWork = {
   id: string; title: string; author: string; genre: GenreCode | null; wordCount: number | null; doneServices: string[];
   stage: StageCode | null; createdAt: string;
 };
-export type BoardEditor = { id: string; displayName: string; openTaskCount: number; acceptingWork: boolean };
+export type BoardEditor = { id: string; displayName: string; role: Role; openTaskCount: number; acceptingWork: boolean };
 /** unassigned: açık görevi olmayan etkin eserler. tasks: açık görevler + son 30 günde bitenler. */
 export type BoardResponse = { canAssign: boolean; editors: BoardEditor[]; unassigned: BoardWork[]; tasks: BoardTask[] };
 /** POST /api/assignments (yalnız yönetici) -> { task: BoardTask } */

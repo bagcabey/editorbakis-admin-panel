@@ -4,3 +4,6 @@
 @media (max-width: 760px) {
   .gorev-kisi .dg { width: 100%; }
 }
+/* Kart yüksekliğini içerik belirler; uzun listede pencere kayar, kart ezilmez. */
+.gorev-adaylar { display: flex; flex-direction: column; gap: 8px; }
+.gorev-kisi { flex: none; }

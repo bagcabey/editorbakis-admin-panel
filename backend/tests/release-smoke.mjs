@@ -69,6 +69,8 @@ const migrationFiles = [
   '050_finance.sql',
   '051_workshop_readers.sql',
   '052_audit_readers.sql',
+  '053_homework_submission_read.sql',
+  '054_member_directory.sql',
 ];
 
 function assertSafeAuthenticatedBody(body) {

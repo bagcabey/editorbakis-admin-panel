@@ -146,7 +146,7 @@ export default function MuhasebeScreen() {
   const totals = data.totals;
   return (
     <div className="muhasebe">
-      <PageHead title="Muhasebe" text="Paranın kaydını gelirden giderlere kadar birlikte gör.">
+      <PageHead title="Muhasebe" text="Ne geldi, nerede duruyor, kime gitti.">
         <div className="finance-actions">
           {canEdit ? <>
             <button type="button" className="dg ana" onClick={() => openDialog('income')}>Gelir kaydet</button>
@@ -168,14 +168,14 @@ export default function MuhasebeScreen() {
         </div>
       </div>
 
-      <p className="finance-note">Bu ekran muhasebe kaydıdır; para bankada ayrıca gönderilir. Baş editör ortak özeti görür, ortak kaydı değiştiremez.</p>
+      <p className="finance-note">{canEdit ? 'Burası kayıt defteridir; parayı bankadan ayrıca gönderirsin.' : 'Muhasebenin tamamını görebilirsin. Kayıtları yalnız yönetici değiştirir.'}</p>
       <section className="finance-totals" aria-label="Muhasebe özeti">
         <div className="finance-total"><span>Kasada</span><strong>{money(totals.cashKurus)}</strong><small>Tüm zamanların bakiyesi</small></div>
         <div className="finance-total"><span>Havuzlarda</span><strong>{money(totals.poolKurus)}</strong><small>Tüm zamanların bakiyesi</small></div>
         <div className="finance-total"><span>Alacak</span><strong>{money(totals.receivableKurus)}</strong><small>Seçili aralık</small></div>
         <div className="finance-total"><span>Borç</span><strong>{money(totals.payableKurus)}</strong><small>Seçili aralık</small></div>
       </section>
-      <p className="finance-sentence">{dayText(data.from, true)} – {dayText(data.to, true)} arasında {money(totals.incomeKurus)} gelir, {money(totals.expenseKurus)} gider kaydedildi; net sonuç <span className={totals.netKurus < 0 ? 'finance-status overdue' : 'finance-status paid'}>{money(totals.netKurus)}</span>.</p>
+      <p className="finance-sentence">{dayText(data.from, true)} – {dayText(data.to, true)} arasında {money(totals.incomeKurus)} gelir, {money(totals.expenseKurus)} gider kaydedildi. Net sonuç: <span className={totals.netKurus < 0 ? 'finance-status overdue' : 'finance-status paid'}>{money(totals.netKurus)}</span></p>
 
       {data.problems.length ? (
         <section className="finance-problems" aria-labelledby="finance-problems-title">
@@ -192,7 +192,7 @@ export default function MuhasebeScreen() {
         {TABS.map((item) => <button type="button" role="tab" key={item.key} aria-selected={tab === item.key} onClick={() => setTab(item.key)}>{item.label}</button>)}
       </nav>
       <section className="finance-tab-panel" role="tabpanel">
-        {tab === 'flow' ? <div className="finance-flow-layout"><FlowGraph summary={data} selectedId={selectedId} onSelect={setSelectedId} collapsed={collapsed} onToggle={toggle} canEdit={canEdit} onIncome={() => openDialog('income')} /><FlowDetails key={`${selectedId ?? 'none'}-${refreshKey}`} summary={data} selectedId={selectedId} canEdit={canEdit} onEdit={(node) => openDialog('edit-node', { node })} onAddNode={(node) => openDialog('add-node', { node })} onTransfer={() => openDialog('transfer')} /></div> : null}
+        {tab === 'flow' ? <div className="finance-flow-layout"><FlowGraph summary={data} selectedId={selectedId} onSelect={setSelectedId} collapsed={collapsed} onToggle={toggle} canEdit={canEdit} onIncome={() => openDialog('income')} /><FlowDetails onClose={() => setSelectedId(null)} key={`${selectedId ?? 'none'}-${refreshKey}`} summary={data} selectedId={selectedId} canEdit={canEdit} onEdit={(node) => openDialog('edit-node', { node })} onAddNode={(node) => openDialog('add-node', { node })} onTransfer={() => openDialog('transfer')} /></div> : null}
         {tab === 'movements' ? <MovementTab key={`${range.from}-${range.to}-${refreshKey}`} range={range} canEdit={canEdit} onReverse={(movement) => openDialog('reverse', { movement })} /> : null}
         {tab === 'deals' ? <DealsTab data={deals.data} loading={deals.loading} error={deals.error} onRetry={deals.reload} canEdit={canEdit} onEdit={(deal) => openDialog('edit-deal', { deal })} /> : null}
         {tab === 'payables' ? <PayablesTab data={payables.data} loading={payables.loading} error={payables.error} onRetry={payables.reload} canEdit={canEdit} onPay={(payable) => openDialog('payment', { payableId: payable.id })} onEdit={(payable) => openDialog('edit-payable', { payable })} /> : null}

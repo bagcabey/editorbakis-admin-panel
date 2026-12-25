@@ -102,7 +102,7 @@ async function login(page, user) {
   await page.waitForSelector('.kabuk', { state: 'visible', timeout: 30_000 });
 }
 
-async function runScreen(page, role, account, theme, [screen, label], width, knownEnumValues) {
+async function runScreen(page, role, account, theme, [screen, label], width, knownEnumValues, recordId = '') {
   const consoleErrors = [];
   const pageErrors = [];
   const failedRequests = [];
@@ -130,8 +130,10 @@ async function runScreen(page, role, account, theme, [screen, label], width, kno
   let navigationError = '';
   try {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
-    await page.goto(`${baseUrl}/?view=${encodeURIComponent(screen)}`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-    await page.waitForTimeout(1_000);
+    await page.goto(`${baseUrl}/?view=${encodeURIComponent(screen)}${recordId ? `&id=${encodeURIComponent(recordId)}` : ''}`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    await page.waitForSelector('.kabuk', { state: 'visible', timeout: 15_000 });
+    await page.waitForLoadState('networkidle', { timeout: 15_000 });
+    await page.waitForFunction(() => !document.querySelector('.yukleniyor, [aria-busy="true"]'), undefined, { timeout: 15_000 });
   } catch (error) {
     navigationError = safeErrorDetail(error);
   }
@@ -193,22 +195,24 @@ async function runScreen(page, role, account, theme, [screen, label], width, kno
       });
     const directText = (element) => [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent ?? '').join(' ').trim();
     const candidates = textNodes.filter((element) => (directText(element) || ![...element.children].some((child) => child.textContent?.trim())) && !element.querySelector('input, select, textarea') && !element.closest('details:not([open])'));
+    const isScroller = (value) => ['auto', 'scroll'].includes(value);
     const clipRect = (element) => {
       let left = 0;
       let top = 0;
       let right = window.innerWidth;
       const pageBottom = Math.max(window.innerHeight, document.documentElement.scrollHeight);
       let bottom = pageBottom;
+      let scrollsX = false;
+      let scrollsY = false;
       let parent = element.parentElement;
       while (parent && parent !== document.documentElement) {
         const style = getComputedStyle(parent);
-        if ([style.overflowX, style.overflowY].some((value) => ['hidden', 'clip', 'auto', 'scroll'].includes(value))) {
-          const rect = parent.getBoundingClientRect();
-          left = Math.max(left, rect.left);
-          top = Math.max(top, rect.top);
-          right = Math.min(right, rect.right);
-          bottom = Math.min(bottom, rect.bottom);
-        }
+        const rect = parent.getBoundingClientRect();
+        // Kaydırılabilen eksende içerik kaydırılarak görülür; kesilme yalnız hidden/clip ile olur.
+        if (!scrollsX && isScroller(style.overflowX) && parent.scrollWidth > parent.clientWidth + 1) { scrollsX = true; right = Number.POSITIVE_INFINITY; left = Number.NEGATIVE_INFINITY; }
+        if (!scrollsY && isScroller(style.overflowY) && parent.scrollHeight > parent.clientHeight + 1) { scrollsY = true; bottom = Number.POSITIVE_INFINITY; top = Number.NEGATIVE_INFINITY; }
+        if (!scrollsX && ['hidden', 'clip'].includes(style.overflowX)) { left = Math.max(left, rect.left); right = Math.min(right, rect.right); }
+        if (!scrollsY && ['hidden', 'clip'].includes(style.overflowY)) { top = Math.max(top, rect.top); bottom = Math.min(bottom, rect.bottom); }
         parent = parent.parentElement;
       }
       return { left, top, right, bottom };
@@ -217,9 +221,11 @@ async function runScreen(page, role, account, theme, [screen, label], width, kno
       && Math.max(0, Math.min(rect.bottom, clip.bottom) - Math.max(rect.top, clip.top)) > 0;
     const describe = (element) => `${element.tagName.toLowerCase()}${element.className ? `.${String(element.className).split(/\s+/u).slice(0, 2).join('.')}` : ''}: ${element.textContent?.trim().replace(/\s+/gu, ' ').slice(0, 120)}`;
     const textLineCount = (element) => {
+      // Öğenin kendi metni ölçülür; alt satıra konmuş çocuk bloklar kelime kaydırması değildir.
       const range = document.createRange();
-      range.selectNodeContents(element);
-      const tops = [...range.getClientRects()]
+      const ownText = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
+      const rects = (ownText.length ? ownText : [element]).flatMap((node) => { range.selectNodeContents(node); return [...range.getClientRects()]; });
+      const tops = rects
         .filter((rect) => rect.width > 0 && rect.height > 0)
         .map((rect) => Math.round(rect.top * 10) / 10);
       range.detach();
@@ -238,16 +244,23 @@ async function runScreen(page, role, account, theme, [screen, label], width, kno
       return measuredLines || (height > lineHeight * 2.5 ? 3 : 1);
     };
     const rowColumn = (element) => {
-      const row = element.closest('.compact-row, .table-row, [role="row"]');
+      const row = element.closest('[role="row"]');
       if (!row) return null;
       return [...row.children].find((child) => child.contains(element)) ?? null;
     };
-    const isCompactControl = (element) => element.matches('.avatar, .work-icon, .pill, .member-stats > span, .button, .link-button, .text-button, button, a');
+    const isCompactControl = (element) => element.matches('button, a');
     const clipping = [];
     for (const element of candidates) {
       const rect = element.getBoundingClientRect();
       const clip = clipRect(element);
     if (intersects(rect, clip) && (rect.left < clip.left - 1 || rect.right > clip.right + 1 || rect.top < clip.top - 1 || rect.bottom > clip.bottom + 1)) clipping.push(describe(element));
+    }
+    // Kaydırma alanının kendisi ekrandan taşıyorsa içindekine ulaşılamaz.
+    for (const scroller of [...document.querySelectorAll('body *')]) {
+      if (!isScroller(getComputedStyle(scroller).overflowX)) continue;
+      const rect = scroller.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0 && scroller.parentElement && !scroller.parentElement.closest('dialog, [role="dialog"]')
+        && clipRect(scroller).right !== Number.POSITIVE_INFINITY && rect.right > window.innerWidth + 1) clipping.push(`${describe(scroller)} [kaydırma alanı ekrandan taşıyor]`);
     }
     const isoPattern = /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{3})?Z?)?\b/u;
     const isoDates = [];
@@ -271,7 +284,7 @@ async function runScreen(page, role, account, theme, [screen, label], width, kno
       const words = text.split(/\s+/u).filter(Boolean);
       const column = rowColumn(element);
       const narrowColumn = column && !isCompactControl(column) && column.getBoundingClientRect().width < 72;
-      const wordPerLineFlow = words.length > 1 && lineCount >= Math.ceil(words.length * .6);
+      const wordPerLineFlow = words.length > 1 && lineCount >= 3 && lineCount >= Math.ceil(words.length * .6);
       const narrowTextFlow = rect.width < fontSize * 6 && lineCount >= 3;
       const narrowWrappedText = rect.width < 72 && rect.height > lineHeight * 1.5;
       if (text.length > 2 && fontSize >= 9 && !isCompactControl(element) && (wordPerLineFlow || narrowTextFlow || narrowColumn || narrowWrappedText)) {
@@ -287,7 +300,7 @@ async function runScreen(page, role, account, theme, [screen, label], width, kno
         if (ratio < required) contrastFindings.push(`${describe(element)} => ${ratio.toFixed(2)} < ${required}`);
       }
     }
-    for (const row of [...document.querySelectorAll('.compact-row, .table-row, [role="row"]')]) {
+    for (const row of [...document.querySelectorAll('[role="row"]')]) {
       for (const column of [...row.children]) {
         const style = getComputedStyle(column);
         const rect = column.getBoundingClientRect();
@@ -353,8 +366,8 @@ async function runScreen(page, role, account, theme, [screen, label], width, kno
       }).length,
       appShell: Boolean(document.querySelector('.kabuk')),
       loadingVisible: Boolean(document.querySelector('.yukleniyor, [aria-busy="true"]')),
-      emptyVisible: Boolean(document.querySelector('.empty')),
-      errorVisible: Boolean(document.querySelector('[role="alert"].resource-state-error, [role="alert"].form-error')),
+      emptyVisible: Boolean(document.querySelector('.bos')),
+      errorVisible: Boolean(document.querySelector('.uyari[role="alert"]')),
       theme: document.documentElement.dataset.theme ?? '',
       clipping: unique(clipping),
       isoDates: unique(isoDates),
@@ -408,7 +421,7 @@ async function writeReport(results, status = 'TESTED') {
     '',
     `- Durum: ${status}`,
     `- Tarih: ${new Date().toISOString()}`,
-    '- Uygulama: taze geçici PostgreSQL + migration 001–046 + Next.js production build + next start',
+    '- Uygulama: taze geçici PostgreSQL + tüm migration dosyaları + Next.js production build + next start',
     '- Roller: 1 CEO, 1 baş editör, 2 editör; her rol gerçek giriş formuyla doğrulandı',
     '- Ekran genişlikleri: 1440, 820, 390 CSS px',
     '- Temalar: açık, koyu',
@@ -462,10 +475,13 @@ async function main() {
       const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
       const page = await context.newPage();
       await login(page, user);
+      const works = await page.evaluate(async () => (await fetch('/api/library-works')).json());
+      const recordIds = { eser: Object.values(works).find(Array.isArray)?.[0]?.id ?? '', kisi: fixture.users.find((candidate) => candidate.role === 'editor')?.userId ?? '' };
+      if (!recordIds.eser) throw new Error(`VISUAL_QA_WORK_MISSING:${account}`);
       for (const theme of themes) {
         await page.evaluate((nextTheme) => window.localStorage.setItem('editorbakis-theme', nextTheme), theme);
         for (const route of routesForRole(user.role)) {
-        for (const width of widths) results.push(await runScreen(page, user.role, account, theme, route, width, knownEnumValues));
+          for (const width of widths) results.push(await runScreen(page, user.role, account, theme, route, width, knownEnumValues, recordIds[route[0]]));
         }
       }
       await context.close();

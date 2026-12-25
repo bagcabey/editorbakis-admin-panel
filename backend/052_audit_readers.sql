@@ -24,28 +24,28 @@ security definer
 set search_path = pg_catalog, public
 as $function$
 declare
-  actor_id uuid := eb_security.request_user_id();
-  workspace_id uuid := eb_security.request_workspace_id();
-  project_id uuid;
+  v_actor_id uuid := eb_security.request_user_id();
+  v_workspace_id uuid := eb_security.request_workspace_id();
+  v_project_id uuid;
   detailed boolean := false;
   result_limit integer := least(greatest(coalesce(p_limit, 50), 1), 100);
 begin
-  if actor_id is null or workspace_id is null then
+  if v_actor_id is null or v_workspace_id is null then
     return;
   end if;
 
   select p.id, (
-    p.primary_editor_id = actor_id
-    or eb_security.has_workspace_role(workspace_id, actor_id, array['admin'::workspace_role, 'lead_editor'::workspace_role])
+    p.primary_editor_id = v_actor_id
+    or eb_security.has_workspace_role(v_workspace_id, v_actor_id, array['admin'::workspace_role, 'lead_editor'::workspace_role])
   )
-    into project_id, detailed
+    into v_project_id, detailed
     from public.work w
     join public.project p on p.work_id = w.id and p.workspace_id = w.workspace_id
    where w.id = p_work_id
-     and w.workspace_id = workspace_id
-     and eb_security.is_workspace_member(workspace_id, actor_id);
+     and w.workspace_id = v_workspace_id
+     and eb_security.is_workspace_member(v_workspace_id, v_actor_id);
 
-  if project_id is null then
+  if v_project_id is null then
     return;
   end if;
 
@@ -63,21 +63,21 @@ begin
            ae.data_class,
            ae.occurred_at
       from public.audit_event ae
-     where ae.workspace_id = workspace_id
+     where ae.workspace_id = v_workspace_id
        and ae.data_class not in ('private_note'::data_class, 'finance'::data_class)
        and (
          (ae.resource_type = 'work' and ae.resource_id = p_work_id)
-         or (ae.resource_type = 'project' and ae.resource_id = project_id)
+         or (ae.resource_type = 'project' and ae.resource_id = v_project_id)
          or exists (
            select 1 from public.project_service ps
-            where ps.project_id = project_id
+            where ps.project_id = v_project_id
               and ae.resource_type = 'project_service'
               and ae.resource_id = ps.id
          )
          or exists (
            select 1 from public.project_service ps
            join public.project_operation po on po.project_service_id = ps.id
-            where ps.project_id = project_id
+            where ps.project_id = v_project_id
               and ae.resource_type = 'project_operation'
               and ae.resource_id = po.id
          )
@@ -85,7 +85,7 @@ begin
            select 1 from public.project_operation po
            join public.project_service ps on ps.id = po.project_service_id
            join public.editor_task et on et.project_operation_id = po.id
-            where ps.project_id = project_id
+            where ps.project_id = v_project_id
               and ae.resource_type = 'editor_task'
               and ae.resource_id = et.id
          )
@@ -93,7 +93,7 @@ begin
            select 1 from public.project_operation po
            join public.project_service ps on ps.id = po.project_service_id
            join public.review r on r.project_operation_id = po.id
-            where ps.project_id = project_id
+            where ps.project_id = v_project_id
               and ae.resource_type = 'review'
               and ae.resource_id = r.id
          )
@@ -101,21 +101,21 @@ begin
            select 1 from public.project_operation po
            join public.project_service ps on ps.id = po.project_service_id
            join public.quality_check qc on qc.project_operation_id = po.id
-            where ps.project_id = project_id
+            where ps.project_id = v_project_id
               and ae.resource_type = 'quality_check'
               and ae.resource_id = qc.id
          )
          or exists (
            select 1 from public.project_service ps
            join public.revision_round rr on rr.project_service_id = ps.id
-            where ps.project_id = project_id
+            where ps.project_id = v_project_id
               and ae.resource_type = 'revision_round'
               and ae.resource_id = rr.id
          )
          or exists (
            select 1 from public.project_service ps
            join public.delivery_event de on de.project_service_id = ps.id
-            where ps.project_id = project_id
+            where ps.project_id = v_project_id
               and ae.resource_type = 'delivery_event'
               and ae.resource_id = de.id
          )
@@ -123,7 +123,7 @@ begin
            select 1 from public.project_service ps
            join public.delivery_event de on de.project_service_id = ps.id
            join public.delivery_approval da on da.delivery_event_id = de.id
-            where ps.project_id = project_id
+            where ps.project_id = v_project_id
               and ae.resource_type = 'delivery_approval'
               and ae.resource_id = da.id
          )
@@ -177,24 +177,24 @@ security definer
 set search_path = pg_catalog, public
 as $function$
 declare
-  actor_id uuid := eb_security.request_user_id();
-  workspace_id uuid := eb_security.request_workspace_id();
+  v_actor_id uuid := eb_security.request_user_id();
+  v_workspace_id uuid := eb_security.request_workspace_id();
   detailed boolean := false;
   result_limit integer := least(greatest(coalesce(p_limit, 50), 1), 100);
 begin
-  if actor_id is null or workspace_id is null then
+  if v_actor_id is null or v_workspace_id is null then
     return;
   end if;
 
   select (
-    c.owner_id = actor_id
-    or eb_security.has_workspace_role(workspace_id, actor_id, array['admin'::workspace_role, 'lead_editor'::workspace_role])
+    c.owner_id = v_actor_id
+    or eb_security.has_workspace_role(v_workspace_id, v_actor_id, array['admin'::workspace_role, 'lead_editor'::workspace_role])
   )
     into detailed
     from public.cohort c
    where c.id = p_cohort_id
-     and c.workspace_id = workspace_id
-     and eb_security.is_workspace_member(workspace_id, actor_id);
+     and c.workspace_id = v_workspace_id
+     and eb_security.is_workspace_member(v_workspace_id, v_actor_id);
 
   if not found then
     return;
@@ -214,7 +214,7 @@ begin
            ae.data_class,
            ae.occurred_at
       from public.audit_event ae
-     where ae.workspace_id = workspace_id
+     where ae.workspace_id = v_workspace_id
        and ae.data_class not in ('private_note'::data_class, 'finance'::data_class)
        and (
          (ae.resource_type = 'cohort' and ae.resource_id = p_cohort_id)

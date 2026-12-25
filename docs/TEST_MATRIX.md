@@ -16,7 +16,7 @@
 | SMTP davet teslimi | hosting SMTP entegrasyonu | UNVERIFIED: SMTP env yok |
 | Canlı deploy unauth/auth smoke | `EDITORBAKIS_SMOKE_URL` + authenticated smoke env | UNVERIFIED: public smoke çalıştı; bearer token ile authenticated projection bu koşuda çalıştırılmadı |
 | Kimliksiz canlı smoke | `npm run smoke:public` | TESTED: 16 PASS; UNVERIFIED/FAIL: canlı deployda 15 güvenlik başlığı/cache kontrolü CSP başlığı eksikliği nedeniyle başarısız |
-| Responsive gerçek tarayıcı | `npm run qa:visual:db` | TESTED local: taze DB + 4 rol hesabı + 534 koşul, 534/534 PASS ve 534 screenshot; production browser UNVERIFIED |
+| Responsive gerçek tarayıcı | `npm run qa:visual` | TESTED local: taze DB + 4 rol hesabı + 534 koşul, 534/534 PASS ve 534 screenshot; production browser UNVERIFIED |
 | Native dialog, release projection ve iletişim durumları | `visual-qa.contract.test.mjs`, `release-smoke.mjs` | TESTED: Action/Prompt dialog, hassas response reddi, bildirim focus/dış tıklama/retry, mesaj ve yardım bağımsız durumları |
 | İletişim formu yarışları | `visual-qa.contract.test.mjs` | TESTED: mesaj/yardım/duyuru/kütüphane oluşturma busy kilitleri ve bildirim/duyuru okundu kilitleri |
 | Profil uygunluk ve responsive shell | `visual-qa.contract.test.mjs`, PostgreSQL profile testleri | TESTED: etiket/aktif-pasif/24:00/versiyon hata sözleşmesi ve 820 px drawer sınırı |

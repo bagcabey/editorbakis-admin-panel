@@ -35,7 +35,7 @@ export function movementSelectSql(): string {
       join finance_node fn on fn.id = m.from_node
       join finance_node tn on tn.id = m.to_node
       left join work w on w.id = m.work_id
-      left join app_user eu on eu.id = m.editor_id`;
+      left join eb_security.member_directory eu on eu.id = m.editor_id`;
 }
 
 export async function loadMovement(client: PoolClient, workspaceId: string, movementId: string): Promise<FinanceMovement | null> {
@@ -102,7 +102,7 @@ export function payableSelectSql(): string {
            p.description, p.amount_kurus, coalesce(paid.paid_kurus, 0)::bigint as paid_kurus,
            to_char(p.due_on, 'YYYY-MM-DD') as due_on, p.status, p.version
       from finance_payable p
-      join app_user eu on eu.id = p.editor_id
+      join eb_security.member_directory eu on eu.id = p.editor_id
       left join work w on w.id = p.work_id
       left join paid on paid.payable_id = p.id
      where p.workspace_id = $1::uuid`;

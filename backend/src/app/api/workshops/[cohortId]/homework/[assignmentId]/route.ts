@@ -29,7 +29,7 @@ const assignmentSelect = `select ha.id::text,
   ha.student_id::text as "studentId", sr.opaque_ref as "studentOpaqueRef",
   ha.title, ha.instructions_ciphertext as "instructionsCiphertext", ha.due_at as "dueAt", ha.status,
   (select count(*)::int from homework_submission hs where hs.homework_assignment_id = ha.id) as "submissionCount",
-  (select hs.status from homework_submission hs where hs.homework_assignment_id = ha.id order by hs.attempt_number desc, hs.created_at desc limit 1) as "latestSubmissionStatus",
+  (select hs.status from homework_submission hs where hs.homework_assignment_id = ha.id order by hs.attempt_number desc, hs.submitted_at desc limit 1) as "latestSubmissionStatus",
   exists (select 1 from homework_submission hs join feedback_entry fe on fe.homework_submission_id = hs.id where hs.homework_assignment_id = ha.id and fe.visibility = 'student_visible') as "feedbackReady",
   ha.version::text as version, ha.created_at as "createdAt", ha.updated_at as "updatedAt"
 from homework_assignment ha join weekly_plan wp on wp.id = ha.weekly_plan_id join eb_security.student_workshop_safe sr on sr.id = ha.student_id

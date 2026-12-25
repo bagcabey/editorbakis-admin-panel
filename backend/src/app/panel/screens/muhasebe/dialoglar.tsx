@@ -13,8 +13,10 @@ import {
   inputMoney,
   isOpenPayable,
   nodeOptionLabel,
+  otherIncomeSource,
   remaining,
   shareBasisPoints,
+  sourceForService,
   type DealDialogData,
   type DialogProps,
 } from './model.js';
@@ -131,7 +133,7 @@ function IncomeForm({ nodes, deals, ...props }: IncomeDialogProps) {
   const firstDeal = deals[0];
   const firstInstallment = firstDeal?.installments.find((item) => item.status !== 'paid');
   const [incomeType, setIncomeType] = useState<'deal' | 'other'>(firstDeal ? 'deal' : 'other');
-  const [fromId, setFromId] = useState(sources[0]?.id ?? '');
+  const [fromId, setFromId] = useState(firstDeal ? sourceForService(sources, firstDeal.serviceCode) : otherIncomeSource(sources));
   const [toId, setToId] = useState(cash[0]?.id ?? '');
   const [dealId, setDealId] = useState(firstDeal?.id ?? '');
   const [installmentId, setInstallmentId] = useState(firstInstallment?.id ?? '');
@@ -150,6 +152,7 @@ function IncomeForm({ nodes, deals, ...props }: IncomeDialogProps) {
     const nextDeal = deals.find((item) => item.id === nextDealId);
     const nextInstallment = nextDeal?.installments.find((item) => item.status !== 'paid');
     setDealId(nextDealId);
+    setFromId(sourceForService(sources, nextDeal?.serviceCode));
     setInstallmentId(nextInstallment?.id ?? '');
     setAmount(nextInstallment ? inputMoney(remaining(nextInstallment.amountKurus, nextInstallment.paidKurus)) : '');
   };
@@ -215,6 +218,7 @@ function IncomeForm({ nodes, deals, ...props }: IncomeDialogProps) {
             checked={incomeType === 'other'}
             onChange={() => {
               setIncomeType('other');
+              setFromId(otherIncomeSource(sources));
               setDealId('');
               setInstallmentId('');
               setAmount('');
@@ -227,10 +231,11 @@ function IncomeForm({ nodes, deals, ...props }: IncomeDialogProps) {
       <div className="finance-inline">
         <Field label="Gelir dalı">
           <select value={fromId} onChange={(event) => setFromId(event.target.value)} required>
+            <option value="">Gelir dalı seç</option>
             {sources.map((node) => <NodeOption key={node.id} node={node} nodes={nodes} />)}
           </select>
         </Field>
-        <Field label="Kasaya girecek kasa">
+        <Field label="Hangi kasaya">
           <select value={toId} onChange={(event) => setToId(event.target.value)} required>
             {cash.map((node) => <NodeOption key={node.id} node={node} nodes={nodes} />)}
           </select>
@@ -242,7 +247,7 @@ function IncomeForm({ nodes, deals, ...props }: IncomeDialogProps) {
           <Field label="Anlaşma">
             <select value={dealId} onChange={(event) => selectDeal(event.target.value)} required>
               {deals.map((item) => (
-                <option key={item.id} value={item.id}>{item.clientName} · {item.workTitle ?? item.description}</option>
+                <option key={item.id} value={item.id}>{item.clientName}, {item.workTitle ?? item.description}</option>
               ))}
             </select>
           </Field>
@@ -258,7 +263,7 @@ function IncomeForm({ nodes, deals, ...props }: IncomeDialogProps) {
             >
               {installments.map((item) => (
                 <option key={item.id} value={item.id}>
-                  {dayText(item.dueOn)} · {money(item.amountKurus)} · {INSTALLMENT_LABEL[item.status]}
+                  {dayText(item.dueOn)}, {money(item.amountKurus)}, {INSTALLMENT_LABEL[item.status]}
                 </option>
               ))}
             </select>
@@ -462,7 +467,7 @@ export function DistributeDialog({ nodes, ...props }: DialogProps & { nodes: Fin
           <ul>
             {preview.map((item) => (
               <li key={item.node.id}>
-                <span>{item.node.name} · %{((item.node.shareBp ?? 0) / 100).toLocaleString('tr-TR')}</span>
+                <span>{item.node.name}, %{((item.node.shareBp ?? 0) / 100).toLocaleString('tr-TR')}</span>
                 <strong>{money(item.amount)}</strong>
               </li>
             ))}
@@ -554,7 +559,7 @@ function PaymentForm({ nodes, payables, initialPayableId, ...props }: PaymentDia
         >
           {open.map((item) => (
             <option key={item.id} value={item.id}>
-              {item.editorName} · {item.description} · kalan {money(remaining(item.amountKurus, item.paidKurus))}
+              {item.editorName}, {item.workTitle ? `${item.workTitle}, ` : ''}{item.description}, kalan {money(remaining(item.amountKurus, item.paidKurus))}
             </option>
           ))}
         </select>
@@ -594,7 +599,7 @@ export function DealDialog({
   const [clientName, setClientName] = useState('');
   const [description, setDescription] = useState('');
   const [workId, setWorkId] = useState('');
-  const [serviceCode, setServiceCode] = useState(services[0]?.code ?? '');
+  const [serviceCode, setServiceCode] = useState('');
   const [total, setTotal] = useState('');
   const [agreedOn, setAgreedOn] = useState(todayIso());
   const [plan, setPlan] = useState<'single' | 'half' | 'equal'>('single');
@@ -605,7 +610,7 @@ export function DealDialog({
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!services.some((service) => service.code === serviceCode)) setServiceCode(services[0]?.code ?? '');
+    if (serviceCode && !services.some((service) => service.code === serviceCode)) setServiceCode('');
   }, [serviceCode, services]);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -691,7 +696,7 @@ export function DealDialog({
       <Field label="Toplam ücret"><input value={total} onChange={(event) => setTotal(event.target.value)} inputMode="decimal" required /></Field>
       <div className="finance-deal-plan">
         <strong>Taksit planı</strong>
-        <select value={plan} onChange={(event) => setPlan(event.target.value as 'single' | 'half' | 'equal')}>
+        <select aria-label="Taksit planı" value={plan} onChange={(event) => setPlan(event.target.value as 'single' | 'half' | 'equal')}>
           <option value="single">Tek seferde</option>
           <option value="half">Yarısı başta, yarısı teslimde</option>
           <option value="equal">Eşit taksit</option>
@@ -732,7 +737,7 @@ function RefundForm({ nodes, deals, ...props }: RefundDialogProps) {
   const sources = activeLeaves(nodes, ['source']);
   const [dealId, setDealId] = useState(deals[0]?.id ?? '');
   const [fromId, setFromId] = useState(cash[0]?.id ?? '');
-  const [toId, setToId] = useState(sources[0]?.id ?? '');
+  const [toId, setToId] = useState(sourceForService(sources, deals[0]?.serviceCode));
   const [completed, setCompleted] = useState('0');
   const [occurredOn, setOccurredOn] = useState(todayIso());
   const [note, setNote] = useState('');
@@ -759,7 +764,7 @@ function RefundForm({ nodes, deals, ...props }: RefundDialogProps) {
       toId,
       amountKurus: refund,
       occurredOn,
-      note: `İade · ${deal.clientName}${note ? ` · ${note}` : ''}`,
+      note: `İade, ${deal.clientName}${note ? `, ${note}` : ''}`,
       workId: deal.workId,
       idempotencyKey: key(),
     }).then(() => props.onSuccess('İade kaydı oluşturuldu.'))
@@ -772,8 +777,15 @@ function RefundForm({ nodes, deals, ...props }: RefundDialogProps) {
   return (
     <FinanceDialog title="İade hesapla" submitLabel="İadeyi kaydet" busy={busy} error={error} onClose={props.onClose} onSubmit={submit} footerHint="İade kaydı açılır; para bankada ayrıca gönderilir.">
       <Field label="Anlaşma">
-        <select value={dealId} onChange={(event) => setDealId(event.target.value)} required>
-          {deals.map((item) => <option key={item.id} value={item.id}>{item.clientName} · ödenen {money(item.receivedKurus)}</option>)}
+        <select
+          value={dealId}
+          onChange={(event) => {
+            setDealId(event.target.value);
+            setToId(sourceForService(sources, deals.find((item) => item.id === event.target.value)?.serviceCode));
+          }}
+          required
+        >
+          {deals.map((item) => <option key={item.id} value={item.id}>{item.clientName}, ödenen {money(item.receivedKurus)}</option>)}
         </select>
       </Field>
       <div className="finance-inline">
@@ -787,8 +799,9 @@ function RefundForm({ nodes, deals, ...props }: RefundDialogProps) {
             {cash.map((node) => <NodeOption key={node.id} node={node} nodes={nodes} />)}
           </select>
         </Field>
-        <Field label="Müşteri kaynağı">
+        <Field label="Düşülecek gelir dalı">
           <select value={toId} onChange={(event) => setToId(event.target.value)} required>
+            <option value="">Gelir dalı seç</option>
             {sources.map((node) => <NodeOption key={node.id} node={node} nodes={nodes} />)}
           </select>
         </Field>

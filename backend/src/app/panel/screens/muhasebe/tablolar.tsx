@@ -60,7 +60,7 @@ export function MovementTab({
 
   return (
     <>
-      <div className="finance-table-wrap">
+      <div className="finance-table-wrap" tabIndex={0} role="region" aria-label="Para hareketleri tablosu">
         <table className="finance-table">
           <thead>
             <tr>
@@ -105,15 +105,17 @@ export function DealsTab({ data, loading, error, onRetry, canEdit, onEdit }: { d
         <article className="finance-deal" key={deal.id}>
           <div>
             <h3>{deal.clientName}</h3>
-            <p>{deal.workTitle ?? deal.description} · {dayText(deal.agreedOn, true)}</p>
+            <p>{deal.workTitle ?? deal.description}, {dayText(deal.agreedOn, true)}</p>
+            <div className="finance-deal-actions">
             <span className={`finance-status ${deal.status}`}>{DEAL_LABEL[deal.status]}</span>
             {canEdit ? <button type="button" className="dg finance-edit" onClick={() => onEdit(deal)}>Anlaşmayı düzenle</button> : null}
+            </div>
           </div>
           <strong>{money(deal.receivedKurus)} / {money(deal.totalKurus)}</strong>
           <div className="finance-installments">
             {deal.installments.map((item) => (
               <div className="finance-installment" key={item.id}>
-                <span>{dayText(item.dueOn)} · {INSTALLMENT_LABEL[item.status]}</span>
+                <span>{dayText(item.dueOn)}, {INSTALLMENT_LABEL[item.status]}</span>
                 <strong>{money(item.paidKurus)} / {money(item.amountKurus)}</strong>
               </div>
             ))}
@@ -149,7 +151,7 @@ export function PayablesTab({
     <div className="finance-payable-list">
       {data.payables.map((payable) => (
         <article className="finance-payable" key={payable.id}>
-          <div><strong>{payable.editorName}</strong><p>{payable.description}{payable.workTitle ? ` · ${payable.workTitle}` : ''}</p></div>
+          <div><strong>{payable.editorName}</strong><p>{payable.description}{payable.workTitle ? `, ${payable.workTitle}` : ''}</p></div>
           <strong>{money(payable.paidKurus)} / {money(payable.amountKurus)}</strong>
           <span className={`finance-status ${payable.status}`}>{PAYABLE_LABEL[payable.status]}</span>
           {canEdit && payable.status !== 'paid' && payable.status !== 'cancelled' ? (
@@ -167,8 +169,8 @@ export function PayablesTab({
 export function WorkProfitability({ rows }: { rows: FinanceWorkRow[] }) {
   if (!rows.length) return <div className="finance-empty"><strong>Henüz eser kârlılığı yok.</strong><p>Anlaşmalar ve giderler eserlerle ilişkilendirildikçe kârlılık burada hesaplanır.</p></div>;
   return (
-    <div className="finance-table-wrap">
-      <p className="silik">Bu tablo seçili tarih aralığını değil, eserin tüm zamanlarını gösterir.</p>
+    <div className="finance-table-wrap" tabIndex={0} role="region" aria-label="Eser kârlılığı tablosu">
+      <p className="finance-table-note">Bu tablo seçili tarih aralığını değil, eserin tüm zamanlarını gösterir.</p>
       <table className="finance-table">
         <thead><tr><th>Eser</th><th className="para">Anlaşılan</th><th className="para">Alınan</th><th className="para">Editör maliyeti</th><th className="para">Diğer gider</th><th className="para">Kâr</th></tr></thead>
         <tbody>{rows.map((row) => <tr key={row.workId}><td>{row.title}</td><td className="para">{money(row.agreedKurus)}</td><td className="para">{money(row.receivedKurus)}</td><td className="para">{money(row.editorCostKurus)}</td><td className="para">{money(row.otherCostKurus)}</td><td className="para"><strong>{money(row.profitKurus)}</strong></td></tr>)}</tbody>
@@ -206,16 +208,15 @@ function MonthlyChart({ summary }: { summary: FinanceSummary }) {
                       <button
                         type="button"
                         className={`finance-bar ${series} ${value === 0 ? 'is-zero' : ''}`}
-                        style={{ height: value > 0 ? `${(value / max) * 100}%` : '0%' }}
                         aria-label={`${formatMonth(item.month)} ${series === 'income' ? 'gelir' : 'gider'}: ${money(value)}`}
-                        title={`${formatMonth(item.month)} · ${series === 'income' ? 'Gelir' : 'Gider'}: ${money(value)}`}
+                        title={`${formatMonth(item.month)}, ${series === 'income' ? 'Gelir' : 'Gider'}: ${money(value)}`}
                         onMouseEnter={() => showTooltip(key)}
                         onFocus={() => showTooltip(key)}
                         onMouseLeave={() => setTooltipKey(null)}
                         onBlur={() => setTooltipKey(null)}
                         key={series}
                       >
-                        {highest ? <span>{money(value)}</span> : null}
+                        <span className="finance-bar-fill" style={{ height: `${(value / max) * 100}%` }}>{highest ? <span>{money(value)}</span> : null}</span>
                       </button>
                     );
                   })}
@@ -240,7 +241,7 @@ function MonthlyChart({ summary }: { summary: FinanceSummary }) {
 
 function MonthlyTable({ summary, visuallyHidden = false }: { summary: FinanceSummary; visuallyHidden?: boolean }) {
   return (
-    <div className={`finance-table-wrap ${visuallyHidden ? 'finance-sr-only' : ''}`}>
+    <div className={`finance-table-wrap ${visuallyHidden ? 'finance-sr-only' : ''}`} {...(visuallyHidden ? {} : { tabIndex: 0, role: 'region', 'aria-label': 'Aylık gelir ve gider tablosu' })}>
       <table className="finance-table">
         <thead><tr><th>Ay</th><th className="para">Gelir</th><th className="para">Gider</th><th className="para">Net</th></tr></thead>
         <tbody>{summary.monthly.map((item) => <tr key={item.month}><td>{formatMonth(item.month)}</td><td className="para">{money(item.incomeKurus)}</td><td className="para">{money(item.expenseKurus)}</td><td className="para"><strong>{money(item.incomeKurus - item.expenseKurus)}</strong></td></tr>)}</tbody>

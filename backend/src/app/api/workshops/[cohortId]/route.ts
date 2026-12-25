@@ -37,11 +37,6 @@ async function loadWorkshopServices(client: { query: <T = unknown>(text: string,
   return serviceCodes.map((code) => result.rows.find((item) => item.code === code)!);
 }
 
-async function loadWorkshopServiceSummary(cohortId: string) {
-  const result = await query(`select sci.code, coalesce(cs.catalog_snapshot->>'name', sci.canonical_name) as name from cohort_service cs join service_catalog_item sci on sci.id = cs.catalog_item_id where cs.cohort_id = $1::uuid and cs.status = 'active' order by sci.sort_order, sci.canonical_name`, [cohortId]);
-  return result.rows;
-}
-
 function optionalTextField(value: unknown, field: 'location' | 'description', maxLength: number): string | null {
   if (value === undefined || value === null || value === '') return null;
   if (typeof value !== 'string' || value.trim().length > maxLength) throw new ApiError('WORKSHOP_INPUT_INVALID', 400, { field });
@@ -49,19 +44,18 @@ function optionalTextField(value: unknown, field: 'location' | 'description', ma
 }
 
 async function loadCohort(cohortId: string, workspaceId: string, userId: string) {
-  const result = await query(`select c.id::text, c.title, c.age_band as "ageBand", c.location, c.description, c.capacity, to_char(c.starts_on, 'YYYY-MM-DD') as "startsOn", case when c.ends_on is null then null else to_char(c.ends_on, 'YYYY-MM-DD') end as "endsOn", c.timezone, c.status, c.version, c.owner_id::text as "ownerId", au.display_name as "ownerName", coalesce((select jsonb_agg(jsonb_build_object('code', sci.code, 'name', coalesce(cs.catalog_snapshot->>'name', sci.canonical_name)) order by sci.sort_order, sci.canonical_name) from cohort_service cs join service_catalog_item sci on sci.id = cs.catalog_item_id where cs.cohort_id = c.id and cs.status = 'active'), '[]'::jsonb) as services, c.owner_id = $3::uuid as "canManage" from cohort c join app_user au on au.id = c.owner_id where c.id = $1::uuid and c.workspace_id = $2::uuid`, [cohortId, workspaceId, userId]);
+  const result = await query(`select c.id::text, c.title, c.age_band as "ageBand", c.location, c.description, c.capacity, to_char(c.starts_on, 'YYYY-MM-DD') as "startsOn", case when c.ends_on is null then null else to_char(c.ends_on, 'YYYY-MM-DD') end as "endsOn", c.timezone, c.status, c.version, c.owner_id::text as "ownerId", au.display_name as "ownerName", coalesce((select jsonb_agg(jsonb_build_object('code', sci.code, 'name', coalesce(cs.catalog_snapshot->>'name', sci.canonical_name)) order by sci.sort_order, sci.canonical_name) from cohort_service cs join service_catalog_item sci on sci.id = cs.catalog_item_id where cs.cohort_id = c.id and cs.status = 'active'), '[]'::jsonb) as services, c.owner_id = $3::uuid as "canManage" from cohort c join eb_security.member_directory au on au.id = c.owner_id where c.id = $1::uuid and c.workspace_id = $2::uuid`, [cohortId, workspaceId, userId]);
   if (result.rows[0]) return result.rows[0];
   const safe = await query(`
-    select id, title, "ageBand", capacity,
+    select id, "safeLabel" as title, "programClass" as "ageBand", capacity,
            to_char("startsOn"::date, 'YYYY-MM-DD') as "startsOn",
            case when "endsOn" is null then null else to_char("endsOn"::date, 'YYYY-MM-DD') end as "endsOn",
-           timezone, status,
-           location, description, "ownerId", "ownerName"
-      from eb_security.workspace_workshop_summary
+           timezone, status, "ownerName", services
+      from eb_security.workshop_directory
      where id = $1
   `, [cohortId]);
   const row = safe.rows[0];
-  return row ? { ...row, services: await loadWorkshopServiceSummary(cohortId), canManage: false, version: null } : null;
+  return row ? { ...row, canManage: false, version: null } : null;
 }
 
 export async function GET(request: Request, context: Context) {
@@ -76,12 +70,17 @@ export async function GET(request: Request, context: Context) {
       return Response.json({
         workshop: {
           id: cohort.id,
+          title: cohort.title,
+          ageBand: cohort.ageBand,
+          ownerName: cohort.ownerName,
           capacity: cohort.capacity,
           startsOn: cohort.startsOn,
           endsOn: cohort.endsOn,
           timezone: cohort.timezone,
           status: cohort.status,
           services: cohort.services ?? [],
+          canManage: false,
+          canView: false,
           projection: 'team_summary',
         },
         sessions: sessions.rows,

@@ -64,7 +64,7 @@ export async function GET(request: Request) {
               (select count(*)::int from incident_timeline it where it.incident_id = i.id) as "timelineCount",
               (select count(*)::int from incident_evidence ie where ie.incident_id = i.id) as "evidenceCount"
          from incident i
-         join app_user au on au.id = i.owner_id
+         join eb_security.member_directory au on au.id = i.owner_id
         where i.workspace_id = $1::uuid
         order by i.updated_at desc`,
       [workspaceId],

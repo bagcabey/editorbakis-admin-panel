@@ -131,12 +131,30 @@ export const formatMonth = (month: string): string => {
 export const problemTone = (problem: FinanceProblem): string =>
   problem.severity === 'critical' ? 'critical' : '';
 
-export const flowAmount = (node: FinanceNode): number =>
-  node.kind === 'sink' ? node.outKurus : node.inKurus;
+/** Gelir dalından para çıkar, gider dalına para girer; kasa ve havuzda bakiye esastır. */
+export const flowAmount = (node: FinanceNode): number => {
+  if (node.kind === 'source') return node.outKurus;
+  if (node.kind === 'sink') return node.inKurus;
+  return node.balanceKurus;
+};
 
-export const planPercent = (node: FinanceNode): number | null => (
+export const FLOW_LABEL: Record<FinanceNode['kind'], string> = {
+  source: 'Gelen',
+  cash: 'Bakiye',
+  pool: 'Bakiye',
+  sink: 'Harcanan',
+};
+
+export const monthsInRange = (from: string, to: string): number => {
+  const [fromYear, fromMonth] = from.split('-').map(Number);
+  const [toYear, toMonth] = to.split('-').map(Number);
+  return Math.max(1, (toYear! - fromYear!) * 12 + toMonth! - fromMonth! + 1);
+};
+
+/** Plan aylıktır; uzun aralıkta ay sayısıyla çarpılır. Aşım %100'ün üstünde görünür. */
+export const planPercent = (node: FinanceNode, months: number): number | null => (
   node.monthlyPlanKurus && node.monthlyPlanKurus > 0
-    ? Math.round(Math.max(0, Math.min(100, (node.outKurus / node.monthlyPlanKurus) * 100)))
+    ? Math.round((Math.max(0, node.inKurus) / (node.monthlyPlanKurus * months)) * 100)
     : null
 );
 
@@ -161,12 +179,28 @@ export const nodePath = (node: FinanceNode, nodes: FinanceNode[]): string => {
 export const nodeOptionLabel = (node: FinanceNode, nodes: FinanceNode[]): string => {
   const name = node.kind === 'cash' || node.kind === 'pool' ? node.name : nodePath(node, nodes);
   return node.kind === 'cash' || node.kind === 'pool'
-    ? `${name} · Bakiye ${money(node.balanceKurus)}`
+    ? `${name}, bakiye ${money(node.balanceKurus)}`
     : name;
 };
 
 export const defaultEditorPaymentSink = (sinks: FinanceNode[]): FinanceNode | undefined =>
   sinks.find((node) => /editör|editor|ödeme|payment/i.test(`${node.code} ${node.name}`)) ?? sinks[0];
+
+// Gelir dalı olmayan katalog hizmetlerinin parası bu dallarda izlenir.
+const SERVICE_BRANCH: Record<string, string> = {
+  'editorial.line_edit': 'editorial.copy_edit',
+  'education.group_five': 'education.creative_writing',
+};
+
+/** Hizmetin gelir dalı; eşleşme yoksa boş döner ve dalı kullanıcı seçer. */
+export const sourceForService = (sources: FinanceNode[], serviceCode: string | null | undefined): string => {
+  if (!serviceCode) return '';
+  const find = (code: string | undefined) => sources.find((node) => node.code === code)?.id;
+  return find(serviceCode) ?? find(SERVICE_BRANCH[serviceCode]) ?? '';
+};
+
+export const otherIncomeSource = (sources: FinanceNode[]): string =>
+  sources.find((node) => node.code === 'other_income')?.id ?? '';
 
 export const isOpenPayable = (item: FinancePayable): boolean => (
   item.status !== 'paid'

@@ -4,7 +4,7 @@ import { randomBytes, randomUUID, scrypt as nodeScrypt } from 'node:crypto';
 import { promisify } from 'node:util';
 
 const scrypt = promisify(nodeScrypt);
-const TEAM = [
+export const TEAM = [
   { key: 'admin', role: 'admin', name: 'Deniz Yönetici' },
   { key: 'lead', role: 'lead_editor', name: 'Selin Başeditör' },
   { key: 'e1', role: 'editor', name: 'Aylin Örnek' },
@@ -14,20 +14,20 @@ const TEAM = [
 
 const day = (offset) => new Date(Date.now() + 3 * 3_600_000 + offset * 86_400_000).toISOString().slice(0, 10);
 
-export async function seedTeam(pool) {
+export async function seedTeam(pool, team = TEAM) {
   const workspaceId = randomUUID();
   const people = {};
   const client = await pool.connect();
   try {
     await client.query('begin');
     await client.query('set local role eb_owner');
-    await client.query('insert into workspace (id, name) values ($1::uuid, $2)', [workspaceId, 'Senaryo çalışma alanı']);
-    for (const person of TEAM) {
+    await client.query('insert into workspace (id, name) values ($1::uuid, $2)', [workspaceId, 'Editör Bakış']);
+    for (const person of team) {
       const id = randomUUID();
-      const password = `Qa-${randomBytes(18).toString('base64url')}!`;
+      const password = person.password ?? `Qa-${randomBytes(18).toString('base64url')}!`;
       const salt = randomBytes(16);
       const hash = await scrypt(password, salt, 64, { N: 16_384, r: 8, p: 1 });
-      const email = `${person.key}-${randomUUID().slice(0, 8)}@example.test`;
+      const email = person.email ?? `${person.key}-${randomUUID().slice(0, 8)}@example.test`;
       await client.query(
         `insert into app_user (id, external_subject, display_name, email, status, password_hash, password_updated_at)
          values ($1::uuid, $2, $3, $4, 'active', $5, now())`,
@@ -199,6 +199,15 @@ export async function runScenario(baseUrl, people) {
   const leadBooks = await summary('baş editör muhasebeyi görür', 'lead');
   check('baş editörde düzenleme kapalı', leadBooks.canEdit === false, leadBooks.canEdit);
   equal('baş editör aynı rakamı görür', leadBooks.totals.netKurus, books.totals.netKurus);
+  equal('baş editör aynı editör dökümünü görür', JSON.stringify(leadBooks.editors), JSON.stringify(books.editors));
+  check('editör dökümü dolu', books.editors.length >= 3, books.editors.length);
+  for (const [path, key] of [['payables', 'payables'], [`movements?${range}`, 'movements']]) {
+    const own = await must(`yönetici okur: ${key}`, 'admin', 'GET', `/api/finance/${path}`);
+    const seen = await must(`baş editör okur: ${key}`, 'lead', 'GET', `/api/finance/${path}`);
+    equal(`baş editörde aynı liste: ${key}`, JSON.stringify(seen[key]), JSON.stringify(own[key]));
+  }
+  const history = await must('eser geçmişi okunur', 'admin', 'GET', `/api/works/${works.roman.id}/audit`);
+  check('eser geçmişi dolu', Object.values(history).some((value) => Array.isArray(value) && value.length > 0), JSON.stringify(history).slice(0, 200));
   await denied('baş editör hareket yazamaz', 'lead', 'POST', '/api/finance/movements', move('expense', leaf('pool', 'Reklam'), leaf('sink', 'Reklam: Google Ads'), 100, 0));
   await denied('baş editör ağacı değiştiremez', 'lead', 'PATCH', `/api/finance/nodes/${bank.id}`, { version: bank.version, name: 'Olmaz' });
   await denied('baş editör anlaşma ekleyemez', 'lead', 'POST', '/api/finance/deals', { workId: null, clientName: 'x', serviceCode: null, description: 'x', totalKurus: 1, agreedOn: day(0), installments: [{ dueOn: day(1), amountKurus: 1 }] });

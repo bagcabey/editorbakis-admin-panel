@@ -1,12 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { dayText, money } from '../../format.js';
 import { Empty, Loadable, useApi } from '../../ui.js';
 import type { FinanceMovement, FinanceNode, FinanceProblem, FinanceSummary } from '../../types.js';
-import { connectedFinanceNodes, edgeWidth, fitFinanceScale, layoutFinance, nodeDepth } from './yerlesim.js';
+import { activeFinanceNodes, columnLeft, connectedFinanceNodes, edgeWidth, fitFinanceScale, layoutFinance, nodeDepth } from './yerlesim.js';
 import {
+  FLOW_LABEL,
   flowAmount,
+  monthsInRange,
   KIND_LABEL,
   planPercent,
   problemTone,
@@ -29,20 +31,15 @@ function nodeIssues(node: FinanceNode, problems: FinanceProblem[]): FinanceProbl
   return problems.filter((problem) => problem.nodeId === node.id);
 }
 
-function NodeContent({ node, problems }: { node: FinanceNode; problems: FinanceProblem[] }) {
-  const plan = planPercent(node);
+function NodeContent({ node, problems, months }: { node: FinanceNode; problems: FinanceProblem[]; months: number }) {
+  const plan = planPercent(node, months);
   return (
     <>
-      <span className="finance-node-head">
-        <strong>{node.name}</strong>
-        <span className="finance-node-kind">{KIND_LABEL[node.kind]}</span>
-      </span>
+      <strong className="finance-node-name">{node.name}</strong>
       <span className="finance-node-amount">{money(flowAmount(node))}</span>
-      <span className="finance-node-meta">
-        {node.kind === 'cash' || node.kind === 'pool' ? <span>Bakiye {money(node.balanceKurus)}</span> : null}
-        {plan !== null ? <span>Plan %{plan}</span> : null}
-      </span>
-      {problems[0] ? <span className="finance-node-issue">! {problems[0].title}</span> : null}
+      {problems[0]
+        ? <span className="finance-node-meta issue">! {problems[0].title}</span>
+        : <span className="finance-node-meta">{plan !== null ? `Planın %${plan}'i kullanıldı` : FLOW_LABEL[node.kind]}</span>}
     </>
   );
 }
@@ -65,14 +62,26 @@ function FinanceSkeleton({ canEdit, onIncome }: { canEdit: boolean; onIncome: ()
   );
 }
 
+const DETAIL_WIDTH = 346;
+
 export function FlowGraph({ summary, selectedId, onSelect, collapsed, onToggle, canEdit, onIncome }: GraphProps) {
+  const [showIdle, setShowIdle] = useState(false);
+  const activeNodes = useMemo(
+    () => activeFinanceNodes(summary.nodes, summary.edges, summary.problems),
+    [summary.nodes, summary.edges, summary.problems],
+  );
+  const idleCount = summary.nodes.length - activeNodes.length;
+  const shownNodes = showIdle ? summary.nodes : activeNodes;
+  const months = monthsInRange(summary.from, summary.to);
   const layout = useMemo(
-    () => layoutFinance(summary.nodes, summary.edges, collapsed),
-    [summary.nodes, summary.edges, collapsed],
+    () => layoutFinance(shownNodes, summary.edges, collapsed),
+    [shownNodes, summary.edges, collapsed],
   );
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 18, y: 18 });
+  const [fitScale, setFitScale] = useState(1);
   const [listView, setListView] = useState(false);
+  const fittedWidth = useRef(0);
   const viewportRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; x: number; y: number; panX: number; panY: number } | null>(null);
   const buttonRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -86,27 +95,22 @@ export function FlowGraph({ summary, selectedId, onSelect, collapsed, onToggle, 
   const fitCanvas = useCallback(() => {
     const viewport = viewportRef.current;
     if (!viewport) return;
-    const scale = fitFinanceScale(
-      layout.width,
-      layout.height,
-      viewport.clientWidth,
-      viewport.clientHeight,
-    );
-    const scaledWidth = layout.width * scale;
-    const scaledHeight = layout.height * scale;
+    const width = viewport.clientWidth;
+    const scale = fitFinanceScale(layout.width, width);
+    fittedWidth.current = width;
     setZoom(scale);
-    setPan({
-      x: Math.max(12, (viewport.clientWidth - scaledWidth) / 2),
-      y: Math.max(12, (viewport.clientHeight - scaledHeight) / 2),
-    });
-    setListView(viewport.clientWidth < 760 && scale < 0.65);
-  }, [layout.height, layout.width]);
+    setFitScale(scale);
+    setPan({ x: Math.max(0, (width - layout.width * scale) / 2), y: 0 });
+    setListView(width < 760);
+  }, [layout.width]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
     if (!viewport) return undefined;
     fitCanvas();
-    const observer = new ResizeObserver(fitCanvas);
+    const observer = new ResizeObserver(() => {
+      if (viewport.clientWidth !== fittedWidth.current) fitCanvas();
+    });
     observer.observe(viewport);
     return () => observer.disconnect();
   }, [fitCanvas]);
@@ -123,9 +127,24 @@ export function FlowGraph({ summary, selectedId, onSelect, collapsed, onToggle, 
     return () => viewport.removeEventListener('wheel', handleWheel);
   }, []);
 
+  // Ayrıntı kapanınca kaydırılmış tuval yerine döner.
+  useEffect(() => { if (!selectedId) fitCanvas(); }, [selectedId, fitCanvas]);
+
   const selectAndFocus = (id: string) => {
     onSelect(id);
-    window.requestAnimationFrame(() => buttonRefs.current.get(id)?.focus());
+    const target = layout.nodes.find((item) => item.node.id === id);
+    const viewport = viewportRef.current;
+    if (target && viewport && !listView) {
+      // Ayrıntı paneli sağda açılır; seçilen dal panelin altında kalmasın.
+      const free = viewport.clientWidth - (window.innerWidth > 1100 ? DETAIL_WIDTH : 0) - 16;
+      setPan((value) => {
+        const right = value.x + (target.x + target.width) * zoom;
+        const left = value.x + target.x * zoom;
+        if (right > free) return { ...value, x: value.x - (right - free) };
+        return left < 8 ? { ...value, x: value.x + 8 - left } : value;
+      });
+    }
+    window.requestAnimationFrame(() => buttonRefs.current.get(id)?.focus({ preventScroll: true }));
   };
 
   const moveFocus = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -184,7 +203,7 @@ export function FlowGraph({ summary, selectedId, onSelect, collapsed, onToggle, 
       <path
         key={`${hierarchy ? 'tree' : 'flow'}-${edge.fromId}-${edge.toId}`}
         className={`finance-edge ${hierarchy ? 'hierarchy' : ''} ${active ? 'highlight' : 'dim'}`}
-        d={`M ${edge.x1} ${edge.y1} C ${controlOne} ${edge.y1}, ${controlTwo} ${edge.y2}, ${edge.x2} ${edge.y2}`}
+        d={hierarchy ? `M ${edge.x1} ${edge.y1} V ${edge.y2} H ${edge.x2}` : `M ${edge.x1} ${edge.y1} C ${controlOne} ${edge.y1}, ${controlTwo} ${edge.y2}, ${edge.x2} ${edge.y2}`}
         strokeWidth={hierarchy ? 2 : edgeWidth(edge.amountKurus, maxEdge)}
       />
     );
@@ -194,18 +213,22 @@ export function FlowGraph({ summary, selectedId, onSelect, collapsed, onToggle, 
   return (
     <div className={`finance-flow-card ${listView ? 'finance-list-view' : ''}`}>
       <div className="finance-flow-head">
-        <div><h2>Akış ağacı</h2><p>Düğüme odaklan, Ctrl ile tekerleği çevir veya sürükleyerek gezin.</p></div>
+        <div><h2>Akış ağacı</h2><p>Para soldan sağa akar. Ayrıntısını görmek istediğin dala tıkla.</p></div>
         <div className="finance-zoom">
+          {idleCount > 0 ? <button type="button" className="finance-idle" aria-pressed={showIdle} onClick={() => setShowIdle((value) => !value)}>{showIdle ? 'Boş dalları gizle' : `Boş dalları göster (${idleCount})`}</button> : null}
+          {listView ? null : <>
           <button type="button" onClick={() => setZoom((value) => Math.max(0.4, value - 0.1))} aria-label="Uzaklaştır">−</button>
           <output>{Math.round(zoom * 100)}%</output>
           <button type="button" onClick={() => setZoom((value) => Math.min(1.5, value + 0.1))} aria-label="Yakınlaştır">+</button>
           <button type="button" onClick={fitCanvas}>Sığdır</button>
+          </>}
           <button type="button" onClick={() => setListView((value) => !value)}>{listView ? 'Ağaç' : 'Liste'}</button>
         </div>
       </div>
       <div
         ref={viewportRef}
         className="finance-canvas-viewport"
+        style={listView ? undefined : { height: Math.max(420, layout.height * fitScale) }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -214,14 +237,14 @@ export function FlowGraph({ summary, selectedId, onSelect, collapsed, onToggle, 
         <div className="finance-desktop-flow">
           <div
             className="finance-canvas"
-            style={{ width: layout.width, height: layout.height, left: pan.x, top: pan.y, transform: `scale(${zoom})` }}
+            style={{ width: layout.width, height: layout.height, left: pan.x, top: pan.y, transform: `scale(${zoom})`, '--ters-olcek': 1 / zoom } as CSSProperties}
           >
             <svg viewBox={`0 0 ${layout.width} ${layout.height}`} role="img" aria-label="Gelirden giderlere para akışı">
               {layout.hierarchyEdges.map((edge) => renderEdge(edge, true))}
               {layout.edges.map((edge) => renderEdge(edge))}
             </svg>
             {kinds.map((kind, index) => (
-              <div className="finance-stage-label" style={{ left: 32 + index * (220 + 86), top: 6 }} key={kind}>{STAGE_LABEL[kind]}</div>
+              <div className="finance-stage-label" style={{ left: columnLeft(index), top: 12 }} key={kind}>{STAGE_LABEL[kind]}</div>
             ))}
             {layout.nodes.map((positioned) => {
               const issues = nodeIssues(positioned.node, summary.problems);
@@ -230,7 +253,7 @@ export function FlowGraph({ summary, selectedId, onSelect, collapsed, onToggle, 
                 <div key={positioned.node.id} className="finance-node-wrap" style={{ left: positioned.x, top: positioned.y }}>
                   <button
                     type="button"
-                    className={`finance-node ${issues.length ? 'issue' : ''} ${active ? '' : 'dim'}`}
+                    className={`finance-node ${positioned.hiddenChildren ? 'has-children' : ''} ${issues.length ? 'issue' : ''} ${active ? '' : 'dim'}`}
                     aria-pressed={selectedId === positioned.node.id}
                     tabIndex={selectedId === positioned.node.id || (!selectedId && positioned.node.id === layout.nodes[0]?.node.id) ? 0 : -1}
                     ref={(element) => {
@@ -239,9 +262,9 @@ export function FlowGraph({ summary, selectedId, onSelect, collapsed, onToggle, 
                     }}
                     onClick={() => selectAndFocus(positioned.node.id)}
                     onKeyDown={moveFocus}
-                    aria-label={`${positioned.node.name}, ${money(flowAmount(positioned.node))}`}
+                    aria-label={`${positioned.node.name}, ${FLOW_LABEL[positioned.node.kind]} ${money(flowAmount(positioned.node))}${issues[0] ? `, ${issues[0].title}` : ''}`}
                   >
-                    <NodeContent node={positioned.node} problems={issues} />
+                    <NodeContent node={positioned.node} problems={issues} months={months} />
                   </button>
                   {positioned.hiddenChildren > 0 ? (
                     <button type="button" className="finance-toggle" onClick={() => onToggle(positioned.node.id)} aria-label={`${positioned.node.name} alt dallarını ${collapsed.has(positioned.node.id) ? 'aç' : 'kapat'}`} aria-expanded={!collapsed.has(positioned.node.id)}>
@@ -253,10 +276,26 @@ export function FlowGraph({ summary, selectedId, onSelect, collapsed, onToggle, 
             })}
           </div>
         </div>
-        <MobileFlow summary={summary} selectedId={selectedId} onSelect={selectAndFocus} collapsed={collapsed} onToggle={onToggle} />
+        <MobileFlow summary={{ ...summary, nodes: shownNodes }} selectedId={selectedId} onSelect={selectAndFocus} collapsed={collapsed} onToggle={onToggle} />
       </div>
     </div>
   );
+}
+
+/** Her dalı kendi alt dallarının hemen üstüne koyar. */
+function treeOrder(nodes: FinanceNode[]): FinanceNode[] {
+  const ids = new Set(nodes.map((node) => node.id));
+  const sorted = [...nodes].sort((left, right) => left.sortOrder - right.sortOrder || left.name.localeCompare(right.name, 'tr'));
+  const seen = new Set<string>();
+  const ordered: FinanceNode[] = [];
+  const visit = (node: FinanceNode) => {
+    if (seen.has(node.id)) return;
+    seen.add(node.id);
+    ordered.push(node);
+    sorted.filter((child) => child.parentId === node.id).forEach(visit);
+  };
+  sorted.filter((node) => !node.parentId || !ids.has(node.parentId)).forEach(visit);
+  return ordered;
 }
 
 function MobileFlow({ summary, selectedId, onSelect, collapsed, onToggle }: Omit<GraphProps, 'canEdit' | 'onIncome'>) {
@@ -268,9 +307,7 @@ function MobileFlow({ summary, selectedId, onSelect, collapsed, onToggle }: Omit
   return (
     <div className="finance-mobile-flow">
       {kinds.map((kind) => {
-        const nodes = summary.nodes
-          .filter((node) => node.kind === kind && visibleIds.has(node.id))
-          .sort((left, right) => left.sortOrder - right.sortOrder || left.name.localeCompare(right.name, 'tr'));
+        const nodes = treeOrder(summary.nodes.filter((node) => node.kind === kind && visibleIds.has(node.id)));
         return (
           <section className="finance-mobile-stage" key={kind}>
             <h3>{STAGE_LABEL[kind]}</h3>
@@ -282,7 +319,7 @@ function MobileFlow({ summary, selectedId, onSelect, collapsed, onToggle }: Omit
                   {node.isLeaf ? <span /> : <button type="button" className="finance-toggle" onClick={() => onToggle(node.id)} aria-label={`${node.name} alt dallarını ${collapsed.has(node.id) ? 'aç' : 'kapat'}`} aria-expanded={!collapsed.has(node.id)}>{collapsed.has(node.id) ? '+' : '−'}</button>}
                   <button type="button" className={`finance-mobile-node ${issue ? 'issue' : ''}`} aria-pressed={selectedId === node.id} onClick={() => onSelect(node.id)}>
                     <strong>{node.name}</strong>
-                    <span>{money(flowAmount(node))}{issue ? ' · Dikkat gerekiyor' : ''}</span>
+                    <span>{money(flowAmount(node))}{issue ? ', dikkat gerekiyor' : ''}</span>
                     <span className="finance-mobile-bar" style={{ width: `${Math.max(8, Math.min(100, (Math.max(node.inKurus, node.outKurus) / max) * 100))}%` }} />
                   </button>
                 </div>
@@ -302,34 +339,38 @@ type FlowDetailsProps = {
   onEdit: (node: FinanceNode) => void;
   onAddNode: (node: FinanceNode) => void;
   onTransfer: () => void;
+  onClose: () => void;
 };
 
-export function FlowDetails({ summary, selectedId, canEdit, onEdit, onAddNode, onTransfer }: FlowDetailsProps) {
+export function FlowDetails({ summary, selectedId, canEdit, onEdit, onAddNode, onTransfer, onClose }: FlowDetailsProps) {
   const node = summary.nodes.find((item) => item.id === selectedId) ?? null;
   const params = new URLSearchParams({ from: summary.from, to: summary.to });
   if (node) params.set('nodeId', node.id);
   const recent = useApi<MovementsResponse>(node ? `/api/finance/movements?${params.toString()}` : null);
 
-  if (!node) {
-    return (
-      <aside className="finance-detail">
-        <h2>Akış ayrıntısı</h2>
-        <p className="finance-detail-subtitle">Bir düğüm seçince giren, çıkan ve son hareketler burada görünür.</p>
-        <div className="finance-empty"><strong>Akıştan bir düğüm seç</strong><p>Seçtiğin dalın ayrıntıları ve düzenleme eylemleri açılır.</p></div>
-      </aside>
-    );
-  }
+  const open = Boolean(node);
+  useEffect(() => {
+    if (!open) return undefined;
+    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape' && !document.querySelector('dialog[open], [role="dialog"]')) onClose();
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [open, onClose]);
+
+  if (!node) return null;
 
   const issues = nodeIssues(node, summary.problems);
+  const plan = planPercent(node, monthsInRange(summary.from, summary.to));
   return (
     <aside className="finance-detail">
-      <h2>{node.name}</h2>
-      <p className="finance-detail-subtitle">{KIND_LABEL[node.kind]} · {node.note || 'Not eklenmemiş'}</p>
+      <div className="finance-detail-head"><h2>{node.name}</h2><button type="button" className="dg" onClick={onClose}>Kapat</button></div>
+      <p className="finance-detail-subtitle">{KIND_LABEL[node.kind]}{node.note ? `. ${node.note}` : ''}</p>
       <dl>
         <dt>Giren</dt><dd className="para">{money(node.inKurus)}</dd>
         <dt>Çıkan</dt><dd className="para">{money(node.outKurus)}</dd>
         {node.kind === 'cash' || node.kind === 'pool' ? <><dt>Bakiye</dt><dd className="para">{money(node.balanceKurus)}</dd></> : null}
-        {planPercent(node) !== null ? <><dt>Plan doluluğu</dt><dd>%{planPercent(node)}</dd></> : null}
+        {plan !== null ? <><dt>Kullanılan plan</dt><dd>%{plan}</dd></> : null}
       </dl>
       {issues.length ? (
         <div className="finance-problems">
@@ -343,7 +384,7 @@ export function FlowDetails({ summary, selectedId, canEdit, onEdit, onAddNode, o
       <h3>Son hareketler</h3>
       {recent.loading ? <Loadable loading error="" onRetry={recent.reload} /> : recent.error ? <Loadable loading={false} error={recent.error} onRetry={recent.reload} /> : recent.data?.movements.length ? (
         <ul className="finance-movement-mini">
-          {recent.data.movements.slice(0, 5).map((movement) => <li key={movement.id}><strong>{MOVEMENT_LABEL[movement.kind]} · {money(movement.amountKurus)}</strong><span>{dayText(movement.occurredOn)} · {movement.fromName} → {movement.toName}</span></li>)}
+          {recent.data.movements.slice(0, 5).map((movement) => <li key={movement.id}><strong>{MOVEMENT_LABEL[movement.kind]}: {money(movement.amountKurus)}</strong><span>{dayText(movement.occurredOn)}, {movement.fromName} kaleminden {movement.toName} kalemine</span></li>)}
         </ul>
       ) : <Empty>Bu aralıkta hareket yok.</Empty>}
     </aside>

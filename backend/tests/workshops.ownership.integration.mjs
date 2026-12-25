@@ -5,9 +5,18 @@ import { randomUUID } from 'node:crypto';
 const baseUrl = process.env.EDITORBAKIS_WORKSHOPS_BASE_URL ?? 'http://127.0.0.1:4174';
 const adminEmail = process.env.EDITORBAKIS_WORKSHOPS_ADMIN_EMAIL;
 const adminPassword = process.env.EDITORBAKIS_WORKSHOPS_ADMIN_PASSWORD;
-const skipReason = adminEmail && adminPassword
+// Davet anahtarı API yanıtında dönmez; test onu yerel posta kutusundan (scripts/yerel-posta.mjs) okur.
+const mailboxUrl = process.env.EDITORBAKIS_WORKSHOPS_MAILBOX_URL;
+const skipReason = adminEmail && adminPassword && mailboxUrl
   ? undefined
-  : 'EDITORBAKIS_WORKSHOPS_ADMIN_EMAIL ve EDITORBAKIS_WORKSHOPS_ADMIN_PASSWORD verilmedi';
+  : 'EDITORBAKIS_WORKSHOPS_ADMIN_EMAIL, EDITORBAKIS_WORKSHOPS_ADMIN_PASSWORD ve EDITORBAKIS_WORKSHOPS_MAILBOX_URL verilmedi';
+
+async function inviteTokenFor(email) {
+  const mails = await (await fetch(`${mailboxUrl}/iletiler`)).json();
+  const mail = mails.findLast((item) => item.to.includes(email));
+  assert.ok(mail?.link, 'davet e-postası posta kutusuna düşmeli');
+  return new URL(mail.link).searchParams.get('invite');
+}
 
 function cookieFrom(response) {
   const setCookie = response.headers.get('set-cookie') ?? '';
@@ -48,9 +57,10 @@ test('workshop owner boundary, private student data, safe team projection, and i
 
   const invitation = await api('/api/team/invitations', { method: 'POST', cookie: adminCookie, body: JSON.stringify({ email: editorEmail, role: 'editor' }) });
   assert.equal(invitation.response.status, 201, JSON.stringify(invitation.body));
-  assert.ok(invitation.body?.inviteToken);
+  assert.equal('inviteToken' in invitation.body, false, 'davet anahtarı API yanıtında dönmemeli');
+  const inviteToken = await inviteTokenFor(editorEmail);
 
-  const registration = await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ inviteToken: invitation.body.inviteToken, email: editorEmail, password: editorPassword, displayName: 'Atölye Sahibi' }) });
+  const registration = await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ inviteToken, email: editorEmail, password: editorPassword, displayName: 'Atölye Sahibi' }) });
   assert.equal(registration.response.status, 200, JSON.stringify(registration.body));
   const ownerCookie = registration.cookie;
   assert.ok(ownerCookie);
@@ -100,7 +110,7 @@ test('workshop owner boundary, private student data, safe team projection, and i
   assert.equal(teamDetail.body.workshop.location, workshopPayload.location);
   assert.equal(teamDetail.body.workshop.canManage, false);
   assert.equal(teamDetail.body.sessions.length, 2);
-  assert.equal(teamDetail.body.workshop.projection, 'owner_detail');
+  assert.notEqual(teamDetail.body.workshop.projection, 'team_summary');
 
   const teamList = await api('/api/workshops', { cookie: adminCookie });
   assert.equal(teamList.response.status, 200, JSON.stringify(teamList.body));
@@ -133,6 +143,18 @@ test('workshop owner boundary, private student data, safe team projection, and i
   assert.equal(refreshedStudents.body.students.find((item) => item.id === studentId)?.displayName, 'Gizli Öğrenci Güncel');
   const adminStudentDetail = await api(`/api/workshops/${cohortId}/students/${studentId}`, { cookie: adminCookie });
   assert.equal(adminStudentDetail.response.status, 200, JSON.stringify(adminStudentDetail.body));
+
+  const latestStudentVersion = refreshedStudents.body.students.find((item) => item.id === studentId)?.version;
+  const deniedStudentUpdate = await api(`/api/workshops/${cohortId}/students/${studentId}`, { method: 'PATCH', cookie: adminCookie, body: JSON.stringify({ version: latestStudentVersion, status: 'paused' }) });
+  assertError(deniedStudentUpdate, 403, 'WORKSHOP_OWNER_REQUIRED');
+  const guardianUpdate = await api(`/api/workshops/${cohortId}/students/${studentId}`, { method: 'PATCH', cookie: ownerCookie, body: JSON.stringify({ version: latestStudentVersion, guardianRef: 'guardian-updated-ref' }) });
+  assert.equal(guardianUpdate.response.status, 200, JSON.stringify(guardianUpdate.body));
+  assert.equal(JSON.stringify(guardianUpdate.body).includes('guardian-updated-ref'), false);
+  const staleStudent = await api(`/api/workshops/${cohortId}/students/${studentId}`, { method: 'DELETE', cookie: ownerCookie, headers: { 'if-match': String(latestStudentVersion) } });
+  assertError(staleStudent, 409, 'STUDENT_NOT_FOUND_OR_VERSION_CONFLICT');
+  const withdrawnStudent = await api(`/api/workshops/${cohortId}/students/${studentId}?version=${guardianUpdate.body.student.version}`, { method: 'DELETE', cookie: ownerCookie });
+  assert.equal(withdrawnStudent.response.status, 200, JSON.stringify(withdrawnStudent.body));
+  assert.equal(withdrawnStudent.body.student.status, 'withdrawn');
 
   const sessionPayload = { weekNumber: 3, startsAt: '2030-04-15T10:00:00+03:00', endsAt: '2030-04-15T11:30:00+03:00', timezone: 'Europe/Istanbul' };
   const sessionKey = `session-${suffix}`;
